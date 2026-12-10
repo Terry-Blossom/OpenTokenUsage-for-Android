@@ -206,6 +206,14 @@ enum class ProviderId(
         keyHelpUrl = "https://ollama.com",
         localFileHint = "同一 LAN 内の Ollama サーバー URL（例: http://192.168.1.100:11434）を入力してください。PC 側で OLLAMA_HOST=0.0.0.0:11434 として ollama serve を起動する必要があります。認証キーは不要です。",
         supportsCustomHost = true,
+    ),
+    COMMAND_CODE(
+        id = "commandcode",
+        displayName = "Command Code",
+        brandColorRgb = 0xFF10B981,
+        authMode = ProviderAuthMode.OAUTH_OR_JSON,
+        keyHelpUrl = "https://commandcode.ai",
+        localFileHint = "~/.commandcode/auth.json、API Key、または Session Cookie",
     );
 
     companion object {

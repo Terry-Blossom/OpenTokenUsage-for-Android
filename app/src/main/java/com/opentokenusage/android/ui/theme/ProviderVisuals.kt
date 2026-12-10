@@ -13,6 +13,7 @@ object ProviderVisuals {
         "claude" -> R.drawable.ic_provider_claude
         "codebuff" -> R.drawable.ic_provider_codebuff
         "codex" -> R.drawable.ic_provider_codex
+        "commandcode" -> R.drawable.ic_provider_commandcode
         "copilot" -> R.drawable.ic_provider_copilot
         "cursor" -> R.drawable.ic_provider_cursor
         "custom-balance" -> R.drawable.ic_provider_custom_balance

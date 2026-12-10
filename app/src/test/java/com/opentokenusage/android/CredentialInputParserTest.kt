@@ -143,4 +143,25 @@ class CredentialInputParserTest {
         val codebuffNull = CredentialInputParser.parse(ProviderId.CODEBUFF, """{"default": null, "authToken": "cb_root"}""")
         assertEquals("cb_root", codebuffNull.secret.apiKey)
     }
+
+    @Test
+    fun extractsCommandCodeAuthJsonApiKeyAndSessionCookie() {
+        val jsonText = """
+            {
+              "key": "user_cc_123",
+              "cookie": "session=cc_sess_abc"
+            }
+        """.trimIndent()
+        val parsedJson = CredentialInputParser.parse(ProviderId.COMMAND_CODE, jsonText)
+        assertEquals("user_cc_123", parsedJson.secret.apiKey)
+        assertEquals("session=cc_sess_abc", parsedJson.secret.sessionCookie)
+
+        val parsedKey = CredentialInputParser.parse(ProviderId.COMMAND_CODE, "cmd_direct_456")
+        assertEquals("cmd_direct_456", parsedKey.secret.apiKey)
+        assertEquals("Command Code API キーを認識しました", parsedKey.detectedNote)
+
+        val parsedCookie = CredentialInputParser.parse(ProviderId.COMMAND_CODE, "Cookie: __Secure-session=xyz; Path=/")
+        assertEquals("__Secure-session=xyz; Path=/", parsedCookie.secret.sessionCookie)
+        assertEquals("Command Code Session Cookie を認識しました", parsedCookie.detectedNote)
+    }
 }

@@ -80,6 +80,26 @@ object CredentialInputParser {
             )
         }
 
+        if (providerId == ProviderId.COMMAND_CODE) {
+            val cleanedCookie = raw.removePrefix("Cookie:").removePrefix("cookie:").trim()
+            val looksLikeCookie = raw.startsWith("Cookie:", ignoreCase = true) ||
+                (cleanedCookie.contains("=") && (cleanedCookie.contains(";") ||
+                    cleanedCookie.contains("session", ignoreCase = true) ||
+                    cleanedCookie.contains("__Secure-", ignoreCase = true) ||
+                    cleanedCookie.contains("auth", ignoreCase = true)))
+            if (looksLikeCookie) {
+                return ParsedCredentialInput(
+                    secret = AccountSecret(sessionCookie = cleanedCookie),
+                    detectedNote = "Command Code Session Cookie を認識しました",
+                )
+            }
+            val isPrefixedKey = raw.startsWith("user_") || raw.startsWith("cmd_") || raw.startsWith("cc_")
+            return ParsedCredentialInput(
+                secret = AccountSecret(apiKey = raw),
+                detectedNote = if (isPrefixedKey) "Command Code API キーを認識しました" else null,
+            )
+        }
+
         val isApiKey = providerId in setOf(
             ProviderId.OPENROUTER,
             ProviderId.DEEPSEEK,
@@ -242,6 +262,37 @@ object CredentialInputParser {
                 ParsedCredentialInput(
                     secret = AccountSecret(apiKey = token),
                     detectedNote = "Codebuff 認証 JSON を読み込みました",
+                )
+            }
+            ProviderId.COMMAND_CODE -> {
+                val apiKey = (
+                    root.str("key")
+                        ?: root.str("apiKey")
+                        ?: root.str("api_key")
+                        ?: root.str("token")
+                        ?: root.str("accessToken")
+                        ?: root.str("access_token")
+                    ).orEmpty()
+                val cookie = (
+                    root.str("cookie")
+                        ?: root.str("sessionCookie")
+                        ?: root.str("session_cookie")
+                    ).orEmpty().removePrefix("Cookie:").removePrefix("cookie:").trim()
+                val refresh = (root.str("refreshToken") ?: root.str("refresh_token")).orEmpty()
+                    .ifBlank { refreshOverride }
+                val exp = root.timestampMs("expiresAt")
+                    ?: root.timestampMs("expires_at")
+                    ?: decodeJwtExpiryMs(apiKey)
+                ParsedCredentialInput(
+                    secret = AccountSecret(
+                        apiKey = apiKey,
+                        accessToken = apiKey,
+                        refreshToken = refresh,
+                        sessionCookie = cookie,
+                        expiresAtMs = exp,
+                        accountId = extraId,
+                    ),
+                    detectedNote = "Command Code auth.json を読み込みました",
                 )
             }
             else -> {

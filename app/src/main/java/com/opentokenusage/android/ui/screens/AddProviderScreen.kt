@@ -162,6 +162,7 @@ fun AddProviderScreen(
                                         p == ProviderId.KIMI_API -> "Moonshot API キー（従量課金残高）"
                                         p == ProviderId.KILO || p == ProviderId.CODEBUFF -> "API キー / CLI 認証 JSON"
                                         p == ProviderId.CURSOR || p == ProviderId.GROK -> "crsr_ APIキー / トークン"
+                                        p == ProviderId.COMMAND_CODE -> "APIキー / Session Cookie / auth.json"
                                         p.authMode == ProviderAuthMode.NONE -> "認証不要（LAN URL 指定）"
                                         p.authMode == ProviderAuthMode.API_KEY -> "APIキーで接続"
                                         p.authMode == ProviderAuthMode.OAUTH_OR_JSON -> "OAuthトークン / 認証JSON"
@@ -611,6 +612,7 @@ private fun ProviderCredentialForm(
                         Text(
                             text = when {
                                 provider == ProviderId.CURSOR || provider == ProviderId.GROK -> "API キー（crsr_...）/ トークン または 認証JSON"
+                                provider == ProviderId.COMMAND_CODE -> "API キー / Session Cookie / auth.json"
                                 provider.authMode == ProviderAuthMode.API_KEY -> "API キー"
                                 else -> "トークン または 認証JSON"
                             },
@@ -636,10 +638,10 @@ private fun ProviderCredentialForm(
                         onValueChange = { primaryInput = it },
                         placeholder = {
                             Text(
-                                if (provider == ProviderId.CURSOR || provider == ProviderId.GROK) {
-                                    "crsr_... / Bearer Token / 認証JSON全体"
-                                } else {
-                                    "sk-... / Bearer Token / 認証JSON全体"
+                                when (provider) {
+                                    ProviderId.CURSOR, ProviderId.GROK -> "crsr_... / Bearer Token / 認証JSON全体"
+                                    ProviderId.COMMAND_CODE -> "user_... / Session Cookie / auth.json全体"
+                                    else -> "sk-... / Bearer Token / 認証JSON全体"
                                 },
                                 fontSize = 12.sp,
                             )
