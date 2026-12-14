@@ -651,18 +651,36 @@ class AntigravityClient(
         val authHeaders = headers + ("Authorization" to "Bearer $access")
         val reqBody = if (projectId != null) """{"project":"$projectId"}""" else "{}"
 
+        fun summaryAuthErrorDetail(body: String): String? =
+            ProviderHttpSupport.tryParseObject(body)
+                ?.let { it.objOrNull("error")?.strOrNull("message") ?: it.strOrNull("message") }
+
         val summaryBodies = mutableListOf<JsonObject>()
-        val authErrors = mutableListOf<Pair<Int, String?>>()
+        var authErrors = mutableListOf<Pair<Int, String?>>()
+        val refusedHosts = mutableListOf<String>()
         for (h in hosts) {
             val r = runCatching { ProviderHttpSupport.postJson(http, "$h/v1internal:retrieveUserQuotaSummary", reqBody, authHeaders) }.getOrNull() ?: continue
             if (r.statusCode == 401 || r.statusCode == 403) {
-                val detail = ProviderHttpSupport.tryParseObject(r.bodyText)
-                    ?.let { it.objOrNull("error")?.strOrNull("message") ?: it.strOrNull("message") }
-                authErrors += r.statusCode to detail
+                authErrors += r.statusCode to summaryAuthErrorDetail(r.bodyText)
+                refusedHosts += h
                 continue
             }
             if (r.statusCode in 200..299) {
                 ProviderHttpSupport.tryParseObject(r.bodyText)?.let { summaryBodies += it }
+            }
+        }
+        // The project can be what the host rejects: ask the refused hosts once more without it.
+        if (summaryBodies.isEmpty() && refusedHosts.isNotEmpty() && reqBody != "{}") {
+            authErrors = mutableListOf()
+            for (h in refusedHosts) {
+                val r = runCatching { ProviderHttpSupport.postJson(http, "$h/v1internal:retrieveUserQuotaSummary", "{}", authHeaders) }.getOrNull() ?: continue
+                if (r.statusCode == 401 || r.statusCode == 403) {
+                    authErrors += r.statusCode to summaryAuthErrorDetail(r.bodyText)
+                    continue
+                }
+                if (r.statusCode in 200..299) {
+                    ProviderHttpSupport.tryParseObject(r.bodyText)?.let { summaryBodies += it }
+                }
             }
         }
         if (summaryBodies.isEmpty() && authErrors.isNotEmpty()) {
@@ -682,22 +700,55 @@ class AntigravityClient(
             )
         }
 
+        val hasGeminiSummary = summaryHasGeminiBuckets(summaryBodies)
         val lines = parseSummaryBuckets(summaryBodies).toMutableList()
+        val modelsObj = if (lines.isEmpty() || !hasGeminiSummary) {
+            fetchAvailableModels(authHeaders, hosts)
+        } else {
+            null
+        }
         if (lines.isEmpty()) {
             // Fallback to legacy fetchAvailableModels
-            for (h in hosts) {
-                val r = runCatching { ProviderHttpSupport.postJson(http, "$h/v1internal:fetchAvailableModels", "{}", authHeaders) }.getOrNull() ?: continue
-                if (r.statusCode in 200..299) {
-                    val modelsObj = ProviderHttpSupport.tryParseObject(r.bodyText)?.objOrNull("models")
-                    if (modelsObj != null) {
-                        lines += parseLegacyModels(modelsObj)
-                        break
-                    }
-                }
+            modelsObj?.let { lines += parseLegacyModels(it) }
+        } else if (!hasGeminiSummary) {
+            // A summary that reports other pools but no Gemini bucket at all gets its Session
+            // (Gemini 5h) from the per-model quotas; Gemini's weekly window stays unknown.
+            modelsObj?.let { models ->
+                parseLegacyModels(models).firstOrNull { it.label == "Session" }?.let { lines.add(0, it) }
             }
         }
         if (lines.isEmpty()) throw ProviderProbeException("Antigravity のクォータ情報が取得できませんでした")
         return ProbeResult(plan = plan, lines = lines, updatedSecret = updated)
+    }
+
+    private suspend fun fetchAvailableModels(
+        headers: Map<String, String>,
+        hosts: List<String>,
+    ): JsonObject? {
+        for (h in hosts) {
+            val r = runCatching { ProviderHttpSupport.postJson(http, "$h/v1internal:fetchAvailableModels", "{}", headers) }.getOrNull() ?: continue
+            if (r.statusCode in 200..299) {
+                val modelsObj = ProviderHttpSupport.tryParseObject(r.bodyText)?.objOrNull("models")
+                if (modelsObj != null) return modelsObj
+            }
+        }
+        return null
+    }
+
+    private fun summaryHasGeminiBuckets(bodies: List<JsonObject>): Boolean {
+        for (body in bodies) {
+            val groups = body.objOrNull("response")?.arrOrNull("groups") ?: body.arrOrNull("groups") ?: continue
+            for (gEl in groups) {
+                val group = gEl as? JsonObject ?: continue
+                if (group.strOrNull("displayName") == "Gemini 4 Argon") continue
+                val buckets = group.arrOrNull("buckets") ?: continue
+                for (bEl in buckets) {
+                    val bucketId = (bEl as? JsonObject)?.strOrNull("bucketId") ?: continue
+                    if (bucketId == "gemini-5h" || bucketId == "gemini-weekly") return true
+                }
+            }
+        }
+        return false
     }
 
     private fun parseSummaryBuckets(bodies: List<JsonObject>): List<MetricLine> {
@@ -777,6 +828,8 @@ class AntigravityClient(
             if (m.boolOrNull("isInternal") == true) continue
             val label = (m.strOrNull("displayName") ?: m.strOrNull("label") ?: key).lowercase()
             if ("image" in label) continue
+            val modelId = m.strOrNull("model") ?: key
+            if (isArgonModel(label, modelId)) continue
             val q = m.objOrNull("quotaInfo") ?: continue
             val rem = q.doubleOrNull("remainingFraction")?.coerceIn(0.0, 1.0) ?: continue
             val rst = ProviderHttpSupport.parseDateMs(q["resetTime"])
@@ -799,6 +852,14 @@ class AntigravityClient(
             minClaudeRem?.let { rem ->
                 add(MetricLine.Progress("Claude", round((1.0 - rem) * 100.0), 100.0, MetricFormat.Percent, claudeReset, 5L * 3600_000L))
             }
+        }
+    }
+
+    private fun isArgonModel(label: String, modelId: String): Boolean {
+        if (modelId == "MODEL_PLACEHOLDER_M421") return true
+        return listOf(label, modelId).any { value ->
+            val normalized = value.lowercase().replace(" ", "-")
+            normalized == "gemini-4-argon" || normalized.startsWith("gemini-4-argon-")
         }
     }
 
