@@ -1,15 +1,18 @@
 package com.opentokenusage.android.worker
 
 import android.content.Context
+import android.os.PowerManager
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ListenableWorker
 import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.opentokenusage.android.OpenTokenUsageApp
+import com.opentokenusage.android.domain.logic.BackgroundRefreshPolicy
 import com.opentokenusage.android.domain.model.AppSettings
 import com.opentokenusage.android.domain.model.RefreshIntervalOption
 import java.util.concurrent.TimeUnit
@@ -27,9 +30,24 @@ class UsageRefreshWorker(
             repo.updateWidgets()
             return Result.success()
         }
-        val ok = repo.refreshAll(isManual = false)
-        return if (ok) Result.success() else Result.retry()
+        val powerManager = applicationContext.getSystemService(Context.POWER_SERVICE) as? PowerManager
+        if (
+            BackgroundRefreshPolicy.shouldSkipForPowerSave(
+                isPowerSaveMode = powerManager?.isPowerSaveMode == true,
+                lastSyncMs = repo.lastSyncMs.value,
+                nowMs = System.currentTimeMillis(),
+            )
+        ) {
+            return Result.success()
+        }
+        return completeScheduledRefresh { repo.refreshAll(isManual = false) }
     }
+}
+
+/** A scheduled refresh always completes successfully: WorkManager must not retry it. */
+internal suspend fun completeScheduledRefresh(refresh: suspend () -> Boolean): ListenableWorker.Result {
+    refresh()
+    return ListenableWorker.Result.success()
 }
 
 object UsageRefreshScheduler {
@@ -50,6 +68,7 @@ object UsageRefreshScheduler {
 
         val constraints = Constraints.Builder()
             .setRequiredNetworkType(NetworkType.CONNECTED)
+            .setRequiresBatteryNotLow(true)
             .build()
 
         val request = PeriodicWorkRequestBuilder<UsageRefreshWorker>(intervalMinutes, TimeUnit.MINUTES)

@@ -203,6 +203,8 @@ internal fun evaluateAlertNotifications(
 
 class NotificationHelper(private val context: Context) {
 
+    private val persistentNotificationState = PersistentNotificationState()
+
     fun ensureChannels() {
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val alertChannel = NotificationChannel(
@@ -235,14 +237,14 @@ class NotificationHelper(private val context: Context) {
         settings: AppSettings,
     ) {
         if (!settings.persistentNotificationEnabled || snapshots.isEmpty()) {
-            cancelPersistentNotification()
+            cancelPersistentNotificationIfNeeded()
             return
         }
         if (!canPostNotifications()) return
 
         val rows = usageStatusEntries(snapshots, includeMonthly = settings.showMonthlyUsage)
         if (rows.isEmpty()) {
-            cancelPersistentNotification()
+            cancelPersistentNotificationIfNeeded()
             return
         }
 
@@ -310,6 +312,10 @@ class NotificationHelper(private val context: Context) {
         val updatedAt = snapshots.maxOfOrNull { it.fetchedAtMs }
             ?.takeIf { it > 0L }
             ?.let { "更新 ${UsageDisplayFormatter.formatTimeHm(it, settings.clock24h)}" }
+        val signature = "$preview|${updatedAt.orEmpty()}|${settings.displayMode}"
+        val action = persistentNotificationState.decide(enabled = true, hasRows = true, signature = signature)
+        if (action != PersistentNotificationAction.POST) return
+
         val notification = NotificationCompat.Builder(context, CHANNEL_STATUS)
             .setSmallIcon(R.drawable.ic_stat_usage)
             .setContentTitle("OpenTokenUsage")
@@ -332,6 +338,11 @@ class NotificationHelper(private val context: Context) {
 
     fun cancelPersistentNotification() {
         runCatching { NotificationManagerCompat.from(context).cancel(PERSISTENT_ID) }
+    }
+
+    private fun cancelPersistentNotificationIfNeeded() {
+        val action = persistentNotificationState.decide(enabled = false, hasRows = false, signature = null)
+        if (action == PersistentNotificationAction.CANCEL) cancelPersistentNotification()
     }
 
     private fun percentText(line: MetricLine.Progress, settings: AppSettings): String =

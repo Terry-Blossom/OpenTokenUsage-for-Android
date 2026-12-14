@@ -76,7 +76,9 @@ app/build/outputs/apk/debug/app-debug.apk
 
 ### Antigravity Google OAuth Login
 
-Open **Add provider → Antigravity**, enter your Google OAuth Client ID and Client Secret, save them, then tap **Google Login**. The credentials are encrypted on-device. The OAuth client must allow the redirect URI shown in the app.
+Open **Add provider → Antigravity** and tap **Google Login**. Builds that embed the OAuth client credentials at build time (see below) need no manual entry; the app uses the embedded Client ID and Client Secret, which are encrypted on-device when stored. The OAuth client must allow the redirect URI shown in the app.
+
+Builds without embedded credentials fall back to manual entry: enter your Google OAuth Client ID and Client Secret, save them, then tap **Google Login**.
 
 You can prefill the fields at build time using `local.properties`, Gradle properties, or environment variables:
 
@@ -87,7 +89,7 @@ You can prefill the fields at build time using `local.properties`, Gradle proper
 
 Do **not** create your own Google Cloud OAuth client. The Cloud Code Private API is only enabled for Antigravity's own project, so a custom client fails with `403 Cloud Code Private API has not been used in project ...`. Use the OAuth client credentials embedded in the installed Antigravity app instead.
 
-Extract them from the Antigravity installation (adjust the path to your install):
+Only needed as a fallback for builds without embedded credentials — extract them from the Antigravity installation (adjust the path to your install):
 
 ```powershell
 # Client ID (in app.asar and language_server.exe)

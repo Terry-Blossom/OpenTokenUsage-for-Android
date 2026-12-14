@@ -658,6 +658,7 @@ class AntigravityClient(
         val summaryBodies = mutableListOf<JsonObject>()
         var authErrors = mutableListOf<Pair<Int, String?>>()
         val refusedHosts = mutableListOf<String>()
+        var retriedWithoutProject = false
         for (h in hosts) {
             val r = runCatching { ProviderHttpSupport.postJson(http, "$h/v1internal:retrieveUserQuotaSummary", reqBody, authHeaders) }.getOrNull() ?: continue
             if (r.statusCode == 401 || r.statusCode == 403) {
@@ -671,6 +672,7 @@ class AntigravityClient(
         }
         // The project can be what the host rejects: ask the refused hosts once more without it.
         if (summaryBodies.isEmpty() && refusedHosts.isNotEmpty() && reqBody != "{}") {
+            retriedWithoutProject = true
             authErrors = mutableListOf()
             for (h in refusedHosts) {
                 val r = runCatching { ProviderHttpSupport.postJson(http, "$h/v1internal:retrieveUserQuotaSummary", "{}", authHeaders) }.getOrNull() ?: continue
@@ -700,8 +702,12 @@ class AntigravityClient(
             )
         }
 
-        val hasGeminiSummary = summaryHasGeminiBuckets(summaryBodies)
-        val lines = parseSummaryBuckets(summaryBodies).toMutableList()
+        val hasSummary = summaryBodies.isNotEmpty()
+        val groups = collectSummaryGroups(summaryBodies)
+        val summaryLines = parseSummaryBuckets(groups)
+        val hasGeminiSummary = hasGeminiBuckets(groups)
+        val lines = summaryLines.toMutableList()
+        var fallbackUsed = false
         val modelsObj = if (lines.isEmpty() || !hasGeminiSummary) {
             fetchAvailableModels(authHeaders, hosts)
         } else {
@@ -709,15 +715,33 @@ class AntigravityClient(
         }
         if (lines.isEmpty()) {
             // Fallback to legacy fetchAvailableModels
-            modelsObj?.let { lines += parseLegacyModels(it) }
+            modelsObj?.let { models ->
+                val legacyLines = parseLegacyModels(models)
+                if (legacyLines.isNotEmpty()) fallbackUsed = true
+                lines += legacyLines
+            }
         } else if (!hasGeminiSummary) {
             // A summary that reports other pools but no Gemini bucket at all gets its Session
             // (Gemini 5h) from the per-model quotas; Gemini's weekly window stays unknown.
             modelsObj?.let { models ->
-                parseLegacyModels(models).firstOrNull { it.label == "Session" }?.let { lines.add(0, it) }
+                parseLegacyModels(models).firstOrNull { it.label == "Session" }?.let {
+                    fallbackUsed = true
+                    lines.add(0, it)
+                }
             }
         }
         if (lines.isEmpty()) throw ProviderProbeException("Antigravity のクォータ情報が取得できませんでした")
+        val source = when {
+            !hasSummary || summaryLines.isEmpty() -> "legacy"
+            fallbackUsed -> "summary+fallback"
+            else -> "summary"
+        }
+        val retriedText = if (retriedWithoutProject) "あり" else "なし"
+        lines += MetricLine.Text(
+            label = "取得診断",
+            value = "取得元=$source groups=${formatDiagnosticGroups(groups)} projectなし再試行=$retriedText",
+            scope = "detail",
+        )
         return ProbeResult(plan = plan, lines = lines, updatedSecret = updated)
     }
 
@@ -735,70 +759,85 @@ class AntigravityClient(
         return null
     }
 
-    private fun summaryHasGeminiBuckets(bodies: List<JsonObject>): Boolean {
+    private data class SummaryBucket(
+        val bucketId: String,
+        val window: String?,
+        val remainingFraction: Double?,
+        val resetsAtMs: Long?,
+        val disabled: Boolean,
+    )
+
+    private data class SummaryGroup(
+        val displayName: String?,
+        val buckets: List<SummaryBucket>,
+    )
+
+    private fun collectSummaryGroups(bodies: List<JsonObject>): List<SummaryGroup> {
+        val grouped = linkedMapOf<String?, MutableList<SummaryBucket>>()
         for (body in bodies) {
-            val groups = body.objOrNull("response")?.arrOrNull("groups") ?: body.arrOrNull("groups") ?: continue
-            for (gEl in groups) {
+            val groupArray = body.objOrNull("response")?.arrOrNull("groups") ?: body.arrOrNull("groups") ?: continue
+            for (gEl in groupArray) {
                 val group = gEl as? JsonObject ?: continue
-                if (group.strOrNull("displayName") == "Gemini 4 Argon") continue
                 val buckets = group.arrOrNull("buckets") ?: continue
+                val target = grouped.getOrPut(group.strOrNull("displayName")) { mutableListOf() }
                 for (bEl in buckets) {
-                    val bucketId = (bEl as? JsonObject)?.strOrNull("bucketId") ?: continue
-                    if (bucketId == "gemini-5h" || bucketId == "gemini-weekly") return true
+                    val b = bEl as? JsonObject ?: continue
+                    val bucketId = b.strOrNull("bucketId") ?: continue
+                    if (target.any { it.bucketId == bucketId }) continue
+                    target += SummaryBucket(
+                        bucketId = bucketId,
+                        window = b.strOrNull("window"),
+                        remainingFraction = b.doubleOrNull("remainingFraction")?.coerceIn(0.0, 1.0),
+                        resetsAtMs = ProviderHttpSupport.parseDateMs(b["resetTime"]),
+                        disabled = b.boolOrNull("disabled") == true,
+                    )
                 }
             }
         }
-        return false
+        return grouped.map { (displayName, buckets) -> SummaryGroup(displayName, buckets) }
     }
 
-    private fun parseSummaryBuckets(bodies: List<JsonObject>): List<MetricLine> {
-        val specs = listOf(
-            Triple("gemini-5h", "Session", 5L * 3600_000L),
-            Triple("gemini-weekly", "Weekly", 7L * 24L * 3600_000L),
-            Triple("3p-5h", "Claude", 5L * 3600_000L),
-            Triple("3p-weekly", "Claude Weekly", 7L * 24L * 3600_000L),
-        )
+    private fun hasGeminiBuckets(groups: List<SummaryGroup>): Boolean =
+        groups.any { group -> group.buckets.any { it.bucketId in GEMINI_BUCKET_IDS } }
+
+    private fun formatDiagnosticGroups(groups: List<SummaryGroup>): String =
+        groups.joinToString(";") { group ->
+            val buckets = group.buckets.joinToString(",") { "${it.bucketId}:${it.window.orEmpty()}" }
+            "${group.displayName ?: "-"}{$buckets}"
+        }
+
+    private fun parseSummaryBuckets(groups: List<SummaryGroup>): List<MetricLine> {
         val pooled = linkedMapOf<String, Pair<Double, Long?>>()
         var argonLine: MetricLine? = null
 
-        for (body in bodies) {
-            val groups = body.objOrNull("response")?.arrOrNull("groups") ?: body.arrOrNull("groups") ?: continue
-            for (gEl in groups) {
-                val group = gEl as? JsonObject ?: continue
-                val gName = group.strOrNull("displayName")
-                val buckets = group.arrOrNull("buckets") ?: continue
-                if (gName == "Gemini 4 Argon") {
-                    if (argonLine == null && buckets.size == 1) {
-                        val b = buckets.firstOrNull() as? JsonObject
-                        if (b != null && b.strOrNull("window") == "weekly" && b.boolOrNull("disabled") != true) {
-                            val rem = b.doubleOrNull("remainingFraction")?.coerceIn(0.0, 1.0)
-                            if (rem != null) {
-                                argonLine = MetricLine.Progress(
-                                    label = "Argon Weekly",
-                                    used = round((1.0 - rem) * 100.0),
-                                    limit = 100.0,
-                                    format = MetricFormat.Percent,
-                                    resetsAtMs = ProviderHttpSupport.parseDateMs(b["resetTime"]),
-                                    periodDurationMs = 7L * 24L * 3600_000L,
-                                    period = "weekly",
-                                )
-                            }
-                        }
+        for (group in groups) {
+            if (group.displayName == ARGON_GROUP_NAME && argonLine == null && group.buckets.size == 1) {
+                val bucket = group.buckets.first()
+                val recognizedBucket = SUMMARY_BUCKET_SPECS.any { it.first == bucket.bucketId }
+                if (!recognizedBucket && bucket.window == "weekly" && !bucket.disabled) {
+                    bucket.remainingFraction?.let { rem ->
+                        argonLine = MetricLine.Progress(
+                            label = "Argon Weekly",
+                            used = round((1.0 - rem) * 100.0),
+                            limit = 100.0,
+                            format = MetricFormat.Percent,
+                            resetsAtMs = bucket.resetsAtMs,
+                            periodDurationMs = 7L * 24L * 3600_000L,
+                            period = "weekly",
+                        )
                     }
-                    continue
                 }
-                for (bEl in buckets) {
-                    val b = bEl as? JsonObject ?: continue
-                    val id = b.strOrNull("bucketId") ?: continue
-                    if (specs.none { it.first == id } || pooled.containsKey(id)) continue
-                    val rem = b.doubleOrNull("remainingFraction") ?: continue
-                    pooled[id] = rem.coerceIn(0.0, 1.0) to ProviderHttpSupport.parseDateMs(b["resetTime"])
-                }
+            }
+            for (bucket in group.buckets) {
+                if (SUMMARY_BUCKET_SPECS.none { it.first == bucket.bucketId }) continue
+                if (pooled.containsKey(bucket.bucketId)) continue
+                val rem = bucket.remainingFraction ?: continue
+                pooled[bucket.bucketId] = rem to bucket.resetsAtMs
             }
         }
 
         val result = mutableListOf<MetricLine>()
-        specs.forEachIndexed { idx, (bucketId, label, periodMs) ->
+        SUMMARY_BUCKET_SPECS.forEachIndexed { idx, (bucketId, label, periodMs) ->
             val entry = pooled[bucketId] ?: return@forEachIndexed
             result += MetricLine.Progress(
                 label = label,
@@ -861,6 +900,17 @@ class AntigravityClient(
             val normalized = value.lowercase().replace(" ", "-")
             normalized == "gemini-4-argon" || normalized.startsWith("gemini-4-argon-")
         }
+    }
+
+    private companion object {
+        const val ARGON_GROUP_NAME = "Gemini 4 Argon"
+        val GEMINI_BUCKET_IDS = setOf("gemini-5h", "gemini-weekly")
+        val SUMMARY_BUCKET_SPECS = listOf(
+            Triple("gemini-5h", "Session", 5L * 3600_000L),
+            Triple("gemini-weekly", "Weekly", 7L * 24L * 3600_000L),
+            Triple("3p-5h", "Claude", 5L * 3600_000L),
+            Triple("3p-weekly", "Claude Weekly", 7L * 24L * 3600_000L),
+        )
     }
 
     private fun readPlanName(assist: JsonObject?): String? {

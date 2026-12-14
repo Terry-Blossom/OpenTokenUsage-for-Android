@@ -1,6 +1,7 @@
 package com.opentokenusage.android.data.repository
 
 import android.content.Context
+import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.updateAll
 import com.opentokenusage.android.data.auth.AntigravityOAuthSettingsStore
 import com.opentokenusage.android.data.network.ProviderHttpSupport
@@ -74,6 +75,7 @@ class UsageRepository(
     private val smartRefreshStates = ConcurrentHashMap<String, SmartRefreshState>()
     private val refreshAllLock = Mutex()
     private val initMutex = Mutex()
+    private val widgetUpdates = WidgetUpdateBatcher()
     @Volatile private var initialized = false
 
     private val _accounts = MutableStateFlow<List<ConfiguredAccount>>(emptyList())
@@ -373,19 +375,21 @@ class UsageRepository(
         }
         if (dueAccounts.isEmpty()) return true
         return refreshAllLock.withLock {
-            _isRefreshing.value = true
-            try {
-                maybeRefreshFxRates()
-                val results = coroutineScope {
-                    dueAccounts.map { account ->
-                        async { refreshAccount(account.id, isManual = false) }
-                    }.awaitAll()
+            widgetUpdates.batch {
+                _isRefreshing.value = true
+                try {
+                    maybeRefreshFxRates()
+                    val results = coroutineScope {
+                        dueAccounts.map { account ->
+                            async { refreshAccount(account.id, isManual = false) }
+                        }.awaitAll()
+                    }
+                    _lastSyncMs.value = System.currentTimeMillis()
+                    updateWidgets()
+                    results.all { it }
+                } finally {
+                    _isRefreshing.value = false
                 }
-                _lastSyncMs.value = System.currentTimeMillis()
-                updateWidgets()
-                results.all { it }
-            } finally {
-                _isRefreshing.value = false
             }
         }
     }
@@ -407,19 +411,21 @@ class UsageRepository(
             return true
         }
         return refreshAllLock.withLock {
-            _isRefreshing.value = true
-            try {
-                maybeRefreshFxRates()
-                val results = coroutineScope {
-                    enabledAccounts.map { account ->
-                        async { refreshAccount(account.id, isManual = isManual) }
-                    }.awaitAll()
+            widgetUpdates.batch {
+                _isRefreshing.value = true
+                try {
+                    maybeRefreshFxRates()
+                    val results = coroutineScope {
+                        enabledAccounts.map { account ->
+                            async { refreshAccount(account.id, isManual = isManual) }
+                        }.awaitAll()
+                    }
+                    _lastSyncMs.value = System.currentTimeMillis()
+                    updateWidgets()
+                    results.all { it }
+                } finally {
+                    _isRefreshing.value = false
                 }
-                _lastSyncMs.value = System.currentTimeMillis()
-                updateWidgets()
-                results.all { it }
-            } finally {
-                _isRefreshing.value = false
             }
         }
     }
@@ -439,16 +445,18 @@ class UsageRepository(
                     waitMs = gate.waitMs,
                     nowMs = now,
                 )
-                if (gate.isHardRateLimit && isManual) {
+                if (gate.isHardRateLimit) {
                     val status = refreshProviderStatus(account.providerId)
-                    markErrorStale(
-                        account = account,
-                        errorMsg = "レート制限中（あと${UsageDisplayFormatter.formatDurationJa(gate.waitMs)}待機）",
-                        nowMs = now,
-                        errorIsAuth = false,
-                        errorStatusCode = 429,
-                        serviceStatus = status,
-                    )
+                    if (isManual) {
+                        markErrorStale(
+                            account = account,
+                            errorMsg = "レート制限中（あと${UsageDisplayFormatter.formatDurationJa(gate.waitMs)}待機）",
+                            nowMs = now,
+                            errorIsAuth = false,
+                            errorStatusCode = 429,
+                            serviceStatus = status,
+                        )
+                    }
                 }
                 return@withLock true
             }
@@ -456,14 +464,15 @@ class UsageRepository(
             val secret = secretsStore.getSecret(accountId) ?: AccountSecret()
             gateStore.recordAttempt(accountId, now)
             coroutineScope {
-                val statusDeferred = async { refreshProviderStatus(account.providerId) }
+                val statusDeferred = if (isManual) async { refreshProviderStatus(account.providerId) } else null
+                val cachedStatus = _serviceStatuses.value[account.providerId]
                 try {
                     val previousSnapshot = _snapshots.value[accountId]
                     val res = executeProbeWithSecretPersistence(
                         probe = { clientRegistry.clientFor(account.providerId).probe(account, secret, now) },
                         persistSecret = { secretsStore.saveSecret(accountId, it) },
                     )
-                    val serviceStatus = statusDeferred.await()
+                    val serviceStatus = statusDeferred?.await() ?: cachedStatus
                     gateStore.recordSuccess(accountId, now)
                     val updatedSnapshot = applyProbeResult(account, res, now, serviceStatus)
                     val usageChanged = SmartRefreshPolicy.hasProgressUsageChanged(previousSnapshot, updatedSnapshot)
@@ -473,10 +482,10 @@ class UsageRepository(
                         nowMs = now,
                         minGapMs = RateLimitGateStore.minimumAutoGapMs(account.providerId),
                     )
-                    updateWidgets()
+                    updateWidgetsInlineIfAllowed()
                     true
                 } catch (e: ProviderProbeException) {
-                    val serviceStatus = statusDeferred.await()
+                    val serviceStatus = statusDeferred?.await() ?: refreshProviderStatus(account.providerId)
                     val rateLimitDelayMs = if (e.statusCode == 429 && e.retryAfterMs != null) {
                         gateStore.recordRateLimit(accountId, e.retryAfterMs, now)
                         e.retryAfterMs.coerceIn(60_000L, 6 * 60 * 60_000L)
@@ -496,10 +505,10 @@ class UsageRepository(
                         errorStatusCode = e.statusCode,
                         serviceStatus = serviceStatus,
                     )
-                    updateWidgets()
+                    updateWidgetsInlineIfAllowed()
                     false
                 } catch (e: Exception) {
-                    val serviceStatus = statusDeferred.await()
+                    val serviceStatus = statusDeferred?.await() ?: refreshProviderStatus(account.providerId)
                     smartRefreshStates[accountId] = SmartRefreshPolicy.onFailure(
                         current = smartRefreshStates[accountId] ?: SmartRefreshState(),
                         nowMs = now,
@@ -512,7 +521,7 @@ class UsageRepository(
                         errorStatusCode = null,
                         serviceStatus = serviceStatus,
                     )
-                    updateWidgets()
+                    updateWidgetsInlineIfAllowed()
                     false
                 }
             }
@@ -675,14 +684,36 @@ class UsageRepository(
     }
 
     suspend fun updateWidgets() {
-        runCatching { UsageOverviewWidget().updateAll(context.applicationContext) }
-        runCatching { UsageSingleWidget().updateAll(context.applicationContext) }
-        runCatching { UsageStatusStripWidget().updateAll(context.applicationContext) }
-        runCatching { UsageMiniWidget().updateAll(context.applicationContext) }
+        val appContext = context.applicationContext
+        val widgetManager = GlanceAppWidgetManager(appContext)
+        runCatching {
+            if (widgetManager.getGlanceIds(UsageOverviewWidget::class.java).isNotEmpty()) {
+                UsageOverviewWidget().updateAll(appContext)
+            }
+        }
+        runCatching {
+            if (widgetManager.getGlanceIds(UsageSingleWidget::class.java).isNotEmpty()) {
+                UsageSingleWidget().updateAll(appContext)
+            }
+        }
+        runCatching {
+            if (widgetManager.getGlanceIds(UsageStatusStripWidget::class.java).isNotEmpty()) {
+                UsageStatusStripWidget().updateAll(appContext)
+            }
+        }
+        runCatching {
+            if (widgetManager.getGlanceIds(UsageMiniWidget::class.java).isNotEmpty()) {
+                UsageMiniWidget().updateAll(appContext)
+            }
+        }
         runCatching {
             notificationHelper.updatePersistentNotification(orderedDisplaySnapshots(), _settings.value)
         }
         UsageQuickSettingsTileService.requestListeningState(context)
+    }
+
+    private suspend fun updateWidgetsInlineIfAllowed() {
+        if (widgetUpdates.shouldUpdateInline()) updateWidgets()
     }
 
     private companion object {
