@@ -43,14 +43,18 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
+    private var pendingEditAccountId by mutableStateOf<String?>(null)
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        consumeEditAccountExtra(intent)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        consumeEditAccountExtra(intent)
         val container = (application as OpenTokenUsageApp).container
         val repo = container.repository
         val antigravityOAuth = container.antigravityOAuthCoordinator
@@ -68,6 +72,26 @@ class MainActivity : ComponentActivity() {
             val isRefreshing by repo.isRefreshing.collectAsStateWithLifecycle()
             val lastSyncMs by repo.lastSyncMs.collectAsStateWithLifecycle()
             val serviceStatuses by repo.serviceStatuses.collectAsStateWithLifecycle()
+            val availableUpdate by repo.availableUpdate.collectAsStateWithLifecycle()
+
+            LaunchedEffect(Unit) {
+                repo.initialize()
+                // One startup check per process; the policy limits it to once per 24h.
+                repo.checkForUpdateIfDue(container.appUpdater)
+            }
+
+            LaunchedEffect(pendingEditAccountId, accounts) {
+                val editId = pendingEditAccountId ?: return@LaunchedEffect
+                if (accounts.any { it.id == editId }) {
+                    navController.navigate("add?editAccountId=$editId") {
+                        launchSingleTop = true
+                    }
+                    pendingEditAccountId = null
+                } else if (accounts.isNotEmpty()) {
+                    // Account was deleted between the notification and the tap; nothing to edit.
+                    pendingEditAccountId = null
+                }
+            }
 
             LaunchedEffect(Unit) {
                 repo.initialize()
@@ -115,7 +139,11 @@ class MainActivity : ComponentActivity() {
                                 fxRates = fxRates,
                                 isRefreshing = isRefreshing,
                                 lastSyncMs = lastSyncMs,
+                                availableUpdate = availableUpdate,
                                 onRefreshAll = { repo.refreshAsync(isManual = true) },
+                                onDismissUpdate = { version ->
+                                    scope.launch { repo.dismissUpdateBanner(version) }
+                                },
                                 onAddProvider = { preselected ->
                                     val route = if (preselected != null) {
                                         "add?providerId=$preselected"
@@ -248,6 +276,9 @@ class MainActivity : ComponentActivity() {
                                 },
                                 onExportSettingsJson = { repo.exportSettingsBackupJson() },
                                 onImportSettingsJson = { raw -> repo.importSettingsBackupJson(raw) },
+                                onUpdateCheckCompleted = {
+                                    scope.launch { repo.noteUpdateCheckCompleted() }
+                                },
                                 onBack = { navController.popBackStack() },
                             )
                         }
@@ -255,5 +286,20 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    /**
+     * Reads the re-login deep link target from the incoming intent and clears the extra immediately
+     * so a configuration change or intent re-delivery cannot navigate twice.
+     */
+    private fun consumeEditAccountExtra(incoming: Intent?) {
+        val accountId = incoming?.getStringExtra(EXTRA_EDIT_ACCOUNT_ID) ?: return
+        incoming.removeExtra(EXTRA_EDIT_ACCOUNT_ID)
+        pendingEditAccountId = accountId
+    }
+
+    companion object {
+        /** Extra set by the "re-login required" notification so the editor opens directly. */
+        const val EXTRA_EDIT_ACCOUNT_ID = "edit_account_id"
     }
 }

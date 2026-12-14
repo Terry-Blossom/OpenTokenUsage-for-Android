@@ -391,6 +391,58 @@ class NotificationHelper(private val context: Context) {
         runCatching { NotificationManagerCompat.from(context).notify(id, notification) }
     }
 
+    /**
+     * Posts the one-time "re-login required" alert for an account whose credentials expired.
+     * The notification is tagged per account so [cancelAuthRequiredNotification] can clear
+     * exactly that alert, and tapping it opens the credential editor for the account.
+     */
+    @SuppressLint("MissingPermission")
+    fun postAuthRequiredNotification(
+        accountId: String,
+        providerName: String,
+        accountLabel: String,
+    ) {
+        if (!canPostNotifications()) return
+        val displayLabel = accountLabel.trim().takeIf { it.isNotEmpty() }
+            ?.let { "「$providerName ($it)」" }
+            ?: "「$providerName」"
+        val body = "認証が切れたため自動更新を停止しました。タップして認証情報を更新してください。"
+        val notification = NotificationCompat.Builder(context, CHANNEL_ALERTS)
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setContentTitle("${displayLabel}の再ログインが必要です")
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setContentIntent(editCredentialsIntent(accountId))
+            .setAutoCancel(true)
+            .build()
+
+        runCatching {
+            NotificationManagerCompat.from(context).notify(authNotificationTag(accountId), AUTH_NOTIFICATION_ID, notification)
+        }
+    }
+
+    fun cancelAuthRequiredNotification(accountId: String) {
+        runCatching {
+            NotificationManagerCompat.from(context).cancel(authNotificationTag(accountId), AUTH_NOTIFICATION_ID)
+        }
+    }
+
+    private fun authNotificationTag(accountId: String): String = "$AUTH_NOTIFICATION_TAG_PREFIX$accountId"
+
+    private fun editCredentialsIntent(accountId: String): PendingIntent {
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(MainActivity.EXTRA_EDIT_ACCOUNT_ID, accountId)
+        }
+        return PendingIntent.getActivity(
+            context,
+            accountId.hashCode(),
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+
     private fun refreshNowIntent(): PendingIntent {
         val intent = NotificationRefreshReceiver.createRefreshIntent(context)
         return PendingIntent.getBroadcast(
@@ -425,6 +477,8 @@ class NotificationHelper(private val context: Context) {
         const val CHANNEL_ALERTS = "usage_alerts"
         const val CHANNEL_STATUS = "usage_status"
         internal const val ACTION_REFRESH_NOW_LABEL = "今すぐ更新"
+        internal const val AUTH_NOTIFICATION_ID = 1300
+        private const val AUTH_NOTIFICATION_TAG_PREFIX = "auth_"
         private const val PERSISTENT_ID = 1201
         private const val REFRESH_ACTION_REQUEST_CODE = 1202
     }

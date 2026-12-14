@@ -52,6 +52,16 @@ data class AlertDedupeState(
 )
 
 /**
+ * Device-local bookkeeping for the startup "new version available" check.
+ * Never part of the settings backup and never contains credentials.
+ */
+@Serializable
+data class UpdateCheckState(
+    val lastCheckedAtMs: Long = 0L,
+    val dismissedVersion: String? = null,
+)
+
+/**
  * Atomic JSON stores under filesDir for accounts, snapshots, settings, history,
  * FX rates, alert deduping, and Glance per-widget account bindings.
  * All collections initialize strictly empty with zero sample/mock items.
@@ -71,6 +81,7 @@ class LocalAppStores(
     private val fxRatesFile = File(dir, "fx_rates.json")
     private val alertStateFile = File(dir, "alerts.json")
     private val claudeResetGrantsFile = File(dir, "claude_reset_grants.json")
+    private val updateCheckFile = File(dir, "update_check.json")
 
     suspend fun loadAccounts(): List<ConfiguredAccount> = ioMutex.withLock {
         readJson(accountsFile) ?: emptyList()
@@ -152,6 +163,14 @@ class LocalAppStores(
 
     suspend fun saveAlertState(state: AlertDedupeState) = ioMutex.withLock {
         writeJsonAtomic(alertStateFile, state)
+    }
+
+    suspend fun loadUpdateCheckState(): UpdateCheckState = ioMutex.withLock {
+        readJson(updateCheckFile) ?: UpdateCheckState()
+    }
+
+    suspend fun saveUpdateCheckState(state: UpdateCheckState) = ioMutex.withLock {
+        writeJsonAtomic(updateCheckFile, state)
     }
 
     override suspend fun load(accountId: String): CachedClaudeResetGrants? = ioMutex.withLock {

@@ -102,6 +102,7 @@ fun SettingsScreen(
     onEditAccount: (String) -> Unit,
     onExportSettingsJson: suspend () -> String,
     onImportSettingsJson: suspend (String) -> Result<SettingsBackupImportSummary>,
+    onUpdateCheckCompleted: () -> Unit,
     onBack: () -> Unit,
 ) {
     val colors = LocalOtuColors.current
@@ -211,6 +212,8 @@ fun SettingsScreen(
             appUpdater.checkForUpdate()
                 .onSuccess { update ->
                     updateState = if (update == null) UpdateUiState.UpToDate else UpdateUiState.Available(update)
+                    // Suppress the next startup check since GitHub was just queried successfully.
+                    onUpdateCheckCompleted()
                 }
                 .onFailure { error ->
                     updateState = UpdateUiState.Failed(error.message ?: "更新を確認できませんでした")
@@ -408,6 +411,16 @@ fun SettingsScreen(
                     title = "24時間表記",
                     checked = settings.clock24h,
                     onCheckedChange = { v -> onUpdateSettings { it.copy(clock24h = v) } },
+                )
+                SwitchRow(
+                    title = "Wi-Fi 接続時のみ自動更新",
+                    checked = settings.wifiOnlyRefresh,
+                    onCheckedChange = { v -> onUpdateSettings { it.copy(wifiOnlyRefresh = v) } },
+                )
+                Text(
+                    "モバイル通信中は自動更新・定期更新・起動時の更新確認をスキップします。手動更新はいつでも実行できます。",
+                    color = colors.textMuted,
+                    fontSize = 11.sp,
                 )
             }
 
@@ -621,6 +634,16 @@ fun SettingsScreen(
                     "現在のバージョン v${BuildConfig.VERSION_NAME}",
                     color = colors.textSecondary,
                     fontSize = 12.sp,
+                )
+                SwitchRow(
+                    title = "起動時に新バージョンを確認（1日1回）",
+                    checked = settings.autoCheckAppUpdates,
+                    onCheckedChange = { v -> onUpdateSettings { it.copy(autoCheckAppUpdates = v) } },
+                )
+                Text(
+                    "アプリ起動時に GitHub Releases を1日1回だけ確認し、新バージョンがあれば概要画面にバナーで表示します。",
+                    color = colors.textMuted,
+                    fontSize = 11.sp,
                 )
                 when (val state = updateState) {
                     UpdateUiState.Idle -> Text(

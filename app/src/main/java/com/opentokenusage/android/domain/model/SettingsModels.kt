@@ -60,6 +60,8 @@ data class AppSettings(
     val showMonthlyUsage: Boolean = false,
     val showPaceMarkers: Boolean = true,
     val overviewMaxLines: Int = 4,
+    val autoCheckAppUpdates: Boolean = true,
+    val wifiOnlyRefresh: Boolean = false,
 ) {
     fun effectiveAlertThresholds(accountId: String): Pair<Int, Int> {
         val override = accountAlertThresholds[accountId]

@@ -16,9 +16,13 @@ import com.opentokenusage.android.data.storage.FxRateCache
 import com.opentokenusage.android.data.storage.GateDecision
 import com.opentokenusage.android.data.storage.LocalAppStores
 import com.opentokenusage.android.data.storage.RateLimitGateStore
+import com.opentokenusage.android.data.update.AppUpdater
+import com.opentokenusage.android.data.update.AvailableUpdate
+import com.opentokenusage.android.domain.logic.BackgroundRefreshPolicy
 import com.opentokenusage.android.domain.logic.SettingsBackupCodec
 import com.opentokenusage.android.domain.logic.SmartRefreshPolicy
 import com.opentokenusage.android.domain.logic.SmartRefreshState
+import com.opentokenusage.android.domain.logic.UpdateCheckPolicy
 import com.opentokenusage.android.domain.logic.UsageDisplayFormatter
 import com.opentokenusage.android.domain.model.AccountSecret
 import com.opentokenusage.android.domain.model.AppSettings
@@ -32,6 +36,7 @@ import com.opentokenusage.android.domain.model.ProviderSnapshot
 import com.opentokenusage.android.domain.model.SettingsBackupImportSummary
 import com.opentokenusage.android.domain.model.UsageHistoryEntry
 import com.opentokenusage.android.tile.UsageQuickSettingsTileService
+import com.opentokenusage.android.util.NetworkStatus
 import com.opentokenusage.android.util.NotificationHelper
 import com.opentokenusage.android.widget.UsageMiniWidget
 import com.opentokenusage.android.widget.UsageOverviewWidget
@@ -101,6 +106,11 @@ class UsageRepository(
 
     private val _serviceStatuses = MutableStateFlow<Map<String, ProviderServiceStatus>>(emptyMap())
     val serviceStatuses: StateFlow<Map<String, ProviderServiceStatus>> = _serviceStatuses.asStateFlow()
+
+    private val _availableUpdate = MutableStateFlow<AvailableUpdate?>(null)
+
+    /** Newer build found by the startup check; drives the dismissible overview banner. */
+    val availableUpdate: StateFlow<AvailableUpdate?> = _availableUpdate.asStateFlow()
 
     suspend fun initialize() {
         if (initialized) return
@@ -256,6 +266,7 @@ class UsageRepository(
             secretsStore.saveSecret(accountId, newSecret)
         }
         gateStore.clear(accountId)
+        notificationHelper.cancelAuthRequiredNotification(accountId)
         smartRefreshStates.remove(accountId)
         refreshAccount(accountId, isManual = true)
         updateWidgets()
@@ -291,6 +302,7 @@ class UsageRepository(
 
         secretsStore.deleteSecret(accountId)
         gateStore.clear(accountId)
+        notificationHelper.cancelAuthRequiredNotification(accountId)
         smartRefreshStates.remove(accountId)
         stores.deleteAccountHistory(accountId)
         stores.delete(accountId)
@@ -352,6 +364,40 @@ class UsageRepository(
 
     suspend fun getSecret(accountId: String): AccountSecret? = secretsStore.getSecret(accountId)
 
+    /**
+     * Startup "new version" check. Runs at most once per [UpdateCheckPolicy.CHECK_INTERVAL_MS],
+     * honours the auto-check setting and the Wi-Fi-only option, stamps the attempt *before*
+     * the network call so a failure/403 is not retried on every launch, and stays silent on error.
+     */
+    suspend fun checkForUpdateIfDue(appUpdater: AppUpdater, nowMs: Long = System.currentTimeMillis()) {
+        initialize()
+        val settings = _settings.value
+        val state = stores.loadUpdateCheckState()
+        if (!UpdateCheckPolicy.shouldAutoCheck(settings.autoCheckAppUpdates, state.lastCheckedAtMs, nowMs)) return
+        if (shouldSkipAutomaticNetwork(settings)) return
+        stores.saveUpdateCheckState(state.copy(lastCheckedAtMs = nowMs))
+
+        val result = appUpdater.checkForUpdate()
+        if (result.isFailure) return
+        val update = result.getOrNull()
+        _availableUpdate.value = update?.takeIf {
+            UpdateCheckPolicy.shouldShowBanner(it.versionName, state.dismissedVersion)
+        }
+    }
+
+    /** Hides the overview banner for [versionName] until an even newer build appears. */
+    suspend fun dismissUpdateBanner(versionName: String) {
+        val state = stores.loadUpdateCheckState()
+        stores.saveUpdateCheckState(state.copy(dismissedVersion = versionName))
+        _availableUpdate.value = null
+    }
+
+    /** Records a completed manual check so the startup check does not immediately run again. */
+    suspend fun noteUpdateCheckCompleted(nowMs: Long = System.currentTimeMillis()) {
+        val state = stores.loadUpdateCheckState()
+        stores.saveUpdateCheckState(state.copy(lastCheckedAtMs = nowMs))
+    }
+
     suspend fun getWidgetBinding(appWidgetId: Int): String? = stores.loadWidgetBindings()[appWidgetId]
 
     suspend fun bindWidgetAccount(appWidgetId: Int, accountId: String) {
@@ -365,6 +411,7 @@ class UsageRepository(
 
     suspend fun refreshDueSmartAccounts(nowMs: Long = System.currentTimeMillis()): Boolean {
         initialize()
+        if (shouldSkipAutomaticNetwork()) return true
         val enabledAccounts = _accounts.value.filter { it.enabled }
         if (enabledAccounts.isEmpty()) {
             updateWidgets()
@@ -403,8 +450,9 @@ class UsageRepository(
             nowMs = nowMs,
         )
 
-    suspend fun refreshAll(isManual: Boolean): Boolean {
+    suspend fun refreshAll(isManual: Boolean = false): Boolean {
         initialize()
+        if (!isManual && shouldSkipAutomaticNetwork()) return true
         val enabledAccounts = _accounts.value.filter { it.enabled }
         if (enabledAccounts.isEmpty()) {
             updateWidgets()
@@ -430,8 +478,9 @@ class UsageRepository(
         }
     }
 
-    suspend fun refreshAccount(accountId: String, isManual: Boolean): Boolean {
+    suspend fun refreshAccount(accountId: String, isManual: Boolean = false): Boolean {
         initialize()
+        if (!isManual && shouldSkipAutomaticNetwork()) return true
         val account = _accounts.value.firstOrNull { it.id == accountId } ?: return true
         if (!account.enabled) return true
 
@@ -439,6 +488,11 @@ class UsageRepository(
         return lock.withLock {
             val now = System.currentTimeMillis()
             val gate = gateStore.checkGate(accountId, account.providerId, isManual, now)
+            if (gate is GateDecision.AuthSuspended) {
+                // Credentials expired: stay quiet (no probe, status page, stale rewrite, or widget redraw)
+                // so the other accounts and the manual refresh path keep working.
+                return@withLock true
+            }
             if (gate is GateDecision.Blocked) {
                 smartRefreshStates[accountId] = SmartRefreshPolicy.onGateBlocked(
                     current = smartRefreshStates[accountId] ?: SmartRefreshState(),
@@ -492,6 +546,9 @@ class UsageRepository(
                     } else {
                         0L
                     }
+                    if (e.isAuthError) {
+                        notifyAuthFailureOnce(account, now)
+                    }
                     smartRefreshStates[accountId] = SmartRefreshPolicy.onFailure(
                         current = smartRefreshStates[accountId] ?: SmartRefreshState(),
                         nowMs = now,
@@ -528,6 +585,30 @@ class UsageRepository(
         }
     }
 
+    /**
+     * Parks automatic polling for an account whose credentials expired and posts at most one
+     * re-login notification. The account stays enabled so its card, manual refresh, and
+     * credential editor remain usable.
+     */
+    private suspend fun notifyAuthFailureOnce(account: ConfiguredAccount, nowMs: Long) {
+        val shouldNotify = gateStore.recordAuthFailure(account.id, nowMs)
+        if (!shouldNotify) return
+        val providerName = ProviderId.fromId(account.providerId)?.displayName ?: account.providerId
+        runCatching {
+            notificationHelper.postAuthRequiredNotification(account.id, providerName, account.label)
+        }
+    }
+
+    /** Wi-Fi-only option: automatic refreshes and startup update checks wait for an unmetered network. */
+    private fun shouldSkipAutomaticNetwork(settings: AppSettings = _settings.value): Boolean {
+        // Skip the ConnectivityManager query entirely when the option is off (the common case).
+        if (!settings.wifiOnlyRefresh) return false
+        return BackgroundRefreshPolicy.shouldSkipForNetwork(
+            wifiOnlyRefresh = true,
+            isUnmetered = NetworkStatus.isUnmetered(context),
+        )
+    }
+
     private suspend fun refreshProviderStatus(providerId: String): ProviderServiceStatus? {
         val fetched = runCatching { statusClient.fetchStatus(providerId) }.getOrNull()
         if (fetched != null) {
@@ -545,6 +626,7 @@ class UsageRepository(
         nowMs: Long,
         serviceStatus: ProviderServiceStatus? = _serviceStatuses.value[account.providerId],
     ): ProviderSnapshot {
+        notificationHelper.cancelAuthRequiredNotification(account.id)
         val provider = ProviderId.fromId(account.providerId)
         val snap = ProviderSnapshot(
             accountId = account.id,

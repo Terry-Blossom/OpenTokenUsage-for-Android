@@ -12,4 +12,12 @@ object BackgroundRefreshPolicy {
 
     fun shouldFetchServiceStatusInBackground(isManual: Boolean, probeFailed: Boolean): Boolean =
         isManual || probeFailed
+
+    /**
+     * Automatic refreshes (foreground interval, scheduled worker, startup update check)
+     * are skipped on metered connections when the Wi-Fi-only option is on. Manual
+     * refreshes are never skipped.
+     */
+    fun shouldSkipForNetwork(wifiOnlyRefresh: Boolean, isUnmetered: Boolean): Boolean =
+        wifiOnlyRefresh && !isUnmetered
 }

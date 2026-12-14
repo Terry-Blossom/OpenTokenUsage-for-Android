@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import com.opentokenusage.android.data.update.AvailableUpdate
 import com.opentokenusage.android.domain.logic.UsageDisplayFormatter
 import com.opentokenusage.android.domain.model.AppSettings
 import com.opentokenusage.android.domain.model.ConfiguredAccount
@@ -74,10 +75,12 @@ fun OverviewScreen(
     fxRates: Map<String, Double>,
     isRefreshing: Boolean,
     lastSyncMs: Long?,
+    availableUpdate: AvailableUpdate?,
     onRefreshAll: () -> Unit,
     onAddProvider: (String?) -> Unit,
     onOpenSettings: () -> Unit,
     onOpenDetail: (String) -> Unit,
+    onDismissUpdate: (String) -> Unit,
     onToggleDisplayMode: () -> Unit,
     onToggleResetMode: () -> Unit,
 ) {
@@ -218,6 +221,15 @@ fun OverviewScreen(
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
+                        if (availableUpdate != null) {
+                            item(key = "update_banner") {
+                                UpdateBannerCard(
+                                    versionName = availableUpdate.versionName,
+                                    onOpenSettings = onOpenSettings,
+                                    onDismiss = { onDismissUpdate(availableUpdate.versionName) },
+                                )
+                            }
+                        }
                         items(displaySnapshots, key = { it.accountId }) { snap ->
                             ProviderCard(
                                 snapshot = snap,
@@ -230,6 +242,54 @@ fun OverviewScreen(
                         }
                         item { Spacer(Modifier.height(12.dp)) }
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun UpdateBannerCard(
+    versionName: String,
+    onOpenSettings: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val colors = LocalOtuColors.current
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(10.dp),
+        color = colors.card,
+        border = BorderStroke(1.dp, colors.border),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = "新しいバージョン v$versionName があります",
+                color = colors.textPrimary,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedButton(
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(8.dp),
+                    border = BorderStroke(1.dp, colors.border),
+                    onClick = onOpenSettings,
+                ) {
+                    Text("設定を開く", fontSize = 12.sp)
+                }
+                OutlinedButton(
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(8.dp),
+                    border = BorderStroke(1.dp, colors.border),
+                    onClick = onDismiss,
+                ) {
+                    Text("閉じる", color = colors.textSecondary, fontSize = 12.sp)
                 }
             }
         }

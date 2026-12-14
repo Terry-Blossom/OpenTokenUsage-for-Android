@@ -15,6 +15,7 @@ import com.opentokenusage.android.OpenTokenUsageApp
 import com.opentokenusage.android.domain.logic.BackgroundRefreshPolicy
 import com.opentokenusage.android.domain.model.AppSettings
 import com.opentokenusage.android.domain.model.RefreshIntervalOption
+import com.opentokenusage.android.util.NetworkStatus
 import java.util.concurrent.TimeUnit
 
 class UsageRefreshWorker(
@@ -28,6 +29,11 @@ class UsageRefreshWorker(
         repo.initialize()
         if (repo.accounts.value.none { it.enabled }) {
             repo.updateWidgets()
+            return Result.success()
+        }
+        if (repo.settings.value.wifiOnlyRefresh && !NetworkStatus.isUnmetered(applicationContext)) {
+            // Wi-Fi-only option: re-checked here as well so a settings change right after
+            // WorkManager scheduled the request cannot leak a metered-network refresh.
             return Result.success()
         }
         val powerManager = applicationContext.getSystemService(Context.POWER_SERVICE) as? PowerManager
@@ -53,6 +59,10 @@ internal suspend fun completeScheduledRefresh(refresh: suspend () -> Boolean): L
 object UsageRefreshScheduler {
     private const val WORK_NAME = "open_token_usage_periodic_sync"
 
+    /** Wi-Fi-only option maps to WorkManager's unmetered constraint, otherwise any connection. */
+    internal fun requiredNetworkType(wifiOnlyRefresh: Boolean): NetworkType =
+        if (wifiOnlyRefresh) NetworkType.UNMETERED else NetworkType.CONNECTED
+
     fun syncSchedule(context: Context, settings: AppSettings, hasAccounts: Boolean) {
         val wm = WorkManager.getInstance(context.applicationContext)
         val intervalMinutes = when (settings.refreshInterval) {
@@ -67,7 +77,7 @@ object UsageRefreshScheduler {
         }
 
         val constraints = Constraints.Builder()
-            .setRequiredNetworkType(NetworkType.CONNECTED)
+            .setRequiredNetworkType(requiredNetworkType(settings.wifiOnlyRefresh))
             .setRequiresBatteryNotLow(true)
             .build()
 
