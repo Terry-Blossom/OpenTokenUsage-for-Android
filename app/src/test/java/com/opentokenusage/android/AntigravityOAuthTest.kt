@@ -1,5 +1,6 @@
 package com.opentokenusage.android
 
+import com.opentokenusage.android.BuildConfig
 import com.opentokenusage.android.data.auth.AntigravityOAuthCallbackServer
 import com.opentokenusage.android.data.auth.AntigravityOAuthClient
 import com.opentokenusage.android.data.auth.AntigravityOAuthConfig
@@ -39,6 +40,35 @@ class AntigravityOAuthTest {
     @After
     fun teardown() {
         server.shutdown()
+    }
+
+    @Test
+    fun oauthClientConfigUsesBuildConfigAndHonorsOverrides() {
+        val expectedDefaultId = BuildConfig.ANTIGRAVITY_OAUTH_CLIENT_ID.trim()
+        val expectedDefaultSecret = BuildConfig.ANTIGRAVITY_OAUTH_CLIENT_SECRET.trim()
+        val expectedHasDefault = expectedDefaultId.isNotEmpty() && expectedDefaultSecret.isNotEmpty()
+
+        assertEquals(expectedHasDefault, AntigravityOAuthConfig.hasDefaultClientConfig())
+        assertEquals(expectedHasDefault, AntigravityOAuthConfig.isConfigured())
+        assertEquals(expectedDefaultId, AntigravityOAuthConfig.resolveClientId())
+        assertEquals(expectedDefaultSecret, AntigravityOAuthConfig.resolveClientSecret())
+        assertTrue(AntigravityOAuthConfig.isConfigured("dummy-client-id", "dummy-client-secret"))
+        assertEquals(
+            "custom-client-id",
+            AntigravityOAuthConfig.resolveClientId("  custom-client-id  "),
+        )
+        assertEquals(
+            "custom-client-secret",
+            AntigravityOAuthConfig.resolveClientSecret("  custom-client-secret  "),
+        )
+        assertEquals(
+            expectedDefaultId,
+            AntigravityOAuthConfig.resolveClientId("   "),
+        )
+        assertEquals(
+            expectedDefaultSecret,
+            AntigravityOAuthConfig.resolveClientSecret("   "),
+        )
     }
 
     @Test

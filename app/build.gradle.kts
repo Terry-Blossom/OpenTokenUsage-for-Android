@@ -15,29 +15,67 @@ android {
         applicationId = "com.opentokenusage.android"
         minSdk = 26
         targetSdk = 35
-        versionCode = 14
-        versionName = "0.3.1"
+        versionCode = 15
+        versionName = "0.3.2"
 
         val localProps = Properties().apply {
             val f = rootProject.file("local.properties")
             if (f.isFile) f.inputStream().use { load(it) }
         }
         val agyClientId = providers.gradleProperty("antigravityOAuthClientId")
+            .orElse(providers.environmentVariable("ANTIGRAVITY_CLIENT_ID"))
             .orElse(providers.environmentVariable("ANTIGRAVITY_OAUTH_CLIENT_ID"))
-            .getOrElse(localProps.getProperty("antigravityOAuthClientId", ""))
+            .getOrElse(
+                localProps.getProperty("ANTIGRAVITY_CLIENT_ID")
+                    ?: localProps.getProperty("antigravityOAuthClientId", "")
+            )
         val agyClientSecret = providers.gradleProperty("antigravityOAuthClientSecret")
+            .orElse(providers.environmentVariable("ANTIGRAVITY_CLIENT_SECRET"))
             .orElse(providers.environmentVariable("ANTIGRAVITY_OAUTH_CLIENT_SECRET"))
-            .getOrElse(localProps.getProperty("antigravityOAuthClientSecret", ""))
+            .getOrElse(
+                localProps.getProperty("ANTIGRAVITY_CLIENT_SECRET")
+                    ?: localProps.getProperty("antigravityOAuthClientSecret", "")
+            )
         buildConfigField("String", "ANTIGRAVITY_OAUTH_CLIENT_ID", "\"${agyClientId.replace("\"", "\\\"")}\"")
         buildConfigField("String", "ANTIGRAVITY_OAUTH_CLIENT_SECRET", "\"${agyClientSecret.replace("\"", "\\\"")}\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    val keystoreProps = Properties().apply {
+        val f = rootProject.file("keystore.properties")
+        if (f.isFile) f.inputStream().use { load(it) }
+    }
+    val releaseKeystorePath = providers.environmentVariable("RELEASE_KEYSTORE_PATH")
+        .orElse(providers.provider { keystoreProps.getProperty("storeFile", "") })
+        .getOrElse("")
+    val releaseKeystoreFile = releaseKeystorePath.takeIf { it.isNotBlank() }?.let { rootProject.file(it) }
+    val hasReleaseSigning = releaseKeystoreFile?.isFile == true
+
+    if (hasReleaseSigning) {
+        signingConfigs {
+            create("release") {
+                storeFile = releaseKeystoreFile
+                storePassword = providers.environmentVariable("RELEASE_KEYSTORE_PASSWORD")
+                    .orElse(providers.provider { keystoreProps.getProperty("storePassword", "") })
+                    .getOrElse("")
+                keyAlias = providers.environmentVariable("RELEASE_KEY_ALIAS")
+                    .orElse(providers.provider { keystoreProps.getProperty("keyAlias", "") })
+                    .getOrElse("")
+                keyPassword = providers.environmentVariable("RELEASE_KEY_PASSWORD")
+                    .orElse(providers.provider { keystoreProps.getProperty("keyPassword", "") })
+                    .getOrElse("")
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

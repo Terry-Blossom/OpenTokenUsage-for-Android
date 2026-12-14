@@ -48,14 +48,22 @@ object AntigravityOAuthConfig {
         "https://www.googleapis.com/auth/experimentsandconfigs",
     )
 
-    fun resolveClientId(): String =
-        BuildConfig.ANTIGRAVITY_OAUTH_CLIENT_ID.trim()
+    fun resolveClientId(override: String = ""): String =
+        override.trim().ifEmpty {
+            BuildConfig.ANTIGRAVITY_OAUTH_CLIENT_ID.trim()
+        }
 
-    fun resolveClientSecret(): String =
-        BuildConfig.ANTIGRAVITY_OAUTH_CLIENT_SECRET.trim()
+    fun resolveClientSecret(override: String = ""): String =
+        override.trim().ifEmpty {
+            BuildConfig.ANTIGRAVITY_OAUTH_CLIENT_SECRET.trim()
+        }
 
-    fun isConfigured(): Boolean =
-        resolveClientId().isNotEmpty() && resolveClientSecret().isNotEmpty()
+    fun hasDefaultClientConfig(): Boolean =
+        BuildConfig.ANTIGRAVITY_OAUTH_CLIENT_ID.isNotBlank() &&
+            BuildConfig.ANTIGRAVITY_OAUTH_CLIENT_SECRET.isNotBlank()
+
+    fun isConfigured(overrideId: String = "", overrideSecret: String = ""): Boolean =
+        resolveClientId(overrideId).isNotEmpty() && resolveClientSecret(overrideSecret).isNotEmpty()
 }
 
 data class PkcePair(

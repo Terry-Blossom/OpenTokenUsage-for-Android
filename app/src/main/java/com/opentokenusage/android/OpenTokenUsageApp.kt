@@ -2,6 +2,7 @@ package com.opentokenusage.android
 
 import android.app.Application
 import com.opentokenusage.android.data.auth.AntigravityOAuthClient
+import com.opentokenusage.android.data.auth.AntigravityOAuthConfig
 import com.opentokenusage.android.data.auth.AntigravityOAuthCoordinator
 import com.opentokenusage.android.data.auth.AntigravityOAuthSettingsStore
 import com.opentokenusage.android.data.network.ProviderHttpSupport
@@ -33,8 +34,8 @@ class AppContainer(application: Application) {
     val antigravityOAuthSettings by lazy {
         AntigravityOAuthSettingsStore(
             secretsStore = secretsStore,
-            defaultClientId = BuildConfig.ANTIGRAVITY_OAUTH_CLIENT_ID,
-            defaultClientSecret = BuildConfig.ANTIGRAVITY_OAUTH_CLIENT_SECRET,
+            defaultClientId = AntigravityOAuthConfig.resolveClientId(),
+            defaultClientSecret = AntigravityOAuthConfig.resolveClientSecret(),
         )
     }
     val clientRegistry by lazy {

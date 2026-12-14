@@ -836,6 +836,9 @@ private fun AntigravityGoogleLoginCard(
     var clientSettingsMessage by remember { mutableStateOf<String?>(null) }
     val isWaiting = oauthState is AntigravityOAuthUiState.WaitingForBrowser
     val isExchanging = oauthState is AntigravityOAuthUiState.ExchangingToken || isSubmitting
+    val hasConfiguredClient = AntigravityOAuthConfig.isConfigured(clientSettings.clientId, clientSettings.clientSecret)
+    val hasBuiltInClient = AntigravityOAuthConfig.hasDefaultClientConfig()
+    var showCustomClientSettings by remember(hasConfiguredClient) { mutableStateOf(!hasConfiguredClient) }
     val clientSettingsAreValid = clientIdInput.isNotBlank() && clientSecretInput.isNotBlank()
     val clientSettingsAreDirty = clientIdInput.trim() != clientSettings.clientId ||
         clientSecretInput.trim() != clientSettings.clientSecret
@@ -851,75 +854,6 @@ private fun AntigravityGoogleLoginCard(
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text(
-                text = "Google OAuth クライアント設定",
-                color = colors.textPrimary,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Text(
-                text = "Client ID と Client Secret はこの端末に暗号化して保存します。Google Cloud Console で作成した OAuth クライアントを入力してください。",
-                color = colors.textSecondary,
-                fontSize = 11.sp,
-                lineHeight = 16.sp,
-            )
-            OutlinedTextField(
-                value = clientIdInput,
-                onValueChange = {
-                    clientIdInput = it
-                    clientSettingsMessage = null
-                },
-                label = { Text("OAuth Client ID") },
-                singleLine = true,
-                enabled = !isWaiting && !isExchanging && !isSavingClientSettings,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            OutlinedTextField(
-                value = clientSecretInput,
-                onValueChange = {
-                    clientSecretInput = it
-                    clientSettingsMessage = null
-                },
-                label = { Text("OAuth Client Secret") },
-                singleLine = true,
-                visualTransformation = PasswordVisualTransformation(),
-                enabled = !isWaiting && !isExchanging && !isSavingClientSettings,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Button(
-                onClick = {
-                    scope.launch {
-                        isSavingClientSettings = true
-                        clientSettingsMessage = null
-                        try {
-                            onSaveClientSettings(clientIdInput, clientSecretInput)
-                            clientSettingsMessage = "OAuth 設定をこの端末に保存しました。"
-                        } catch (err: Exception) {
-                            clientSettingsMessage = err.message ?: "OAuth 設定を保存できませんでした。"
-                        } finally {
-                            isSavingClientSettings = false
-                        }
-                    }
-                },
-                enabled = clientSettingsAreValid && clientSettingsAreDirty && !isSavingClientSettings && !isWaiting && !isExchanging,
-                shape = RoundedCornerShape(8.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = colors.elevatedSurface),
-            ) {
-                Text(
-                    text = if (isSavingClientSettings) "保存中..." else "OAuth設定を保存",
-                    color = colors.textPrimary,
-                    fontSize = 12.sp,
-                )
-            }
-            if (clientSettingsMessage != null) {
-                Text(clientSettingsMessage!!, color = colors.textSecondary, fontSize = 11.sp)
-            }
-            Text(
-                text = "Google OAuth のリダイレクトURIは ${AntigravityOAuthConfig.REDIRECT_URI} を使用します。",
-                color = colors.textMuted,
-                fontSize = 10.sp,
-            )
-
             Text(
                 text = "Google アカウントでログイン",
                 color = colors.textPrimary,
@@ -1017,7 +951,7 @@ private fun AntigravityGoogleLoginCard(
                 else -> {
                     Button(
                         onClick = onStartLogin,
-                        enabled = clientSettings.isConfigured && !clientSettingsAreDirty,
+                        enabled = hasConfiguredClient && !clientSettingsAreDirty,
                         modifier = Modifier.fillMaxWidth().height(44.dp),
                         shape = RoundedCornerShape(8.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = colors.accent),
@@ -1026,7 +960,7 @@ private fun AntigravityGoogleLoginCard(
                         Spacer(Modifier.width(8.dp))
                         Text(
                             text = when {
-                                !clientSettings.isConfigured -> "先に OAuth Client ID / Secret を設定"
+                                !hasConfiguredClient -> "先に OAuth Client ID / Secret を設定"
                                 clientSettingsAreDirty -> "OAuth設定を保存してください"
                                 isEditing -> "Google で再ログイン"
                                 else -> "Google でログイン"
@@ -1036,6 +970,104 @@ private fun AntigravityGoogleLoginCard(
                         )
                     }
                 }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { showCustomClientSettings = !showCustomClientSettings }
+                    .padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = if (hasConfiguredClient) {
+                        "カスタム OAuth クライアント設定（任意）"
+                    } else {
+                        "OAuth クライアント設定（必須）"
+                    },
+                    color = if (hasConfiguredClient) colors.textSecondary else colors.textPrimary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+                Icon(
+                    imageVector = if (showCustomClientSettings) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                    contentDescription = null,
+                    tint = colors.textSecondary,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+
+            if (showCustomClientSettings) {
+                Text(
+                    text = when {
+                        !hasConfiguredClient ->
+                            "このビルドには既定の Antigravity OAuth クライアントが組み込まれていないため、Google Cloud Console の OAuth Client ID / Secret を入力・保存してください（端末に暗号化保存されます）。"
+                        hasBuiltInClient ->
+                            "通常は変更不要です。独自の Google Cloud Console OAuth クライアントを使う場合のみ入力してください（端末に暗号化保存されます）。"
+                        else ->
+                            "保存済みのカスタム OAuth クライアントを使用してログインします。変更する場合は新しい値を入力して保存してください。"
+                    },
+                    color = colors.textSecondary,
+                    fontSize = 11.sp,
+                    lineHeight = 16.sp,
+                )
+                OutlinedTextField(
+                    value = clientIdInput,
+                    onValueChange = {
+                        clientIdInput = it
+                        clientSettingsMessage = null
+                    },
+                    label = { Text("OAuth Client ID") },
+                    singleLine = true,
+                    enabled = !isWaiting && !isExchanging && !isSavingClientSettings,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = clientSecretInput,
+                    onValueChange = {
+                        clientSecretInput = it
+                        clientSettingsMessage = null
+                    },
+                    label = { Text("OAuth Client Secret") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    enabled = !isWaiting && !isExchanging && !isSavingClientSettings,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Button(
+                    onClick = {
+                        scope.launch {
+                            isSavingClientSettings = true
+                            clientSettingsMessage = null
+                            try {
+                                onSaveClientSettings(clientIdInput, clientSecretInput)
+                                clientSettingsMessage = "OAuth 設定をこの端末に保存しました。"
+                            } catch (err: Exception) {
+                                clientSettingsMessage = err.message ?: "OAuth 設定を保存できませんでした。"
+                            } finally {
+                                isSavingClientSettings = false
+                            }
+                        }
+                    },
+                    enabled = clientSettingsAreValid && clientSettingsAreDirty && !isSavingClientSettings && !isWaiting && !isExchanging,
+                    shape = RoundedCornerShape(8.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.elevatedSurface),
+                ) {
+                    Text(
+                        text = if (isSavingClientSettings) "保存中..." else "OAuth設定を保存",
+                        color = colors.textPrimary,
+                        fontSize = 12.sp,
+                    )
+                }
+                if (clientSettingsMessage != null) {
+                    Text(clientSettingsMessage!!, color = colors.textSecondary, fontSize = 11.sp)
+                }
+                Text(
+                    text = "Google OAuth のリダイレクトURIは ${AntigravityOAuthConfig.REDIRECT_URI} を使用します。",
+                    color = colors.textMuted,
+                    fontSize = 10.sp,
+                )
             }
         }
     }
