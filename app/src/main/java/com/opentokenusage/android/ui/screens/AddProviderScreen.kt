@@ -100,10 +100,7 @@ fun AddProviderScreen(
 
     if (selectedProvider == null) {
         val filtered = remember(searchQuery) {
-            val q = searchQuery.trim().lowercase()
-            if (q.isEmpty()) ProviderId.entries else ProviderId.entries.filter {
-                it.displayName.lowercase().contains(q) || it.id.lowercase().contains(q)
-            }
+            ProviderId.searchOrdered(searchQuery)
         }
         Scaffold(
             containerColor = colors.background,

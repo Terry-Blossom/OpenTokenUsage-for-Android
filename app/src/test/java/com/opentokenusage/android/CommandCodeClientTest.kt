@@ -82,18 +82,20 @@ class CommandCodeClientTest {
         assertEquals("5時間枠 (5h)", progress[0].label)
         assertEquals(4.5, progress[0].used, 0.001)
         assertEquals(15.0, progress[0].limit, 0.001)
-        assertEquals(MetricFormat.Dollars, progress[0].format)
+        assertEquals(MetricFormat.Percent, progress[0].format)
         assertEquals(1, progress[0].primaryOrder)
 
         assertEquals("週間枠 (7d)", progress[1].label)
         assertEquals(22.0, progress[1].used, 0.001)
         assertEquals(60.0, progress[1].limit, 0.001)
+        assertEquals(MetricFormat.Percent, progress[1].format)
         assertEquals("weekly", progress[1].period)
         assertEquals(2, progress[1].primaryOrder)
 
         assertEquals("月間クレジット (30d)", progress[2].label)
         assertEquals(27.5, progress[2].used, 0.001)
         assertEquals(100.0, progress[2].limit, 0.001)
+        assertEquals(MetricFormat.Percent, progress[2].format)
         assertEquals("monthly", progress[2].period)
 
         val texts = result.lines.filterIsInstance<MetricLine.Text>()
@@ -151,6 +153,7 @@ class CommandCodeClientTest {
         assertEquals("__Secure-session=xyz", req.getHeader("Cookie"))
         val monthly = result.lines.filterIsInstance<MetricLine.Progress>().single()
         assertEquals("monthly", monthly.period)
+        assertEquals(MetricFormat.Percent, monthly.format)
         assertEquals(10.0, monthly.used, 0.001)
         assertEquals(100.0, monthly.limit, 0.001)
     }

@@ -219,5 +219,17 @@ enum class ProviderId(
     companion object {
         fun fromId(raw: String): ProviderId? =
             entries.firstOrNull { it.id.equals(raw.trim(), ignoreCase = true) }
+
+        fun displayOrdered(): List<ProviderId> =
+            entries.sortedBy { it.displayName.lowercase() }
+
+        fun searchOrdered(query: String): List<ProviderId> {
+            val ordered = displayOrdered()
+            val q = query.trim().lowercase()
+            if (q.isEmpty()) return ordered
+            return ordered.filter {
+                it.displayName.lowercase().contains(q) || it.id.lowercase().contains(q)
+            }
+        }
     }
 }
