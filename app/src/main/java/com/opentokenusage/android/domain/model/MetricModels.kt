@@ -138,10 +138,17 @@ data class ProviderSnapshot(
     val serviceStatus: ProviderServiceStatus? = null,
 ) {
     fun overviewLines(): List<MetricLine> =
-        lines.filter { it.scope != "detail" }
+        lines.filter { line ->
+            if (line.scope == "detail") return@filter false
+            if (providerId == "antigravity" && line is MetricLine.Progress) {
+                line.label == "Session" || line.label == "Weekly"
+            } else {
+                true
+            }
+        }
 
     fun primaryProgressLines(maxCount: Int = 2): List<MetricLine.Progress> =
-        lines.filterIsInstance<MetricLine.Progress>()
+        overviewLines().filterIsInstance<MetricLine.Progress>()
             .sortedWith(compareBy<MetricLine.Progress> { it.primaryOrder ?: Int.MAX_VALUE })
             .take(maxCount)
 }

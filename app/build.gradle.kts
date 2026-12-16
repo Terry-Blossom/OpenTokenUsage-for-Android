@@ -15,8 +15,8 @@ android {
         applicationId = "com.opentokenusage.android"
         minSdk = 26
         targetSdk = 35
-        versionCode = 20
-        versionName = "0.3.7"
+        versionCode = 21
+        versionName = "0.3.8"
 
         val localProps = Properties().apply {
             val f = rootProject.file("local.properties")

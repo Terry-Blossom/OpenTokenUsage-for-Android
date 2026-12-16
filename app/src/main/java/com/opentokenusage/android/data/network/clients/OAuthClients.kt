@@ -609,6 +609,7 @@ class AntigravityClient(
         val dailyHost = overrides.resolve("antigravity-daily", AntigravityOAuthConfig.DEFAULT_DAILY_ENDPOINT)
         val prodHost = overrides.resolve("antigravity", AntigravityOAuthConfig.DEFAULT_PROD_ENDPOINT)
         val hosts = listOf(dailyHost, prodHost).distinct()
+        val modelHosts = listOf(prodHost, dailyHost).distinct()
 
         val headers = mapOf(
             "Authorization" to "Bearer $access",
@@ -706,7 +707,7 @@ class AntigravityClient(
         val hasGeminiSummary = hasGeminiBuckets(groups)
         val lines = summaryLines.toMutableList()
         val modelsObj = if (lines.isEmpty() || !hasGeminiSummary) {
-            fetchAvailableModels(authHeaders, hosts)
+            fetchAvailableModels(authHeaders, modelHosts)
         } else {
             null
         }
@@ -801,6 +802,7 @@ class AntigravityClient(
                             resetsAtMs = bucket.resetsAtMs,
                             periodDurationMs = 7L * 24L * 3600_000L,
                             period = "weekly",
+                            scope = "detail",
                         )
                     }
                 }
@@ -825,6 +827,7 @@ class AntigravityClient(
                 periodDurationMs = periodMs,
                 primaryOrder = if (idx < 2) idx + 1 else null,
                 period = if (periodMs >= 7L * 24L * 3600_000L) "weekly" else null,
+                scope = if (label == "Claude" || label == "Claude Weekly") "detail" else "overview",
             )
         }
         if (argonLine != null) {
@@ -842,9 +845,11 @@ class AntigravityClient(
         for ((key, el) in modelsObj) {
             val m = el as? JsonObject ?: continue
             if (m.boolOrNull("isInternal") == true) continue
-            val label = (m.strOrNull("displayName") ?: m.strOrNull("label") ?: key).lowercase()
-            if ("image" in label) continue
             val modelId = m.strOrNull("model") ?: key
+            if (modelId in CC_MODEL_BLACKLIST) continue
+            val displayName = m.strOrNull("displayName") ?: m.strOrNull("label") ?: continue
+            val label = displayName.lowercase()
+            if ("image" in label) continue
             if (isArgonModel(label, modelId)) continue
             val q = m.objOrNull("quotaInfo") ?: continue
             val rem = q.doubleOrNull("remainingFraction")?.coerceIn(0.0, 1.0) ?: continue
@@ -866,7 +871,7 @@ class AntigravityClient(
                 add(MetricLine.Progress("Session", round((1.0 - rem) * 100.0), 100.0, MetricFormat.Percent, geminiReset, 5L * 3600_000L, primaryOrder = 1))
             }
             minClaudeRem?.let { rem ->
-                add(MetricLine.Progress("Claude", round((1.0 - rem) * 100.0), 100.0, MetricFormat.Percent, claudeReset, 5L * 3600_000L))
+                add(MetricLine.Progress("Claude", round((1.0 - rem) * 100.0), 100.0, MetricFormat.Percent, claudeReset, 5L * 3600_000L, scope = "detail"))
             }
         }
     }
@@ -881,6 +886,17 @@ class AntigravityClient(
 
     private companion object {
         const val ARGON_GROUP_NAME = "Gemini 4 Argon"
+        val CC_MODEL_BLACKLIST = setOf(
+            "MODEL_CHAT_20706",
+            "MODEL_CHAT_23310",
+            "MODEL_GOOGLE_GEMINI_2_5_FLASH",
+            "MODEL_GOOGLE_GEMINI_2_5_FLASH_THINKING",
+            "MODEL_GOOGLE_GEMINI_2_5_FLASH_LITE",
+            "MODEL_GOOGLE_GEMINI_2_5_PRO",
+            "MODEL_PLACEHOLDER_M19",
+            "MODEL_PLACEHOLDER_M9",
+            "MODEL_PLACEHOLDER_M12",
+        )
         val GEMINI_BUCKET_IDS = setOf("gemini-5h", "gemini-weekly")
         val SUMMARY_BUCKET_SPECS = listOf(
             Triple("gemini-5h", "Session", 5L * 3600_000L),
