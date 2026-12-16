@@ -214,7 +214,7 @@ class MoreClientsAndFormattersTest {
         ).probe(ConfiguredAccount("ag1", ProviderId.ANTIGRAVITY.id), AccountSecret(accessToken = "ya29.test"))
 
         assertEquals("Google AI Ultra", agy.plan)
-        assertEquals(4, agy.lines.size)
+        assertEquals(3, agy.lines.size)
         assertEquals("Session", agy.lines[0].label)
         assertEquals(25.0, (agy.lines[0] as MetricLine.Progress).used, 0.01)
         assertEquals("Argon Weekly", agy.lines[1].label)

@@ -55,14 +55,8 @@ class AntigravityDiagnosticsTest {
         AccountSecret(accessToken = "ya29.test"),
     )
 
-    private fun diagnosticOf(result: com.opentokenusage.android.data.network.clients.ProbeResult): MetricLine.Text {
-        val diagnostics = result.lines.filterIsInstance<MetricLine.Text>().filter { it.label == "取得診断" }
-        assertEquals(1, diagnostics.size)
-        return diagnostics.single()
-    }
-
     @Test
-    fun summaryWithBothGeminiBucketsYieldsLinesAndOneDetailDiagnostic() = runTest {
+    fun summaryWithBothGeminiBucketsYieldsOnlyQuotaLines() = runTest {
         enqueueLoadAssist("proj-1")
         server.enqueue(
             MockResponse().setResponseCode(200).setBody(
@@ -86,20 +80,10 @@ class AntigravityDiagnosticsTest {
 
         val result = probe()
 
-        assertEquals(listOf("Session", "Weekly", "取得診断"), result.lines.map { it.label })
+        assertEquals(listOf("Session", "Weekly"), result.lines.map { it.label })
+        assertTrue(result.lines.all { it is MetricLine.Progress })
         assertEquals(25.0, (result.lines[0] as MetricLine.Progress).used, 0.01)
         assertEquals(50.0, (result.lines[1] as MetricLine.Progress).used, 0.01)
-
-        val diagnostic = diagnosticOf(result)
-        assertEquals("detail", diagnostic.scope)
-        assertTrue(diagnostic.value.contains("取得元=summary"))
-        assertTrue(diagnostic.value.contains("groups=Shared"))
-        assertTrue(diagnostic.value.contains("gemini-5h"))
-        assertTrue(diagnostic.value.contains("gemini-weekly"))
-        assertTrue(diagnostic.value.contains("projectなし再試行=なし"))
-        assertFalse(diagnostic.value.contains("ya29.test"))
-        assertFalse(diagnostic.value.contains("proj-1"))
-        assertFalse(diagnostic.value.contains("Bearer"))
         assertEquals(2, server.requestCount)
     }
 
@@ -128,12 +112,10 @@ class AntigravityDiagnosticsTest {
 
         val result = probe()
 
-        assertEquals(listOf("Session", "Weekly", "取得診断"), result.lines.map { it.label })
+        assertEquals(listOf("Session", "Weekly"), result.lines.map { it.label })
+        assertTrue(result.lines.all { it is MetricLine.Progress })
         assertEquals(10.0, (result.lines[0] as MetricLine.Progress).used, 0.01)
         assertEquals(30.0, (result.lines[1] as MetricLine.Progress).used, 0.01)
-        val diagnostic = diagnosticOf(result)
-        assertTrue(diagnostic.value.contains("Gemini 4 Argon"))
-        assertTrue(diagnostic.value.contains("gemini-weekly"))
         assertEquals(2, server.requestCount)
     }
 
@@ -161,7 +143,8 @@ class AntigravityDiagnosticsTest {
 
         val result = probe()
 
-        assertEquals(listOf("Weekly", "取得診断"), result.lines.map { it.label })
+        assertEquals(listOf("Weekly"), result.lines.map { it.label })
+        assertTrue(result.lines.all { it is MetricLine.Progress })
         assertEquals(30.0, (result.lines[0] as MetricLine.Progress).used, 0.01)
         assertFalse(result.lines.any { it.label == "Argon Weekly" })
         assertEquals(2, server.requestCount)
@@ -206,15 +189,15 @@ class AntigravityDiagnosticsTest {
 
         val result = probe()
 
-        assertEquals(listOf("Claude", "取得診断"), result.lines.map { it.label })
+        assertEquals(listOf("Claude"), result.lines.map { it.label })
+        assertTrue(result.lines.all { it is MetricLine.Progress })
         assertTrue(result.lines.none { it.label == "Session" || it.label == "Weekly" })
-        val diagnostic = diagnosticOf(result)
-        assertTrue(diagnostic.value.contains("取得元=legacy"))
-        assertTrue(diagnostic.value.contains("mystery-5h"))
+        assertEquals(60.0, (result.lines[0] as MetricLine.Progress).used, 0.01)
+        assertEquals(3, server.requestCount)
     }
 
     @Test
-    fun summaryPlusFallbackIsReportedInDiagnostics() = runTest {
+    fun summaryPlusFallbackBackfillsSessionWithoutDiagnostics() = runTest {
         enqueueLoadAssist()
         server.enqueue(
             MockResponse().setResponseCode(200).setBody(
@@ -256,14 +239,15 @@ class AntigravityDiagnosticsTest {
 
         val result = probe()
 
-        assertEquals(listOf("Session", "Claude", "Claude Weekly", "取得診断"), result.lines.map { it.label })
-        val diagnostic = diagnosticOf(result)
-        assertTrue(diagnostic.value.contains("取得元=summary+fallback"))
-        assertTrue(diagnostic.value.contains("projectなし再試行=なし"))
+        assertEquals(listOf("Session", "Claude", "Claude Weekly"), result.lines.map { it.label })
+        assertTrue(result.lines.all { it is MetricLine.Progress })
+        assertEquals(40.0, (result.lines[0] as MetricLine.Progress).used, 0.01)
+        assertEquals(50.0, (result.lines[1] as MetricLine.Progress).used, 0.01)
+        assertEquals(20.0, (result.lines[2] as MetricLine.Progress).used, 0.01)
     }
 
     @Test
-    fun diagnosticsAreOnlyAddedAfterQuotaLinesExist() = runTest {
+    fun throwsWhenSummaryAndModelsYieldNoQuotaLines() = runTest {
         enqueueLoadAssist()
         server.enqueue(MockResponse().setResponseCode(200).setBody("""{"response":{"groups":[]}}"""))
         server.enqueue(MockResponse().setResponseCode(200).setBody("""{"models":{}}"""))
@@ -272,7 +256,7 @@ class AntigravityDiagnosticsTest {
             probe()
             fail("Expected ProviderProbeException when no quota lines are available")
         } catch (expected: ProviderProbeException) {
-            assertFalse(expected.message.orEmpty().contains("取得診断"))
+            assertEquals("Antigravity のクォータ情報が取得できませんでした", expected.message)
         }
     }
 }

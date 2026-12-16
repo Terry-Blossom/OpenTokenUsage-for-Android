@@ -59,26 +59,6 @@ class CommandCodeClient(
         )?.let(lines::add)
 
         val credits = root.objOrNull("credits")
-        val monthlyCredits = credits?.doubleOrNull("monthlyCredits")
-        if (monthlyCredits != null) {
-            val allowance = credits.doubleOrNull("monthlyAllowance")
-                ?: credits.doubleOrNull("monthlyCap")
-                ?: credits.doubleOrNull("creditThreshold")
-                ?: root.doubleOrNull("creditThreshold")
-                ?: DEFAULT_MONTHLY_ALLOWANCE_USD
-            val limit = max(allowance, monthlyCredits).coerceAtLeast(1.0)
-            val used = max(0.0, limit - monthlyCredits)
-            lines += MetricLine.Progress(
-                label = "月間クレジット (30d)",
-                used = used,
-                limit = limit,
-                format = MetricFormat.Percent,
-                periodDurationMs = THIRTY_DAYS_MS,
-                primaryOrder = 3,
-                period = "monthly",
-            )
-        }
-
         credits?.doubleOrNull("premiumMonthlyCredits")?.let { value ->
             lines += MetricLine.Text(
                 label = "プレミアム月間残高",
@@ -209,9 +189,7 @@ class CommandCodeClient(
 
     private companion object {
         const val DEFAULT_BASE_URL = "https://api.commandcode.ai"
-        const val DEFAULT_MONTHLY_ALLOWANCE_USD = 100.0
         const val FIVE_HOURS_MS = 5L * 3600_000L
         const val SEVEN_DAYS_MS = 7L * 24L * 3600_000L
-        const val THIRTY_DAYS_MS = 30L * 24L * 3600_000L
     }
 }

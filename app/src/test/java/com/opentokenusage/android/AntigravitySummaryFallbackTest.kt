@@ -94,12 +94,14 @@ class AntigravitySummaryFallbackTest {
             AccountSecret(accessToken = "ya29.test"),
         )
 
-        assertEquals(listOf("Session", "Claude", "Claude Weekly", "取得診断"), result.lines.map { it.label })
+        assertEquals(listOf("Session", "Claude", "Claude Weekly"), result.lines.map { it.label })
+        assertEquals(3, result.lines.size)
         val session = result.lines[0] as MetricLine.Progress
         assertEquals(40.0, session.used, 0.01)
         assertEquals(1, session.primaryOrder)
         assertEquals(50.0, (result.lines[1] as MetricLine.Progress).used, 0.01)
         assertEquals(20.0, (result.lines[2] as MetricLine.Progress).used, 0.01)
+        assertEquals(3, server.requestCount)
     }
 
     @Test
@@ -129,10 +131,12 @@ class AntigravitySummaryFallbackTest {
             AccountSecret(accessToken = "ya29.test"),
         )
 
-        assertEquals(listOf("Session", "Claude", "Claude Weekly", "取得診断"), result.lines.map { it.label })
+        assertEquals(listOf("Session", "Claude", "Claude Weekly"), result.lines.map { it.label })
+        assertEquals(3, result.lines.size)
         val session = result.lines[0] as MetricLine.Progress
         assertEquals(60.0, session.used, 0.01)
         assertEquals(1, result.lines.count { it.label == "Session" })
+        assertEquals(3, server.requestCount)
     }
 
     @Test
@@ -163,7 +167,7 @@ class AntigravitySummaryFallbackTest {
             AccountSecret(accessToken = "ya29.test"),
         )
 
-        assertEquals(listOf("Session", "Claude", "取得診断"), result.lines.map { it.label })
+        assertEquals(listOf("Session", "Claude"), result.lines.map { it.label })
         assertEquals(25.0, (result.lines[0] as MetricLine.Progress).used, 0.01)
         assertEquals(2, server.requestCount)
     }
@@ -198,12 +202,13 @@ class AntigravitySummaryFallbackTest {
             AccountSecret(accessToken = "ya29.test"),
         )
 
-        assertEquals(listOf("Session", "取得診断"), result.lines.map { it.label })
+        assertEquals(listOf("Session"), result.lines.map { it.label })
         assertEquals(10.0, (result.lines[0] as MetricLine.Progress).used, 0.01)
         assertEquals(3, server.requestCount)
 
         val assist = server.takeRequest()
         assertEquals("/v1internal:loadCodeAssist", assist.path)
+        assertEquals("{}", assist.body.readUtf8())
         val withProject = server.takeRequest()
         assertEquals("/v1internal:retrieveUserQuotaSummary", withProject.path)
         assertEquals("""{"project":"proj-1"}""", withProject.body.readUtf8())

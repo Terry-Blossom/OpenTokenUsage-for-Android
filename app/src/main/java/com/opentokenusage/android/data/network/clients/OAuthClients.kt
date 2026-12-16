@@ -615,7 +615,7 @@ class AntigravityClient(
             "Accept" to "application/json",
             "User-Agent" to AntigravityOAuthConfig.ANTIGRAVITY_USER_AGENT,
         )
-        val loadCodeAssistBody = """{"metadata":{"ideType":"ANTIGRAVITY"}}"""
+        val loadCodeAssistBody = "{}"
 
         var assistResp = runCatching {
             ProviderHttpSupport.postJson(http, "$prodHost/v1internal:loadCodeAssist", loadCodeAssistBody, headers)
@@ -631,7 +631,8 @@ class AntigravityClient(
 
         val assistJson = assistResp?.takeIf { it.statusCode in 200..299 }?.let { ProviderHttpSupport.tryParseObject(it.bodyText) }
         var projectId = AntigravityOAuthClient.extractProjectId(assistJson)
-        if (projectId == null && dailyHost != prodHost) {
+        var plan = readPlanName(assistJson)
+        if (dailyHost != prodHost && (projectId == null || plan == null)) {
             val dailyAssistResp = runCatching {
                 ProviderHttpSupport.postJson(
                     http,
@@ -641,12 +642,12 @@ class AntigravityClient(
                 )
             }.getOrNull()
             val dailyJson = dailyAssistResp?.takeIf { it.statusCode in 200..299 }?.let { ProviderHttpSupport.tryParseObject(it.bodyText) }
-            projectId = AntigravityOAuthClient.extractProjectId(dailyJson)
+            projectId = projectId ?: AntigravityOAuthClient.extractProjectId(dailyJson)
+            plan = plan ?: readPlanName(dailyJson)
         }
         if (projectId == null) {
             projectId = cur.accountId.substringBefore('|').trim().takeIf { it.isNotEmpty() }
         }
-        val plan = readPlanName(assistJson)
 
         val authHeaders = headers + ("Authorization" to "Bearer $access")
         val reqBody = if (projectId != null) """{"project":"$projectId"}""" else "{}"
@@ -658,7 +659,6 @@ class AntigravityClient(
         val summaryBodies = mutableListOf<JsonObject>()
         var authErrors = mutableListOf<Pair<Int, String?>>()
         val refusedHosts = mutableListOf<String>()
-        var retriedWithoutProject = false
         for (h in hosts) {
             val r = runCatching { ProviderHttpSupport.postJson(http, "$h/v1internal:retrieveUserQuotaSummary", reqBody, authHeaders) }.getOrNull() ?: continue
             if (r.statusCode == 401 || r.statusCode == 403) {
@@ -672,7 +672,6 @@ class AntigravityClient(
         }
         // The project can be what the host rejects: ask the refused hosts once more without it.
         if (summaryBodies.isEmpty() && refusedHosts.isNotEmpty() && reqBody != "{}") {
-            retriedWithoutProject = true
             authErrors = mutableListOf()
             for (h in refusedHosts) {
                 val r = runCatching { ProviderHttpSupport.postJson(http, "$h/v1internal:retrieveUserQuotaSummary", "{}", authHeaders) }.getOrNull() ?: continue
@@ -702,12 +701,10 @@ class AntigravityClient(
             )
         }
 
-        val hasSummary = summaryBodies.isNotEmpty()
         val groups = collectSummaryGroups(summaryBodies)
         val summaryLines = parseSummaryBuckets(groups)
         val hasGeminiSummary = hasGeminiBuckets(groups)
         val lines = summaryLines.toMutableList()
-        var fallbackUsed = false
         val modelsObj = if (lines.isEmpty() || !hasGeminiSummary) {
             fetchAvailableModels(authHeaders, hosts)
         } else {
@@ -716,32 +713,18 @@ class AntigravityClient(
         if (lines.isEmpty()) {
             // Fallback to legacy fetchAvailableModels
             modelsObj?.let { models ->
-                val legacyLines = parseLegacyModels(models)
-                if (legacyLines.isNotEmpty()) fallbackUsed = true
-                lines += legacyLines
+                lines += parseLegacyModels(models)
             }
         } else if (!hasGeminiSummary) {
             // A summary that reports other pools but no Gemini bucket at all gets its Session
             // (Gemini 5h) from the per-model quotas; Gemini's weekly window stays unknown.
             modelsObj?.let { models ->
                 parseLegacyModels(models).firstOrNull { it.label == "Session" }?.let {
-                    fallbackUsed = true
                     lines.add(0, it)
                 }
             }
         }
         if (lines.isEmpty()) throw ProviderProbeException("Antigravity のクォータ情報が取得できませんでした")
-        val source = when {
-            !hasSummary || summaryLines.isEmpty() -> "legacy"
-            fallbackUsed -> "summary+fallback"
-            else -> "summary"
-        }
-        val retriedText = if (retriedWithoutProject) "あり" else "なし"
-        lines += MetricLine.Text(
-            label = "取得診断",
-            value = "取得元=$source groups=${formatDiagnosticGroups(groups)} projectなし再試行=$retriedText",
-            scope = "detail",
-        )
         return ProbeResult(plan = plan, lines = lines, updatedSecret = updated)
     }
 
@@ -799,12 +782,6 @@ class AntigravityClient(
 
     private fun hasGeminiBuckets(groups: List<SummaryGroup>): Boolean =
         groups.any { group -> group.buckets.any { it.bucketId in GEMINI_BUCKET_IDS } }
-
-    private fun formatDiagnosticGroups(groups: List<SummaryGroup>): String =
-        groups.joinToString(";") { group ->
-            val buckets = group.buckets.joinToString(",") { "${it.bucketId}:${it.window.orEmpty()}" }
-            "${group.displayName ?: "-"}{$buckets}"
-        }
 
     private fun parseSummaryBuckets(groups: List<SummaryGroup>): List<MetricLine> {
         val pooled = linkedMapOf<String, Pair<Double, Long?>>()
@@ -911,17 +888,20 @@ class AntigravityClient(
             Triple("3p-5h", "Claude", 5L * 3600_000L),
             Triple("3p-weekly", "Claude Weekly", 7L * 24L * 3600_000L),
         )
+        val PAID_TIER_PLANS = mapOf(
+            "g1-pro-tier" to "Google AI Pro",
+            "g1-ultra-tier" to "Google AI Ultra",
+            "g1-ultra-lite-tier" to "Google AI Ultra Lite",
+        )
     }
 
     private fun readPlanName(assist: JsonObject?): String? {
-        val paid = assist?.objOrNull("paidTier")
-        paid?.strOrNull("name")?.let { return it }
-        return when (paid?.strOrNull("id")) {
-            "g1-pro-tier" -> "Google AI Pro"
-            "g1-ultra-tier" -> "Google AI Ultra"
-            "g1-ultra-lite-tier" -> "Google AI Ultra Lite"
-            else -> null
-        }
+        val root = assist?.objOrNull("response") ?: assist
+        root?.objOrNull("paidTier")?.strOrNull("name")?.let { return it }
+        root?.objOrNull("paidTier")?.strOrNull("id")?.let { id -> PAID_TIER_PLANS[id]?.let { return it } }
+        root?.objOrNull("currentTier")?.strOrNull("name")?.let { return it }
+        root?.objOrNull("currentTier")?.strOrNull("id")?.let { id -> PAID_TIER_PLANS[id]?.let { return it } }
+        return null
     }
 
     private suspend fun refreshGoogleToken(secret: AccountSecret): AccountSecret {

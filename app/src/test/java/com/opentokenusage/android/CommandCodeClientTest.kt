@@ -77,7 +77,7 @@ class CommandCodeClientTest {
         assertEquals("GOAT", result.plan)
 
         val progress = result.lines.filterIsInstance<MetricLine.Progress>()
-        assertEquals(3, progress.size)
+        assertEquals(2, progress.size)
 
         assertEquals("5時間枠 (5h)", progress[0].label)
         assertEquals(4.5, progress[0].used, 0.001)
@@ -92,11 +92,7 @@ class CommandCodeClientTest {
         assertEquals("weekly", progress[1].period)
         assertEquals(2, progress[1].primaryOrder)
 
-        assertEquals("月間クレジット (30d)", progress[2].label)
-        assertEquals(27.5, progress[2].used, 0.001)
-        assertEquals(100.0, progress[2].limit, 0.001)
-        assertEquals(MetricFormat.Percent, progress[2].format)
-        assertEquals("monthly", progress[2].period)
+        assertTrue(result.lines.none { it.label == "月間クレジット (30d)" })
 
         val texts = result.lines.filterIsInstance<MetricLine.Text>()
         assertEquals(3, texts.size)
@@ -151,11 +147,12 @@ class CommandCodeClientTest {
         val req = server.takeRequest()
         assertEquals("/internal/billing/credits", req.path)
         assertEquals("__Secure-session=xyz", req.getHeader("Cookie"))
-        val monthly = result.lines.filterIsInstance<MetricLine.Progress>().single()
-        assertEquals("monthly", monthly.period)
-        assertEquals(MetricFormat.Percent, monthly.format)
-        assertEquals(10.0, monthly.used, 0.001)
-        assertEquals(100.0, monthly.limit, 0.001)
+        assertTrue(result.lines.none { it is MetricLine.Progress })
+        assertTrue(result.lines.none { it.label == "月間クレジット (30d)" })
+        val fallback = result.lines.single()
+        assertTrue(fallback is MetricLine.Text)
+        assertEquals("ステータス", fallback.label)
+        assertEquals("利用可能", (fallback as MetricLine.Text).value)
     }
 
     @Test
