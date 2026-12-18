@@ -67,10 +67,14 @@ data class UpdateCheckState(
  * All collections initialize strictly empty with zero sample/mock items.
  */
 class LocalAppStores(
-    context: Context,
+    private val dir: File,
     private val json: Json,
 ) : ClaudeResetGrantsCache {
-    private val dir = File(context.applicationContext.filesDir, "otu_store").apply { mkdirs() }
+    constructor(context: Context, json: Json) : this(
+        File(context.applicationContext.filesDir, "otu_store").apply { mkdirs() },
+        json,
+    )
+
     private val ioMutex = Mutex()
 
     private val accountsFile = File(dir, "accounts.json")

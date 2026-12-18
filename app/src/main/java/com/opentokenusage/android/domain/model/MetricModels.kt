@@ -167,8 +167,8 @@ data class ProviderSnapshot(
             lines.filterIsInstance<MetricLine.Progress>().filter { it.label !in ANTIGRAVITY_MAIN_LABELS }
         }
 
-    private companion object {
-        val ANTIGRAVITY_MAIN_LABELS = setOf("Session", "Weekly Session", "Weekly")
+    companion object {
+        private val ANTIGRAVITY_MAIN_LABELS = setOf("Session", "Weekly Session", "Weekly")
     }
 }
 
