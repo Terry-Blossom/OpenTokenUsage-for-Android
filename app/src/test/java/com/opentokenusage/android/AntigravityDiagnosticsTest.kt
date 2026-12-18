@@ -80,7 +80,7 @@ class AntigravityDiagnosticsTest {
 
         val result = probe()
 
-        assertEquals(listOf("Session", "Weekly"), result.lines.map { it.label })
+        assertEquals(listOf("Weekly Session", "Weekly"), result.lines.map { it.label })
         assertTrue(result.lines.all { it is MetricLine.Progress })
         assertEquals(25.0, (result.lines[0] as MetricLine.Progress).used, 0.01)
         assertEquals(50.0, (result.lines[1] as MetricLine.Progress).used, 0.01)
@@ -112,7 +112,7 @@ class AntigravityDiagnosticsTest {
 
         val result = probe()
 
-        assertEquals(listOf("Session", "Weekly"), result.lines.map { it.label })
+        assertEquals(listOf("Weekly Session", "Weekly"), result.lines.map { it.label })
         assertTrue(result.lines.all { it is MetricLine.Progress })
         assertEquals(10.0, (result.lines[0] as MetricLine.Progress).used, 0.01)
         assertEquals(30.0, (result.lines[1] as MetricLine.Progress).used, 0.01)
@@ -191,7 +191,7 @@ class AntigravityDiagnosticsTest {
 
         assertEquals(listOf("Claude"), result.lines.map { it.label })
         assertTrue(result.lines.all { it is MetricLine.Progress })
-        assertTrue(result.lines.none { it.label == "Session" || it.label == "Weekly" })
+        assertTrue(result.lines.none { it.label == "Weekly Session" || it.label == "Weekly" })
         assertEquals(60.0, (result.lines[0] as MetricLine.Progress).used, 0.01)
         assertEquals(3, server.requestCount)
     }
@@ -239,7 +239,7 @@ class AntigravityDiagnosticsTest {
 
         val result = probe()
 
-        assertEquals(listOf("Session", "Claude", "Claude Weekly"), result.lines.map { it.label })
+        assertEquals(listOf("Weekly Session", "Claude", "Claude Weekly"), result.lines.map { it.label })
         assertTrue(result.lines.all { it is MetricLine.Progress })
         assertEquals(40.0, (result.lines[0] as MetricLine.Progress).used, 0.01)
         assertEquals(50.0, (result.lines[1] as MetricLine.Progress).used, 0.01)

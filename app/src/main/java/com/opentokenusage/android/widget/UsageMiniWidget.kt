@@ -57,6 +57,7 @@ internal data class MiniWidgetDisplay(
     val usedFraction: Double?,
     val needsConfiguration: Boolean,
     val hasError: Boolean,
+    val secondaryText: String? = null,
 )
 
 internal fun buildMiniWidgetDisplay(
@@ -75,7 +76,7 @@ internal fun buildMiniWidgetDisplay(
             hasError = false,
         )
     }
-    val primary = selectStatusStripLines(snapshot)?.primary
+    val primary = selectStatusStripLines(snapshot, displayMode = displayMode)?.primary
         ?: snapshot.primaryProgressLines(maxCount = 1).firstOrNull()
     if (primary != null) {
         return MiniWidgetDisplay(
@@ -85,6 +86,11 @@ internal fun buildMiniWidgetDisplay(
             usedFraction = primary.usedFraction,
             needsConfiguration = false,
             hasError = false,
+            secondaryText = UsageDisplayFormatter.formatSecondaryModelsCompact(
+                snapshot = snapshot,
+                displayMode = displayMode,
+                includeLabels = false,
+            ),
         )
     }
     val hasError = !snapshot.errorMessage.isNullOrBlank()
@@ -197,6 +203,18 @@ private fun MiniWidgetContent(
                 ),
                 maxLines = 1,
             )
+            val secondaryText = display.secondaryText
+            if (secondaryText != null) {
+                Spacer(GlanceModifier.height(1.dp))
+                Text(
+                    text = secondaryText,
+                    style = TextStyle(
+                        color = mutedColor,
+                        fontSize = 9.sp,
+                    ),
+                    maxLines = 1,
+                )
+            }
         } else {
             Image(
                 provider = ImageProvider(R.drawable.ic_stat_usage),

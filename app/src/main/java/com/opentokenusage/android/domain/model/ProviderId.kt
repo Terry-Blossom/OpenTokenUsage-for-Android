@@ -104,10 +104,20 @@ enum class ProviderId(
     ),
     OPENCODE_GO(
         id = "opencode-go",
-        displayName = "OpenCode Go",
+        displayName = "OpenCode",
         brandColorRgb = 0xFF38BDF8,
         authMode = ProviderAuthMode.API_KEY,
-        keyHelpUrl = "https://opencode.ai/zen",
+        keyHelpUrl = "https://opencode.ai/console",
+        localFileHint = "OpenCode API キー / OpenCode Go",
+    ),
+    OPENKODO(
+        id = "openkodo",
+        displayName = "OpenKodo",
+        brandColorRgb = 0xFF6366F1,
+        authMode = ProviderAuthMode.API_KEY,
+        keyHelpUrl = "https://openkodo.ai",
+        localFileHint = "OPENKODO_API_KEY (ok_live_...)",
+        supportsCustomHost = true,
     ),
     AMP(
         id = "amp",

@@ -92,7 +92,7 @@ internal fun evaluateAlertNotifications(
                     mutable.putIfAbsent("t1:$windowKey", nowMs)
                     notifications += AlertNotification(
                         id = "t2:$windowKey".hashCode(),
-                        title = "${current.displayName} (${line.label})",
+                        title = "${current.displayName} (${current.displayLineLabel(line)})",
                         body = "使用率が ${pct}% に到達しました（上限警告 ${high}%）",
                     )
                 } else {
@@ -102,7 +102,7 @@ internal fun evaluateAlertNotifications(
                 mutable["t1:$windowKey"] = nowMs
                 notifications += AlertNotification(
                     id = "t1:$windowKey".hashCode(),
-                    title = "${current.displayName} (${line.label})",
+                    title = "${current.displayName} (${current.displayLineLabel(line)})",
                     body = "使用率が ${pct}% に達しました（設定しきい値 ${low}%）",
                 )
             }
@@ -122,7 +122,7 @@ internal fun evaluateAlertNotifications(
                 notifications += AlertNotification(
                     id = "pace:$windowKey".hashCode(),
                     title = "${current.displayName}: ペース超過",
-                    body = "${line.label} が現在のペースではリセット前に上限に達します",
+                    body = "${current.displayLineLabel(line)} が現在のペースではリセット前に上限に達します",
                 )
             }
         }
@@ -142,7 +142,7 @@ internal fun evaluateAlertNotifications(
                     notifications += AlertNotification(
                         id = resetKey.hashCode(),
                         title = "${current.displayName}: リセット完了",
-                        body = "${curLine.label} の利用枠がリセットされました",
+                        body = "${current.displayLineLabel(curLine)} の利用枠がリセットされました",
                     )
                 }
             }
@@ -242,7 +242,11 @@ class NotificationHelper(private val context: Context) {
         }
         if (!canPostNotifications()) return
 
-        val rows = usageStatusEntries(snapshots, includeMonthly = settings.showMonthlyUsage)
+        val rows = usageStatusEntries(
+            snapshots = snapshots,
+            includeMonthly = settings.showMonthlyUsage,
+            displayMode = settings.displayMode,
+        )
         if (rows.isEmpty()) {
             cancelPersistentNotificationIfNeeded()
             return
@@ -255,20 +259,30 @@ class NotificationHelper(private val context: Context) {
             Color.rgb(32, 33, 36)
         }
         val darkStripBackground = ColorUtils.calculateLuminance(stripBackground) < 0.5
+        val mutedTextColor = ColorUtils.setAlphaComponent(
+            baseTextColor,
+            (Color.alpha(baseTextColor) * 0.65f).roundToInt().coerceIn(0, 255),
+        )
 
         val remoteViews = RemoteViews(context.packageName, R.layout.notification_usage_strip)
         val slots = listOf(
             StatusSlot(R.id.usage_slot_1, R.id.usage_icon_1, R.id.usage_percent_1, R.id.usage_weekly_1, R.id.usage_monthly_1),
             StatusSlot(R.id.usage_slot_2, R.id.usage_icon_2, R.id.usage_percent_2, R.id.usage_weekly_2, R.id.usage_monthly_2),
             StatusSlot(R.id.usage_slot_3, R.id.usage_icon_3, R.id.usage_percent_3, R.id.usage_weekly_3, R.id.usage_monthly_3),
+            StatusSlot(R.id.usage_slot_4, R.id.usage_icon_4, R.id.usage_percent_4, R.id.usage_weekly_4, R.id.usage_monthly_4),
         )
         rows.forEachIndexed { index, entry ->
             val slot = slots[index]
+            val secondaryText = entry.secondaryText
+            val hasSecond = entry.weekly != null || secondaryText != null
+            val hasThird = entry.monthly != null || (entry.weekly != null && secondaryText != null)
             val sizes = statusStripTextSizesSp(
-                hasWeekly = entry.weekly != null,
-                hasMonthly = entry.monthly != null,
+                hasWeekly = hasSecond,
+                hasMonthly = hasThird,
+                providerCount = rows.size,
             )
             remoteViews.setViewVisibility(slot.container, android.view.View.VISIBLE)
+            remoteViews.setViewVisibility(slot.icon, android.view.View.VISIBLE)
             remoteViews.setImageViewResource(slot.icon, ProviderVisuals.iconRes(entry.snapshot.providerId))
             remoteViews.setInt(
                 slot.icon,
@@ -282,31 +296,54 @@ class NotificationHelper(private val context: Context) {
                 slot.primary,
                 usageStatusTextColor(entry.primary.usedFraction, baseTextColor, stripBackground),
             )
-            if (entry.monthly != null) {
-                remoteViews.setTextViewTextSize(slot.primary, TypedValue.COMPLEX_UNIT_SP, sizes.primarySp)
-            }
+            remoteViews.setTextViewTextSize(slot.primary, TypedValue.COMPLEX_UNIT_SP, sizes.primarySp)
+            remoteViews.setTextViewTextSize(slot.weekly, TypedValue.COMPLEX_UNIT_SP, sizes.weeklySp)
+            remoteViews.setTextViewTextSize(slot.monthly, TypedValue.COMPLEX_UNIT_SP, sizes.monthlySp)
 
-            entry.weekly?.let { weekly ->
-                remoteViews.setViewVisibility(slot.weekly, android.view.View.VISIBLE)
-                remoteViews.setTextViewText(slot.weekly, percentText(weekly, settings))
-                remoteViews.setTextColor(
-                    slot.weekly,
-                    usageStatusTextColor(weekly.usedFraction, baseTextColor, stripBackground),
-                )
-                if (entry.monthly != null) {
-                    remoteViews.setTextViewTextSize(slot.weekly, TypedValue.COMPLEX_UNIT_SP, sizes.weeklySp)
+            val weekly = entry.weekly
+            when {
+                weekly != null -> {
+                    remoteViews.setViewVisibility(slot.weekly, android.view.View.VISIBLE)
+                    remoteViews.setTextViewText(slot.weekly, percentText(weekly, settings))
+                    remoteViews.setTextColor(
+                        slot.weekly,
+                        usageStatusTextColor(weekly.usedFraction, baseTextColor, stripBackground),
+                    )
                 }
+                secondaryText != null -> {
+                    remoteViews.setViewVisibility(slot.weekly, android.view.View.VISIBLE)
+                    remoteViews.setTextViewText(slot.weekly, secondaryText)
+                    remoteViews.setTextColor(slot.weekly, mutedTextColor)
+                    remoteViews.setTextViewTextSize(slot.weekly, TypedValue.COMPLEX_UNIT_SP, sizes.monthlySp)
+                }
+                else -> remoteViews.setViewVisibility(slot.weekly, android.view.View.GONE)
             }
 
-            entry.monthly?.let { monthly ->
-                remoteViews.setViewVisibility(slot.monthly, android.view.View.VISIBLE)
-                remoteViews.setTextViewText(slot.monthly, formatMonthlyStatusText(monthly, settings.displayMode))
-                remoteViews.setTextViewTextSize(slot.monthly, TypedValue.COMPLEX_UNIT_SP, sizes.monthlySp)
-                remoteViews.setTextColor(
-                    slot.monthly,
-                    usageStatusTextColor(monthly.usedFraction, baseTextColor, stripBackground),
-                )
+            val monthly = entry.monthly
+            when {
+                monthly != null -> {
+                    remoteViews.setViewVisibility(slot.monthly, android.view.View.VISIBLE)
+                    remoteViews.setTextViewText(slot.monthly, formatMonthlyStatusText(monthly, settings.displayMode))
+                    remoteViews.setTextColor(
+                        slot.monthly,
+                        usageStatusTextColor(monthly.usedFraction, baseTextColor, stripBackground),
+                    )
+                }
+                secondaryText != null && weekly != null -> {
+                    remoteViews.setViewVisibility(slot.monthly, android.view.View.VISIBLE)
+                    remoteViews.setTextViewText(slot.monthly, secondaryText)
+                    remoteViews.setTextColor(slot.monthly, mutedTextColor)
+                }
+                else -> remoteViews.setViewVisibility(slot.monthly, android.view.View.GONE)
             }
+        }
+        for (index in rows.size until slots.size) {
+            val slot = slots[index]
+            remoteViews.setViewVisibility(slot.container, android.view.View.GONE)
+            remoteViews.setViewVisibility(slot.icon, android.view.View.GONE)
+            remoteViews.setViewVisibility(slot.primary, android.view.View.GONE)
+            remoteViews.setViewVisibility(slot.weekly, android.view.View.GONE)
+            remoteViews.setViewVisibility(slot.monthly, android.view.View.GONE)
         }
         val preview = formatStatusPreviewText(rows, settings.displayMode)
         val updatedAt = snapshots.maxOfOrNull { it.fetchedAtMs }

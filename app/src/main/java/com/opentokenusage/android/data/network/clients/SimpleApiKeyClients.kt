@@ -1,5 +1,6 @@
 package com.opentokenusage.android.data.network.clients
 
+import com.opentokenusage.android.data.network.HttpResponseData
 import com.opentokenusage.android.data.network.ProviderHttpSupport
 import com.opentokenusage.android.data.network.ProviderProbeException
 import com.opentokenusage.android.data.network.arrOrNull
@@ -13,8 +14,12 @@ import com.opentokenusage.android.domain.model.ConfiguredAccount
 import com.opentokenusage.android.domain.model.MetricFormat
 import com.opentokenusage.android.domain.model.MetricLine
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull as primitiveDoubleOrNull
 import kotlinx.serialization.json.put
 import okhttp3.OkHttpClient
 import java.time.DayOfWeek
@@ -447,49 +452,182 @@ class OpenCodeGoClient(
     private val overrides: ProviderEndpointOverrides,
 ) : ProviderClient {
     override suspend fun probe(account: ConfiguredAccount, secret: AccountSecret, nowMs: Long): ProbeResult {
-        val key = requireApiKey(secret, "OpenCode Go")
+        val key = requireApiKey(secret, "OpenCode")
         val base = overrides.resolve("opencode-go", "https://opencode.ai")
-        val resp = ProviderHttpSupport.get(
-            http,
-            "$base/zen/go/v1/usage",
-            mapOf("Authorization" to "Bearer $key", "Accept" to "application/json"),
-        )
-        checkHttpErrors(resp.statusCode, "OpenCode Go", resp.firstHeader("Retry-After"))
-        val root = ProviderHttpSupport.tryParseObject(resp.bodyText)
-            ?: throw ProviderProbeException("OpenCode Go のレスポンス解析に失敗")
+        val headers = mapOf("Authorization" to "Bearer $key", "Accept" to "application/json")
+        val resp = ProviderHttpSupport.get(http, "$base/zen/go/v1/usage", headers)
 
-        val usage = root.objOrNull("usage") ?: root
+        if (resp.statusCode in 200..299) {
+            val root = ProviderHttpSupport.tryParseObject(resp.bodyText)
+                ?: throw ProviderProbeException("OpenCode のレスポンス解析に失敗")
+
+            val usage = root.objOrNull("usage") ?: root
+            val lines = mutableListOf<MetricLine>()
+
+            fun addWindow(
+                keyName: String,
+                label: String,
+                periodMs: Long,
+                order: Int?,
+                scope: String = "overview",
+                period: String? = null,
+            ) {
+                val w = usage.objOrNull(keyName) ?: return
+                val pct = w.doubleOrNull("percent") ?: return
+                lines += MetricLine.Progress(
+                    label = label,
+                    used = pct.coerceIn(0.0, 100.0),
+                    limit = 100.0,
+                    format = MetricFormat.Percent,
+                    resetsAtMs = ProviderHttpSupport.parseDateMs(w["resetsAt"]),
+                    periodDurationMs = periodMs,
+                    primaryOrder = order,
+                    period = period,
+                    scope = scope,
+                )
+            }
+
+            addWindow("rolling", "Session", 5L * 3600_000L, 1)
+            addWindow("weekly", "Weekly", 7L * 24L * 3600_000L, 2, period = "weekly")
+            addWindow("monthly", "Monthly", 30L * 24L * 3600_000L, null, scope = "detail", period = "monthly")
+
+            if (lines.isEmpty()) throw ProviderProbeException("OpenCode の利用枠が見つかりません")
+            return ProbeResult(plan = "Go", lines = lines)
+        }
+
+        // OpenCode Zen API keys are rejected by the Go usage endpoint (403/404); when the
+        // account turns out to be a Zen key that exposes a balance, show it instead.
+        if (resp.statusCode == 403 || resp.statusCode == 404) {
+            val billingResp = runCatching {
+                ProviderHttpSupport.get(http, "$base/console/api/billing/status", headers)
+            }.getOrNull()
+            if (billingResp != null && billingResp.statusCode in 200..299) {
+                val billingRoot = ProviderHttpSupport.tryParseObject(billingResp.bodyText)
+                val microCents = billingRoot?.let { billing ->
+                    parseOpenCodeBalanceMicroCents(billing["balanceMicroCents"])
+                        ?: parseOpenCodeBalanceMicroCents(billing["availableMicroCents"])
+                }
+                if (microCents != null) {
+                    val balanceUsd = microCents / 100_000_000.0
+                    return ProbeResult(
+                        plan = "Zen",
+                        lines = listOf(
+                            MetricLine.Text(
+                                label = "残高",
+                                value = String.format(Locale.US, "$%.2f", balanceUsd),
+                            ),
+                        ),
+                    )
+                }
+            }
+        }
+
+        checkHttpErrors(resp.statusCode, "OpenCode", resp.firstHeader("Retry-After"))
+        throw ProviderProbeException("OpenCode の取得に失敗 (HTTP ${resp.statusCode})", statusCode = resp.statusCode)
+    }
+}
+
+internal fun parseOpenCodeBalanceMicroCents(value: JsonElement?): Double? {
+    val prim = value as? JsonPrimitive ?: return null
+    val num = prim.primitiveDoubleOrNull ?: prim.contentOrNull?.trim()?.toDoubleOrNull() ?: return null
+    return num.takeIf { it.isFinite() }
+}
+
+internal val OPENKODO_DEFAULT_HOSTS = listOf("https://api.openkodo.ai", "https://api.openkodo.dev")
+
+internal fun openKodoHosts(
+    customHost: String,
+    overrides: ProviderEndpointOverrides,
+    defaultHosts: List<String> = OPENKODO_DEFAULT_HOSTS,
+): List<String> {
+    val trimmedCustom = customHost.trim()
+    if (trimmedCustom.isNotEmpty()) {
+        return listOf(overrides.resolve("openkodo", trimmedCustom).trimEnd('/'))
+    }
+    if (overrides.baseUrls.containsKey("openkodo")) {
+        return listOf(overrides.resolve("openkodo", OPENKODO_DEFAULT_HOSTS.first()).trimEnd('/'))
+    }
+    return defaultHosts
+}
+
+class OpenKodoClient(
+    private val http: OkHttpClient,
+    private val overrides: ProviderEndpointOverrides,
+    private val defaultHosts: List<String> = OPENKODO_DEFAULT_HOSTS,
+) : ProviderClient {
+    override suspend fun probe(account: ConfiguredAccount, secret: AccountSecret, nowMs: Long): ProbeResult {
+        val key = requireApiKey(secret, "OpenKodo")
+        val headers = mapOf("Authorization" to "Bearer $key", "Accept" to "application/json")
+        val hosts = openKodoHosts(account.customHost, overrides, defaultHosts)
+
+        // The .ai host is tried first; only a 404 or a connection failure falls back to .dev.
+        var response: HttpResponseData? = null
+        var connectionError: ProviderProbeException? = null
+        for ((index, rawHost) in hosts.withIndex()) {
+            val host = rawHost.trimEnd('/')
+            val attempt = runCatching {
+                ProviderHttpSupport.get(http, "$host/api/plugin/usage", headers)
+            }
+            val got = attempt.getOrNull()
+            if (got != null) {
+                val isLastHost = index == hosts.lastIndex
+                if (got.statusCode == 404 && !isLastHost) continue
+                response = got
+                break
+            }
+            val failure = attempt.exceptionOrNull()
+            val probeError = failure as? ProviderProbeException
+                ?: ProviderProbeException("通信エラー: ${failure?.message ?: "接続できません"}")
+            connectionError = probeError
+            if (index == hosts.lastIndex) throw probeError
+        }
+        val resp = response ?: throw (connectionError ?: ProviderProbeException("OpenKodo の取得に失敗"))
+
+        checkHttpErrors(resp.statusCode, "OpenKodo", resp.firstHeader("Retry-After"))
+        val parsed = ProviderHttpSupport.tryParseObject(resp.bodyText)
+            ?: throw ProviderProbeException("OpenKodo のレスポンス解析に失敗")
+        val root = parsed.objOrNull("data") ?: parsed
+        val plan = root.strOrNull("plan") ?: root.strOrNull("plan_code")
         val lines = mutableListOf<MetricLine>()
 
-        fun addWindow(
-            keyName: String,
-            label: String,
-            periodMs: Long,
-            order: Int?,
-            scope: String = "overview",
-            period: String? = null,
-        ) {
-            val w = usage.objOrNull(keyName) ?: return
-            val pct = w.doubleOrNull("percent") ?: return
+        root.doubleOrNull("window_5h_used_pct")?.let { rawPct ->
             lines += MetricLine.Progress(
-                label = label,
-                used = pct.coerceIn(0.0, 100.0),
+                label = "5時間枠 (5h)",
+                used = rawPct.coerceIn(0.0, 100.0),
                 limit = 100.0,
                 format = MetricFormat.Percent,
-                resetsAtMs = ProviderHttpSupport.parseDateMs(w["resetsAt"]),
-                periodDurationMs = periodMs,
-                primaryOrder = order,
-                period = period,
-                scope = scope,
+                resetsAtMs = ProviderHttpSupport.parseDateMs(root["window_5h_resets_at"]),
+                periodDurationMs = 5L * 3600_000L,
+                primaryOrder = 1,
+            )
+        }
+        root.doubleOrNull("window_7d_used_pct")?.let { rawPct ->
+            lines += MetricLine.Progress(
+                label = "週間枠 (7d)",
+                used = rawPct.coerceIn(0.0, 100.0),
+                limit = 100.0,
+                format = MetricFormat.Percent,
+                resetsAtMs = ProviderHttpSupport.parseDateMs(root["window_7d_resets_at"]),
+                periodDurationMs = 7L * 24L * 3600_000L,
+                primaryOrder = 2,
+                period = "weekly",
+            )
+        }
+        root.doubleOrNull("plan_used_pct")?.let { rawPct ->
+            lines += MetricLine.Progress(
+                label = "月間プラン (30d)",
+                used = rawPct.coerceIn(0.0, 100.0),
+                limit = 100.0,
+                format = MetricFormat.Percent,
+                periodDurationMs = 30L * 24L * 3600_000L,
+                primaryOrder = null,
+                scope = "detail",
+                period = "monthly",
             )
         }
 
-        addWindow("rolling", "Session", 5L * 3600_000L, 1)
-        addWindow("weekly", "Weekly", 7L * 24L * 3600_000L, 2, period = "weekly")
-        addWindow("monthly", "Monthly", 30L * 24L * 3600_000L, null, scope = "detail", period = "monthly")
-
-        if (lines.isEmpty()) throw ProviderProbeException("OpenCode Go の利用枠が見つかりません")
-        return ProbeResult(plan = "Go", lines = lines)
+        if (lines.isEmpty()) throw ProviderProbeException("OpenKodo の利用枠が見つかりません")
+        return ProbeResult(plan = plan, lines = lines)
     }
 }
 

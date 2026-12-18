@@ -153,6 +153,11 @@ private fun SingleWidgetContent(
     val maxProgressCount = if (isTall) 2 else 1
     val progressLines = snapshot.primaryProgressLines(maxCount = maxProgressCount)
     val fallbackText = snapshot.overviewLines().firstOrNull { it is MetricLine.Text } as? MetricLine.Text
+    val secondaryText = UsageDisplayFormatter.formatSecondaryModelsCompact(
+        snapshot = snapshot,
+        settings = settings,
+        includeLabels = true,
+    )
 
     Column(
         modifier = GlanceModifier
@@ -214,6 +219,7 @@ private fun SingleWidgetContent(
                     settings.workdaysOnlyWeeklyPace,
                 )
                 val pctStr = UsageDisplayFormatter.formatPercentShort(p.used, p.limit, settings.displayMode)
+                val lineLabel = snapshot.displayLineLabel(p)
                 val displayedFrac = if (settings.displayMode == UsageDisplayMode.LEFT) {
                     p.remainingFraction.toFloat()
                 } else {
@@ -234,7 +240,7 @@ private fun SingleWidgetContent(
                 Spacer(GlanceModifier.height(4.dp))
                 Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = if (isTall) p.label else "",
+                        text = if (isTall) lineLabel else "",
                         style = TextStyle(color = mutedColor, fontSize = 10.sp),
                         maxLines = 1,
                         modifier = GlanceModifier.defaultWeight(),
@@ -251,7 +257,7 @@ private fun SingleWidgetContent(
                 Spacer(GlanceModifier.height(2.dp))
                 Image(
                     provider = ImageProvider(bmp),
-                    contentDescription = p.label,
+                    contentDescription = lineLabel,
                     modifier = GlanceModifier.fillMaxWidth().height(8.dp),
                 )
                 val reset = UsageDisplayFormatter.formatResetTime(p.resetsAtMs, nowMs, settings.resetTimerMode, settings.clock24h)
@@ -263,6 +269,15 @@ private fun SingleWidgetContent(
                     )
                 }
             }
+        }
+        val summaryText = secondaryText
+        if (summaryText != null) {
+            Spacer(GlanceModifier.height(2.dp))
+            Text(
+                text = summaryText,
+                style = TextStyle(color = mutedColor, fontSize = 9.sp),
+                maxLines = 1,
+            )
         }
     }
 }

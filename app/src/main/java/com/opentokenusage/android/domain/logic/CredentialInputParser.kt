@@ -107,6 +107,7 @@ object CredentialInputParser {
             ProviderId.MINIMAX,
             ProviderId.SYNTHETIC,
             ProviderId.OPENCODE_GO,
+            ProviderId.OPENKODO,
             ProviderId.AMP,
             ProviderId.DEVIN,
             ProviderId.KIMI_API,

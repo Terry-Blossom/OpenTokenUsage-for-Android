@@ -15,6 +15,7 @@ internal data class StatusStripLines(
     val primary: MetricLine.Progress,
     val weekly: MetricLine.Progress? = null,
     val monthly: MetricLine.Progress? = null,
+    val secondaryText: String? = null,
 ) {
     fun toList(): List<MetricLine.Progress> = listOfNotNull(primary, weekly, monthly)
 }
@@ -25,6 +26,7 @@ internal data class UsageStatusEntry(
     val primary: MetricLine.Progress,
     val weekly: MetricLine.Progress? = null,
     val monthly: MetricLine.Progress? = null,
+    val secondaryText: String? = null,
 ) {
     val lines: List<MetricLine.Progress>
         get() = listOfNotNull(primary, weekly, monthly)
@@ -36,7 +38,7 @@ internal data class StatusStripTextSizesSp(
     val monthlySp: Float,
 )
 
-internal const val MAX_USAGE_STATUS_PROVIDERS = 3
+internal const val MAX_USAGE_STATUS_PROVIDERS = 4
 
 private const val HOUR_MS = 3600_000L
 private const val DAY_MS = 24L * HOUR_MS
@@ -49,19 +51,21 @@ private val MONOCHROME_GLYPH_PROVIDERS = setOf("grok", "opencode-go")
 
 /**
  * Picks the same providers, in the same order, for both the persistent notification
- * and the home-screen status strip: one cell per provider, capped at three.
+ * and the home-screen status strip: one cell per provider, capped at four.
  */
 internal fun usageStatusEntries(
     snapshots: List<ProviderSnapshot>,
     includeMonthly: Boolean = false,
+    displayMode: UsageDisplayMode = UsageDisplayMode.USED,
 ): List<UsageStatusEntry> =
     snapshots.mapNotNull { snapshot ->
-        selectStatusStripLines(snapshot, includeMonthly)?.let { selected ->
+        selectStatusStripLines(snapshot, includeMonthly, displayMode)?.let { selected ->
             UsageStatusEntry(
                 snapshot = snapshot,
                 primary = selected.primary,
                 weekly = selected.weekly,
                 monthly = selected.monthly,
+                secondaryText = selected.secondaryText,
             )
         }
     }
@@ -133,6 +137,7 @@ internal fun isMonthlyStatusLine(line: MetricLine.Progress): Boolean {
 internal fun selectStatusStripLines(
     snapshot: ProviderSnapshot,
     includeMonthly: Boolean = false,
+    displayMode: UsageDisplayMode = UsageDisplayMode.USED,
 ): StatusStripLines? {
     val overviewProgress = snapshot.overviewLines().filterIsInstance<MetricLine.Progress>()
     val primary = overviewProgress.minByOrNull { it.primaryOrder ?: Int.MAX_VALUE } ?: return null
@@ -149,7 +154,17 @@ internal fun selectStatusStripLines(
     } else {
         null
     }
-    return StatusStripLines(primary = primary, weekly = weekly, monthly = monthly)
+    val secondaryText = UsageDisplayFormatter.formatSecondaryModelsCompact(
+        snapshot = snapshot,
+        displayMode = displayMode,
+        includeLabels = false,
+    )
+    return StatusStripLines(
+        primary = primary,
+        weekly = weekly,
+        monthly = monthly,
+        secondaryText = secondaryText,
+    )
 }
 
 internal fun statusNotificationLines(
@@ -173,18 +188,26 @@ internal fun formatStatusPreviewText(
         entry.monthly?.let { add(formatMonthlyStatusText(it, displayMode)) }
     }
     val outageMark = if (entry.snapshot.serviceStatus?.isOutage == true) "⚠障害 " else ""
-    "${outageMark}${entry.snapshot.displayName} ${parts.joinToString(" / ")}"
+    val secondarySuffix = entry.secondaryText?.let { " ($it)" }.orEmpty()
+    "${outageMark}${entry.snapshot.displayName} ${parts.joinToString(" / ")}$secondarySuffix"
 }
 
 /**
  * Keeps exact legacy 14sp / 12sp typography whenever the monthly line is absent,
  * and compacts slightly when three lines stack so the 48dp notification strip and
- * 1x3 home-screen widget never clip vertically.
+ * 1x3 home-screen widget never clip vertically. When four providers share the strip
+ * every cell gets a little narrower, so fonts shrink one step further.
  */
 internal fun statusStripTextSizesSp(
     hasWeekly: Boolean,
     hasMonthly: Boolean,
+    providerCount: Int = 1,
 ): StatusStripTextSizesSp = when {
+    providerCount >= 4 -> if (hasWeekly && hasMonthly) {
+        StatusStripTextSizesSp(primarySp = 11.5f, weeklySp = 9.5f, monthlySp = 8.5f)
+    } else {
+        StatusStripTextSizesSp(primarySp = 12.5f, weeklySp = 10f, monthlySp = 9f)
+    }
     !hasMonthly -> StatusStripTextSizesSp(primarySp = 14f, weeklySp = 12f, monthlySp = 10f)
     hasWeekly -> StatusStripTextSizesSp(primarySp = 13f, weeklySp = 11f, monthlySp = 9f)
     else -> StatusStripTextSizesSp(primarySp = 14f, weeklySp = 12f, monthlySp = 10f)

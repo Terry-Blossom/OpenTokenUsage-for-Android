@@ -349,9 +349,10 @@ private fun WidgetProviderRow(
                     threshold2Pct = threshold2Pct,
                 )
                 Spacer(GlanceModifier.height(4.dp))
+                val primaryLabel = snap.displayLineLabel(primaryProgress)
                 Image(
                     provider = ImageProvider(bmp),
-                    contentDescription = primaryProgress.label,
+                    contentDescription = primaryLabel,
                     modifier = GlanceModifier.fillMaxWidth().height(9.dp),
                 )
                 val resetText = UsageDisplayFormatter.formatResetTime(
@@ -360,11 +361,11 @@ private fun WidgetProviderRow(
                     settings.resetTimerMode,
                     settings.clock24h,
                 )
-                if (resetText != null || primaryProgress.label.isNotBlank()) {
+                if (resetText != null || primaryLabel.isNotBlank()) {
                     Spacer(GlanceModifier.height(2.dp))
                     Row(modifier = GlanceModifier.fillMaxWidth()) {
                         Text(
-                            text = primaryProgress.label,
+                            text = primaryLabel,
                             style = TextStyle(color = mutedColor, fontSize = 10.sp),
                             modifier = GlanceModifier.defaultWeight(),
                         )
@@ -381,6 +382,20 @@ private fun WidgetProviderRow(
                 Text(
                     text = snap.errorMessage,
                     style = TextStyle(color = mutedColor, fontSize = 10.sp),
+                    maxLines = 1,
+                )
+            }
+
+            val secondaryText = UsageDisplayFormatter.formatSecondaryModelsCompact(
+                snapshot = snap,
+                settings = settings,
+                includeLabels = true,
+            )
+            if (secondaryText != null) {
+                Spacer(GlanceModifier.height(2.dp))
+                Text(
+                    text = secondaryText,
+                    style = TextStyle(color = mutedColor, fontSize = 9.sp),
                     maxLines = 1,
                 )
             }

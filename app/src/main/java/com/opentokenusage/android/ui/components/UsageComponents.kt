@@ -426,7 +426,7 @@ fun ProviderCard(
                                             Spacer(Modifier.width(6.dp))
                                         }
                                         Text(
-                                            text = line.label,
+                                            text = snapshot.displayLineLabel(line),
                                             color = colors.textSecondary,
                                             fontSize = 12.sp,
                                             fontWeight = FontWeight.Medium,
@@ -498,7 +498,7 @@ fun ProviderCard(
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Text(
-                                        text = line.label,
+                                        text = snapshot.displayLineLabel(line),
                                         color = colors.textSecondary,
                                         fontSize = 12.sp,
                                     )
@@ -528,7 +528,7 @@ fun ProviderCard(
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Text(
-                                        text = line.label,
+                                        text = snapshot.displayLineLabel(line),
                                         color = colors.textSecondary,
                                         fontSize = 12.sp,
                                     )
@@ -551,7 +551,7 @@ fun ProviderCard(
 
                             is MetricLine.BarChart -> {
                                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text(line.label, color = colors.textSecondary, fontSize = 11.sp)
+                                    Text(snapshot.displayLineLabel(line), color = colors.textSecondary, fontSize = 11.sp)
                                     UsageSparklineChart(values = line.values, barColor = barColor)
                                 }
                             }
@@ -564,7 +564,7 @@ fun ProviderCard(
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        Text(line.label, color = colors.textSecondary, fontSize = 12.sp)
+                                        Text(snapshot.displayLineLabel(line), color = colors.textSecondary, fontSize = 12.sp)
                                         Text(
                                             text = "${activeCount} 回利用可能",
                                             style = tnumStyle,
@@ -578,6 +578,21 @@ fun ProviderCard(
                         }
                     }
                 }
+            }
+
+            val secondarySummary = UsageDisplayFormatter.formatSecondaryModelsCompact(
+                snapshot = snapshot,
+                settings = settings,
+                includeLabels = true,
+            )
+            if (secondarySummary != null) {
+                Text(
+                    text = "他モデル: $secondarySummary",
+                    color = colors.textMuted,
+                    fontSize = 10.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }

@@ -4,6 +4,7 @@ import com.opentokenusage.android.domain.model.MetricFormat
 import com.opentokenusage.android.domain.model.MetricLine
 import com.opentokenusage.android.domain.model.ProviderSnapshot
 import com.opentokenusage.android.domain.model.UsageDisplayMode
+import com.opentokenusage.android.util.MAX_USAGE_STATUS_PROVIDERS
 import com.opentokenusage.android.util.formatMonthlyStatusText
 import com.opentokenusage.android.util.formatStatusPreviewText
 import com.opentokenusage.android.util.isMonthlyStatusLine
@@ -55,10 +56,11 @@ class NotificationStatusLinesTest {
 
         assertEquals(listOf(line), statusNotificationLines(snapshot))
         assertEquals(listOf(line), statusNotificationLines(snapshot, includeMonthly = true))
+        assertNull(selectStatusStripLines(snapshot)?.secondaryText)
     }
 
     @Test
-    fun statusStripKeepsOneCellPerProviderAndCapsAtThree() {
+    fun statusStripKeepsOneCellPerProviderAndCapsAtFour() {
         fun snap(id: String, provider: String) = ProviderSnapshot(
             accountId = id,
             providerId = provider,
@@ -75,9 +77,10 @@ class NotificationStatusLinesTest {
         )
 
         assertEquals(
-            listOf("claude", "codex", "cursor"),
+            listOf("claude", "codex", "cursor", "grok"),
             usageStatusEntries(snapshots).map { it.snapshot.providerId },
         )
+        assertEquals(4, MAX_USAGE_STATUS_PROVIDERS)
     }
 
     @Test
@@ -85,7 +88,7 @@ class NotificationStatusLinesTest {
         val snapshot = ProviderSnapshot(
             accountId = "oc1",
             providerId = "opencode-go",
-            displayName = "OpenCode Go",
+            displayName = "OpenCode",
             fetchedAtMs = 1L,
             lines = listOf(
                 MetricLine.Progress("Session", 14.0, 100.0, periodDurationMs = 5L * 3600_000L, primaryOrder = 1),
@@ -192,7 +195,7 @@ class NotificationStatusLinesTest {
         val snapshot = ProviderSnapshot(
             accountId = "oc1",
             providerId = "opencode-go",
-            displayName = "OpenCode Go",
+            displayName = "OpenCode",
             fetchedAtMs = 1L,
             lines = listOf(
                 MetricLine.Progress("Session", 14.0, 100.0, periodDurationMs = 5L * 3600_000L, primaryOrder = 1),
@@ -201,11 +204,11 @@ class NotificationStatusLinesTest {
             ),
         )
         assertEquals(
-            "OpenCode Go 86% / 67%",
+            "OpenCode 86% / 67%",
             formatStatusPreviewText(usageStatusEntries(listOf(snapshot), includeMonthly = false), UsageDisplayMode.LEFT),
         )
         assertEquals(
-            "OpenCode Go 86% / 67% / 42%",
+            "OpenCode 86% / 67% / 42%",
             formatStatusPreviewText(usageStatusEntries(listOf(snapshot), includeMonthly = true), UsageDisplayMode.LEFT),
         )
 
@@ -220,5 +223,124 @@ class NotificationStatusLinesTest {
         val twoLineMonthlySizes = statusStripTextSizesSp(hasWeekly = false, hasMonthly = true)
         assertTrue(twoLineMonthlySizes.monthlySp < legacySizes.weeklySp)
         assertTrue(twoLineMonthlySizes.monthlySp < twoLineMonthlySizes.primarySp)
+    }
+
+    @Test
+    fun fourProviderStripShrinksFontSizesWhileThreeProviderSizesStayUnchanged() {
+        val threeTwoLine = statusStripTextSizesSp(hasWeekly = true, hasMonthly = false, providerCount = 3)
+        assertEquals(14f, threeTwoLine.primarySp, 0.001f)
+        assertEquals(12f, threeTwoLine.weeklySp, 0.001f)
+        assertEquals(10f, threeTwoLine.monthlySp, 0.001f)
+
+        val threeThreeLine = statusStripTextSizesSp(hasWeekly = true, hasMonthly = true, providerCount = 3)
+        assertEquals(13f, threeThreeLine.primarySp, 0.001f)
+        assertEquals(11f, threeThreeLine.weeklySp, 0.001f)
+        assertEquals(9f, threeThreeLine.monthlySp, 0.001f)
+
+        val threeMonthlyOnly = statusStripTextSizesSp(hasWeekly = false, hasMonthly = true, providerCount = 3)
+        assertEquals(14f, threeMonthlyOnly.primarySp, 0.001f)
+        assertEquals(12f, threeMonthlyOnly.weeklySp, 0.001f)
+        assertEquals(10f, threeMonthlyOnly.monthlySp, 0.001f)
+
+        val fourTwoLine = statusStripTextSizesSp(hasWeekly = true, hasMonthly = false, providerCount = 4)
+        assertEquals(12.5f, fourTwoLine.primarySp, 0.001f)
+        assertEquals(10f, fourTwoLine.weeklySp, 0.001f)
+        assertEquals(9f, fourTwoLine.monthlySp, 0.001f)
+        assertTrue(fourTwoLine.primarySp < threeTwoLine.primarySp)
+        assertTrue(fourTwoLine.weeklySp < threeTwoLine.weeklySp)
+
+        val fourThreeLine = statusStripTextSizesSp(hasWeekly = true, hasMonthly = true, providerCount = 4)
+        assertEquals(11.5f, fourThreeLine.primarySp, 0.001f)
+        assertEquals(9.5f, fourThreeLine.weeklySp, 0.001f)
+        assertEquals(8.5f, fourThreeLine.monthlySp, 0.001f)
+        assertTrue(fourThreeLine.primarySp < threeThreeLine.primarySp)
+        assertTrue(fourThreeLine.weeklySp < threeThreeLine.weeklySp)
+        assertTrue(fourThreeLine.monthlySp < threeThreeLine.monthlySp)
+
+        val fourSingleLine = statusStripTextSizesSp(hasWeekly = false, hasMonthly = false, providerCount = 4)
+        assertEquals(12.5f, fourSingleLine.primarySp, 0.001f)
+    }
+
+    private fun antigravitySnapshot(includeWeekly: Boolean): ProviderSnapshot {
+        val lines = buildList {
+            add(MetricLine.Progress("Weekly Session", 20.0, 100.0, periodDurationMs = 5L * 3600_000L, primaryOrder = 1))
+            if (includeWeekly) {
+                add(
+                    MetricLine.Progress(
+                        "Weekly",
+                        50.0,
+                        100.0,
+                        periodDurationMs = 7L * dayMs,
+                        primaryOrder = 2,
+                        period = "weekly",
+                    ),
+                )
+            }
+            add(MetricLine.Progress("Claude", 20.0, 100.0, periodDurationMs = 5L * 3600_000L, scope = "detail"))
+            add(
+                MetricLine.Progress(
+                    "Claude Weekly",
+                    35.0,
+                    100.0,
+                    periodDurationMs = 7L * dayMs,
+                    period = "weekly",
+                    scope = "detail",
+                ),
+            )
+        }
+        return ProviderSnapshot(
+            accountId = "ag1",
+            providerId = "antigravity",
+            displayName = "Antigravity",
+            fetchedAtMs = 1L,
+            lines = lines,
+        )
+    }
+
+    @Test
+    fun antigravitySecondaryModelsAreShownInStripAndPreview() {
+        val withWeekly = antigravitySnapshot(includeWeekly = true)
+        val selected = selectStatusStripLines(withWeekly, displayMode = UsageDisplayMode.LEFT)!!
+        assertEquals("Weekly Session", selected.primary.label)
+        assertEquals("Weekly", selected.weekly?.label)
+        assertNull(selected.monthly)
+        assertEquals("80% / 65%", selected.secondaryText)
+        assertEquals(listOf("Weekly Session", "Weekly"), selected.toList().map { it.label })
+
+        val entries = usageStatusEntries(listOf(withWeekly), displayMode = UsageDisplayMode.LEFT)
+        assertEquals("80% / 65%", entries.single().secondaryText)
+        assertEquals(
+            "Antigravity 80% / 50% (80% / 65%)",
+            formatStatusPreviewText(entries, UsageDisplayMode.LEFT),
+        )
+
+        val usedSelected = selectStatusStripLines(withWeekly, displayMode = UsageDisplayMode.USED)!!
+        assertEquals("20% / 35%", usedSelected.secondaryText)
+        assertEquals(
+            "Antigravity 20% / 50% (20% / 35%)",
+            formatStatusPreviewText(
+                usageStatusEntries(listOf(withWeekly), displayMode = UsageDisplayMode.USED),
+                UsageDisplayMode.USED,
+            ),
+        )
+    }
+
+    @Test
+    fun antigravityWithoutWeeklyShowsPrimaryAndSecondaryOnly() {
+        val snapshot = antigravitySnapshot(includeWeekly = false)
+        val selected = selectStatusStripLines(snapshot, displayMode = UsageDisplayMode.LEFT)!!
+        assertEquals("Weekly Session", selected.primary.label)
+        assertNull(selected.weekly)
+        assertNull(selected.monthly)
+        assertEquals("80% / 65%", selected.secondaryText)
+        assertEquals(listOf("Weekly Session"), selected.toList().map { it.label })
+
+        assertEquals(
+            "Antigravity 80% (80% / 65%)",
+            formatStatusPreviewText(
+                usageStatusEntries(listOf(snapshot), displayMode = UsageDisplayMode.LEFT),
+                UsageDisplayMode.LEFT,
+            ),
+        )
     }
 }

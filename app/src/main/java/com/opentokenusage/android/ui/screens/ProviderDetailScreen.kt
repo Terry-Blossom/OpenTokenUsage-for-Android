@@ -300,7 +300,7 @@ fun ProviderDetailScreen(
                                             Spacer(Modifier.width(6.dp))
                                         }
                                         Text(
-                                            text = line.label,
+                                            text = snapshot.displayLineLabel(line),
                                             color = colors.textPrimary,
                                             fontSize = 13.sp,
                                             fontWeight = FontWeight.SemiBold,
@@ -361,7 +361,7 @@ fun ProviderDetailScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text(line.label, color = colors.textSecondary, fontSize = 13.sp)
+                                Text(snapshot.displayLineLabel(line), color = colors.textSecondary, fontSize = 13.sp)
                                 Column(horizontalAlignment = Alignment.End) {
                                     Text(
                                         line.value,
@@ -379,7 +379,7 @@ fun ProviderDetailScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
-                                Text(line.label, color = colors.textSecondary, fontSize = 13.sp)
+                                Text(snapshot.displayLineLabel(line), color = colors.textSecondary, fontSize = 13.sp)
                                 Text(
                                     text = line.text,
                                     color = colors.textPrimary,
@@ -392,7 +392,7 @@ fun ProviderDetailScreen(
                                 )
                             }
                             is MetricLine.BarChart -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(line.label, color = colors.textSecondary, fontSize = 12.sp)
+                                Text(snapshot.displayLineLabel(line), color = colors.textSecondary, fontSize = 12.sp)
                                 UsageSparklineChart(values = line.values, barColor = barColor)
                             }
                             is MetricLine.ResetCredit -> {
@@ -405,7 +405,7 @@ fun ProviderDetailScreen(
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
-                                            Text(line.label, color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                            Text(snapshot.displayLineLabel(line), color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                                             Text("${activeCount} 回利用可能", style = tnum, color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                                         }
                                         activeItems.forEach { item ->
@@ -450,7 +450,7 @@ fun ProviderDetailScreen(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                     ) {
-                                        Text(line.label, color = colors.textSecondary, fontSize = 12.sp)
+                                        Text(snapshot.displayLineLabel(line), color = colors.textSecondary, fontSize = 12.sp)
                                         Text("${line.currencySymbol}${line.amount}", color = colors.textPrimary, fontSize = 12.sp)
                                     }
                                 }

@@ -720,7 +720,7 @@ class AntigravityClient(
             // A summary that reports other pools but no Gemini bucket at all gets its Session
             // (Gemini 5h) from the per-model quotas; Gemini's weekly window stays unknown.
             modelsObj?.let { models ->
-                parseLegacyModels(models).firstOrNull { it.label == "Session" }?.let {
+                parseLegacyModels(models).firstOrNull { it.label == "Weekly Session" }?.let {
                     lines.add(0, it)
                 }
             }
@@ -868,7 +868,7 @@ class AntigravityClient(
         }
         return buildList {
             minGeminiRem?.let { rem ->
-                add(MetricLine.Progress("Session", round((1.0 - rem) * 100.0), 100.0, MetricFormat.Percent, geminiReset, 5L * 3600_000L, primaryOrder = 1))
+                add(MetricLine.Progress("Weekly Session", round((1.0 - rem) * 100.0), 100.0, MetricFormat.Percent, geminiReset, 5L * 3600_000L, primaryOrder = 1))
             }
             minClaudeRem?.let { rem ->
                 add(MetricLine.Progress("Claude", round((1.0 - rem) * 100.0), 100.0, MetricFormat.Percent, claudeReset, 5L * 3600_000L, scope = "detail"))
@@ -899,7 +899,7 @@ class AntigravityClient(
         )
         val GEMINI_BUCKET_IDS = setOf("gemini-5h", "gemini-weekly")
         val SUMMARY_BUCKET_SPECS = listOf(
-            Triple("gemini-5h", "Session", 5L * 3600_000L),
+            Triple("gemini-5h", "Weekly Session", 5L * 3600_000L),
             Triple("gemini-weekly", "Weekly", 7L * 24L * 3600_000L),
             Triple("3p-5h", "Claude", 5L * 3600_000L),
             Triple("3p-weekly", "Claude Weekly", 7L * 24L * 3600_000L),

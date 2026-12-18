@@ -105,7 +105,7 @@ class MoreClientsAndFormattersTest {
         assertEquals(35.0, (syn.lines[0] as MetricLine.Progress).used, 0.01)
         assertEquals(20.0, (syn.lines[1] as MetricLine.Progress).used, 0.01)
 
-        // OpenCode Go
+        // OpenCode
         server.enqueue(
             MockResponse().setResponseCode(200).setBody(
                 """{"usage":{"rolling":{"percent":14,"resetsAt":"2026-11-15T12:00:00Z"},"weekly":{"percent":33,"resetsAt":"2026-11-20T00:00:00Z"},"monthly":{"percent":58,"resetsAt":"2026-12-01T00:00:00Z"}}}""",
@@ -215,7 +215,7 @@ class MoreClientsAndFormattersTest {
 
         assertEquals("Google AI Ultra", agy.plan)
         assertEquals(3, agy.lines.size)
-        assertEquals("Session", agy.lines[0].label)
+        assertEquals("Weekly Session", agy.lines[0].label)
         assertEquals(25.0, (agy.lines[0] as MetricLine.Progress).used, 0.01)
         assertEquals("Argon Weekly", agy.lines[1].label)
         assertEquals(10.0, (agy.lines[1] as MetricLine.Progress).used, 0.01)

@@ -2,6 +2,7 @@ package com.opentokenusage.android.domain.logic
 
 import com.opentokenusage.android.domain.model.AppSettings
 import com.opentokenusage.android.domain.model.MetricFormat
+import com.opentokenusage.android.domain.model.ProviderSnapshot
 import com.opentokenusage.android.domain.model.ResetTimerMode
 import com.opentokenusage.android.domain.model.UsageDisplayMode
 import java.text.NumberFormat
@@ -110,6 +111,34 @@ object UsageDisplayFormatter {
         val value = displayedValue(used, limit, mode)
         val pct = if (limit > 0.0) ((value / limit) * 100.0).roundToInt().coerceIn(0, 100) else 0
         return "$pct%"
+    }
+
+    /**
+     * Compact summary of Antigravity's secondary model bars (Claude / Claude Weekly / Argon Weekly).
+     * Returns null for providers without secondary models.
+     */
+    fun formatSecondaryModelsCompact(
+        snapshot: ProviderSnapshot,
+        settings: AppSettings,
+        includeLabels: Boolean = true,
+    ): String? = formatSecondaryModelsCompact(snapshot, settings.displayMode, includeLabels)
+
+    fun formatSecondaryModelsCompact(
+        snapshot: ProviderSnapshot,
+        displayMode: UsageDisplayMode,
+        includeLabels: Boolean = true,
+    ): String? {
+        val secondary = snapshot.secondaryModelLines()
+        if (secondary.isEmpty()) return null
+        return if (includeLabels) {
+            secondary.joinToString(" · ") { line ->
+                "${line.label} ${formatPercentShort(line.used, line.limit, displayMode)}"
+            }
+        } else {
+            secondary.joinToString(" / ") { line ->
+                formatPercentShort(line.used, line.limit, displayMode)
+            }
+        }
     }
 
     fun formatCompactNumber(value: Double): String {

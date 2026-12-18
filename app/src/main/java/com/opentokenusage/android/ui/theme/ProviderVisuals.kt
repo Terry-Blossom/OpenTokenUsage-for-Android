@@ -28,6 +28,7 @@ object ProviderVisuals {
         "muse" -> R.drawable.ic_provider_muse
         "ollama" -> R.drawable.ic_provider_ollama
         "opencode-go" -> R.drawable.ic_provider_opencode_go
+        "openkodo" -> R.drawable.ic_provider_openkodo
         "openrouter" -> R.drawable.ic_provider_openrouter
         "synthetic" -> R.drawable.ic_provider_synthetic
         "zai" -> R.drawable.ic_provider_zai

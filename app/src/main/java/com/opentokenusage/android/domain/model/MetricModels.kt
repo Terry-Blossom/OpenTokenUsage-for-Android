@@ -137,11 +137,18 @@ data class ProviderSnapshot(
     val isStale: Boolean = false,
     val serviceStatus: ProviderServiceStatus? = null,
 ) {
+    fun displayLineLabel(line: MetricLine): String =
+        if (providerId == "antigravity" && line is MetricLine.Progress && line.label == "Session") {
+            "Weekly Session"
+        } else {
+            line.label
+        }
+
     fun overviewLines(): List<MetricLine> =
         lines.filter { line ->
             if (line.scope == "detail") return@filter false
             if (providerId == "antigravity" && line is MetricLine.Progress) {
-                line.label == "Session" || line.label == "Weekly"
+                line.label in ANTIGRAVITY_MAIN_LABELS
             } else {
                 true
             }
@@ -151,6 +158,18 @@ data class ProviderSnapshot(
         overviewLines().filterIsInstance<MetricLine.Progress>()
             .sortedWith(compareBy<MetricLine.Progress> { it.primaryOrder ?: Int.MAX_VALUE })
             .take(maxCount)
+
+    /** Secondary Antigravity model bars (Claude / Claude Weekly / Argon Weekly) shown as compact text. */
+    fun secondaryModelLines(): List<MetricLine.Progress> =
+        if (providerId != "antigravity") {
+            emptyList()
+        } else {
+            lines.filterIsInstance<MetricLine.Progress>().filter { it.label !in ANTIGRAVITY_MAIN_LABELS }
+        }
+
+    private companion object {
+        val ANTIGRAVITY_MAIN_LABELS = setOf("Session", "Weekly Session", "Weekly")
+    }
 }
 
 @Serializable

@@ -4,7 +4,7 @@
     android:layout_height="48dp"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:paddingHorizontal="12dp">
+    android:paddingHorizontal="6dp">
 
     <LinearLayout
         android:id="@+id/usage_slot_1"
@@ -17,20 +17,21 @@
 
         <ImageView
             android:id="@+id/usage_icon_1"
-            android:layout_width="22dp"
-            android:layout_height="22dp"
+            android:layout_width="20dp"
+            android:layout_height="20dp"
             android:contentDescription="@string/usage_provider_icon" />
 
         <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="6dp"
+            android:layout_marginStart="4dp"
             android:orientation="vertical">
 
             <TextView
                 android:id="@+id/usage_percent_1"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:maxLines="1"
                 android:textColor="@color/notification_text"
                 android:textSize="14sp"
                 android:textStyle="bold" />
@@ -39,6 +40,7 @@
                 android:id="@+id/usage_weekly_1"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:maxLines="1"
                 android:textColor="@color/notification_text"
                 android:textSize="12sp"
                 android:textStyle="bold"
@@ -68,20 +70,21 @@
 
         <ImageView
             android:id="@+id/usage_icon_2"
-            android:layout_width="22dp"
-            android:layout_height="22dp"
+            android:layout_width="20dp"
+            android:layout_height="20dp"
             android:contentDescription="@string/usage_provider_icon" />
 
         <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="6dp"
+            android:layout_marginStart="4dp"
             android:orientation="vertical">
 
             <TextView
                 android:id="@+id/usage_percent_2"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:maxLines="1"
                 android:textColor="@color/notification_text"
                 android:textSize="14sp"
                 android:textStyle="bold" />
@@ -90,6 +93,7 @@
                 android:id="@+id/usage_weekly_2"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:maxLines="1"
                 android:textColor="@color/notification_text"
                 android:textSize="12sp"
                 android:textStyle="bold"
@@ -119,20 +123,21 @@
 
         <ImageView
             android:id="@+id/usage_icon_3"
-            android:layout_width="22dp"
-            android:layout_height="22dp"
+            android:layout_width="20dp"
+            android:layout_height="20dp"
             android:contentDescription="@string/usage_provider_icon" />
 
         <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="6dp"
+            android:layout_marginStart="4dp"
             android:orientation="vertical">
 
             <TextView
                 android:id="@+id/usage_percent_3"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:maxLines="1"
                 android:textColor="@color/notification_text"
                 android:textSize="14sp"
                 android:textStyle="bold" />
@@ -141,6 +146,7 @@
                 android:id="@+id/usage_weekly_3"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:maxLines="1"
                 android:textColor="@color/notification_text"
                 android:textSize="12sp"
                 android:textStyle="bold"
@@ -148,6 +154,59 @@
 
             <TextView
                 android:id="@+id/usage_monthly_3"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:textColor="@color/notification_text"
+                android:textSize="9sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/usage_slot_4"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:gravity="center"
+        android:orientation="horizontal"
+        android:visibility="gone">
+
+        <ImageView
+            android:id="@+id/usage_icon_4"
+            android:layout_width="20dp"
+            android:layout_height="20dp"
+            android:contentDescription="@string/usage_provider_icon" />
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/usage_percent_4"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:maxLines="1"
+                android:textColor="@color/notification_text"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/usage_weekly_4"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:maxLines="1"
+                android:textColor="@color/notification_text"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/usage_monthly_4"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:includeFontPadding="false"

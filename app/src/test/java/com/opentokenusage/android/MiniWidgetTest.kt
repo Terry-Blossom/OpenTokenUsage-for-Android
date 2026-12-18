@@ -74,4 +74,60 @@ class MiniWidgetTest {
         assertEquals("--", pendingDisplay.valueText)
         assertFalse(pendingDisplay.hasError)
     }
+
+    private fun antigravitySnapshot(includeSecondary: Boolean): ProviderSnapshot {
+        val lines = buildList {
+            add(MetricLine.Progress("Weekly Session", 25.0, 100.0, primaryOrder = 1))
+            add(MetricLine.Progress("Weekly", 50.0, 100.0, primaryOrder = 2, period = "weekly"))
+            if (includeSecondary) {
+                add(MetricLine.Progress("Claude", 20.0, 100.0, scope = "detail"))
+                add(MetricLine.Progress("Claude Weekly", 35.0, 100.0, period = "weekly", scope = "detail"))
+            }
+        }
+        return ProviderSnapshot(
+            accountId = "ag-mini",
+            providerId = "antigravity",
+            displayName = "Antigravity",
+            fetchedAtMs = 1_780_000_000_000L,
+            lines = lines,
+        )
+    }
+
+    @Test
+    fun antigravityMiniWidgetShowsSecondaryModelsWithoutLabels() {
+        val snapshot = antigravitySnapshot(includeSecondary = true)
+
+        val left = buildMiniWidgetDisplay(snapshot, boundAccountId = "ag-mini", displayMode = UsageDisplayMode.LEFT)
+        assertEquals("75%", left.valueText)
+        assertEquals("80% / 65%", left.secondaryText)
+
+        val used = buildMiniWidgetDisplay(snapshot, boundAccountId = "ag-mini", displayMode = UsageDisplayMode.USED)
+        assertEquals("25%", used.valueText)
+        assertEquals("20% / 35%", used.secondaryText)
+    }
+
+    @Test
+    fun miniWidgetSecondaryTextIsNullWhenMissingOrNonAntigravity() {
+        val antigravityNoSecondary = buildMiniWidgetDisplay(
+            antigravitySnapshot(includeSecondary = false),
+            boundAccountId = "ag-mini",
+            displayMode = UsageDisplayMode.USED,
+        )
+        assertEquals("25%", antigravityNoSecondary.valueText)
+        assertNull(antigravityNoSecondary.secondaryText)
+
+        val claude = ProviderSnapshot(
+            accountId = "c1",
+            providerId = "claude",
+            displayName = "Claude",
+            fetchedAtMs = 1_780_000_000_000L,
+            lines = listOf(
+                MetricLine.Progress("Session", 28.0, 100.0, primaryOrder = 1),
+                MetricLine.Progress("Claude", 80.0, 100.0, scope = "detail"),
+            ),
+        )
+        val claudeDisplay = buildMiniWidgetDisplay(claude, boundAccountId = "c1", displayMode = UsageDisplayMode.USED)
+        assertEquals("28%", claudeDisplay.valueText)
+        assertNull(claudeDisplay.secondaryText)
+    }
 }

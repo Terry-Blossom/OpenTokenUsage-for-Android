@@ -49,6 +49,7 @@ class ProviderClientRegistry(
         ProviderId.MINIMAX.id to MiniMaxClient(httpClient, overrides),
         ProviderId.SYNTHETIC.id to SyntheticClient(httpClient, overrides),
         ProviderId.OPENCODE_GO.id to OpenCodeGoClient(httpClient, overrides),
+        ProviderId.OPENKODO.id to OpenKodoClient(httpClient, overrides),
         ProviderId.AMP.id to AmpClient(httpClient, overrides),
         ProviderId.DEVIN.id to DevinClient(httpClient, overrides),
         ProviderId.CLAUDE.id to ClaudeClient(httpClient, overrides, claudeResetGrantsCache),
