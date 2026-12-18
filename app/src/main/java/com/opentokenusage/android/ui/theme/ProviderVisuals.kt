@@ -20,6 +20,7 @@ object ProviderVisuals {
         "deepseek" -> R.drawable.ic_provider_deepseek
         "devin" -> R.drawable.ic_provider_devin
         "factory" -> R.drawable.ic_provider_factory
+        "gemini-api" -> R.drawable.ic_provider_gemini
         "grok" -> R.drawable.ic_provider_grok
         "kilo" -> R.drawable.ic_provider_kilo
         "kimi", "kimi-api" -> R.drawable.ic_provider_kimi

@@ -160,6 +160,7 @@ fun AddProviderScreen(
                                         p == ProviderId.KILO || p == ProviderId.CODEBUFF -> "API キー / CLI 認証 JSON"
                                         p == ProviderId.CURSOR || p == ProviderId.GROK -> "crsr_ APIキー / トークン"
                                         p == ProviderId.COMMAND_CODE -> "APIキー / Session Cookie / auth.json"
+                                        p == ProviderId.GEMINI_API -> "AI Studio の Cookie（残高表示）"
                                         p.authMode == ProviderAuthMode.NONE -> "認証不要（LAN URL 指定）"
                                         p.authMode == ProviderAuthMode.API_KEY -> "APIキーで接続"
                                         p.authMode == ProviderAuthMode.OAUTH_OR_JSON -> "OAuthトークン / 認証JSON"
@@ -215,6 +216,7 @@ private fun ProviderCredentialForm(
     var primaryInput by remember(initialSecret) {
         mutableStateOf(
             when {
+                provider == ProviderId.GEMINI_API -> initialSecret?.sessionCookie.orEmpty()
                 !initialSecret?.apiKey.isNullOrBlank() -> initialSecret?.apiKey.orEmpty()
                 else -> initialSecret?.accessToken.orEmpty()
             },
@@ -312,7 +314,8 @@ private fun ProviderCredentialForm(
         if (trimmed.startsWith("{") ||
             trimmed.startsWith("1//") ||
             trimmed.contains("%3A%3A") ||
-            (provider == ProviderId.DEVIN && trimmed.contains("="))
+            (provider == ProviderId.DEVIN && trimmed.contains("=")) ||
+            (provider == ProviderId.GEMINI_API && trimmed.contains("SAPISID="))
         ) {
             val parsed = runCatching {
                 CredentialInputParser.parse(provider, trimmed, refreshTokenInput, accountIdOrArn, awsRegion)
@@ -610,6 +613,7 @@ private fun ProviderCredentialForm(
                             text = when {
                                 provider == ProviderId.CURSOR || provider == ProviderId.GROK -> "API キー（crsr_...）/ トークン または 認証JSON"
                                 provider == ProviderId.COMMAND_CODE -> "API キー / Session Cookie / auth.json"
+                                provider == ProviderId.GEMINI_API -> "AI Studio の Cookie（SAPISID 必須）"
                                 provider.authMode == ProviderAuthMode.API_KEY -> "API キー"
                                 else -> "トークン または 認証JSON"
                             },
@@ -638,6 +642,7 @@ private fun ProviderCredentialForm(
                                 when (provider) {
                                     ProviderId.CURSOR, ProviderId.GROK -> "crsr_... / Bearer Token / 認証JSON全体"
                                     ProviderId.COMMAND_CODE -> "user_... / Session Cookie / auth.json全体"
+                                    ProviderId.GEMINI_API -> "Cookie: SAPISID=...; SID=...; ...（aistudio.google.com の cookie ヘッダー）"
                                     else -> "sk-... / Bearer Token / 認証JSON全体"
                                 },
                                 fontSize = 12.sp,

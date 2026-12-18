@@ -67,6 +67,7 @@ class ProviderClientRegistry(
         ProviderId.CUSTOM_BALANCE.id to CustomBalanceClient(httpClient, overrides),
         ProviderId.OLLAMA.id to OllamaClient(httpClient, overrides),
         ProviderId.COMMAND_CODE.id to CommandCodeClient(httpClient, overrides),
+        ProviderId.GEMINI_API.id to GeminiApiClient(httpClient, overrides),
         ProviderId.ANTIGRAVITY.id to AntigravityClient(
             httpClient,
             overrides,

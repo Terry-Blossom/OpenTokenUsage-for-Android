@@ -56,7 +56,6 @@ data class HttpResponseData(
 }
 
 object ProviderHttpSupport {
-    private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
     private val FORM_MEDIA = "application/x-www-form-urlencoded; charset=utf-8".toMediaType()
     val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
@@ -71,11 +70,12 @@ object ProviderHttpSupport {
         url: String,
         bodyJson: String = "{}",
         headers: Map<String, String> = emptyMap(),
+        contentType: String = "application/json; charset=utf-8",
     ): HttpResponseData = execute(
         client,
         Request.Builder()
             .url(url)
-            .post(bodyJson.toRequestBody(JSON_MEDIA))
+            .post(bodyJson.toRequestBody(contentType.toMediaType()))
             .applyHeaders(headers)
             .build(),
     )
