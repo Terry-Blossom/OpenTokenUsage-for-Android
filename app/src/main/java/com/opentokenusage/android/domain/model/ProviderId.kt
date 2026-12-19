@@ -224,14 +224,6 @@ enum class ProviderId(
         authMode = ProviderAuthMode.OAUTH_OR_JSON,
         keyHelpUrl = "https://commandcode.ai",
         localFileHint = "~/.commandcode/auth.json、API Key、または Session Cookie",
-    ),
-    GEMINI_API(
-        id = "gemini-api",
-        displayName = "Gemini API",
-        brandColorRgb = 0xFF4285F4,
-        authMode = ProviderAuthMode.API_KEY,
-        keyHelpUrl = "https://aistudio.google.com/billing",
-        localFileHint = "AI Studio（aistudio.google.com）にログインしたブラウザの Cookie を貼り付けてください。取得手順: https://aistudio.google.com/billing を開く → 開発者ツールの Network で再読み込み → 「BatchGetCredits」リクエストの Request Headers にある cookie ヘッダーの値を全部コピー（Cookie: 接頭辞付きでも可）→ この欄に貼り付け。SAPISID が含まれている必要があります。ログイン期限が切れたら再取得・再設定が必要です。",
     );
 
     companion object {

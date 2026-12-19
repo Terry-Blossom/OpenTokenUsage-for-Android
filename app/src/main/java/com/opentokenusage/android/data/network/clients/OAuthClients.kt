@@ -793,24 +793,26 @@ class AntigravityClient(
                 val bucket = group.buckets.first()
                 val recognizedBucket = SUMMARY_BUCKET_SPECS.any { it.first == bucket.bucketId }
                 if (!recognizedBucket && bucket.window == "weekly" && !bucket.disabled) {
-                    bucket.remainingFraction?.let { rem ->
-                        argonLine = MetricLine.Progress(
-                            label = "Argon Weekly",
-                            used = round((1.0 - rem) * 100.0),
-                            limit = 100.0,
-                            format = MetricFormat.Percent,
-                            resetsAtMs = bucket.resetsAtMs,
-                            periodDurationMs = 7L * 24L * 3600_000L,
-                            period = "weekly",
-                            scope = "detail",
-                        )
-                    }
+                    // Protobuf-JSON omits scalar fields at their default value 0: a missing
+                    // remainingFraction means 0% remaining (100% used), not "no data".
+                    val rem = bucket.remainingFraction ?: 0.0
+                    argonLine = MetricLine.Progress(
+                        label = "Argon Weekly",
+                        used = round((1.0 - rem) * 100.0),
+                        limit = 100.0,
+                        format = MetricFormat.Percent,
+                        resetsAtMs = bucket.resetsAtMs,
+                        periodDurationMs = 7L * 24L * 3600_000L,
+                        period = "weekly",
+                        scope = "detail",
+                    )
                 }
             }
             for (bucket in group.buckets) {
                 if (SUMMARY_BUCKET_SPECS.none { it.first == bucket.bucketId }) continue
                 if (pooled.containsKey(bucket.bucketId)) continue
-                val rem = bucket.remainingFraction ?: continue
+                // An exhausted bucket omits remainingFraction entirely; treat it as 0.0.
+                val rem = bucket.remainingFraction ?: 0.0
                 pooled[bucket.bucketId] = rem to bucket.resetsAtMs
             }
         }
@@ -852,7 +854,9 @@ class AntigravityClient(
             if ("image" in label) continue
             if (isArgonModel(label, modelId)) continue
             val q = m.objOrNull("quotaInfo") ?: continue
-            val rem = q.doubleOrNull("remainingFraction")?.coerceIn(0.0, 1.0) ?: continue
+            // Protobuf-JSON omits scalar fields at their default value 0: a quotaInfo without
+            // remainingFraction is an exhausted model (0% remaining = 100% used), not no data.
+            val rem = (q.doubleOrNull("remainingFraction") ?: 0.0).coerceIn(0.0, 1.0)
             val rst = ProviderHttpSupport.parseDateMs(q["resetTime"])
             if ("gemini" in label) {
                 if (minGeminiRem == null || rem < minGeminiRem) {

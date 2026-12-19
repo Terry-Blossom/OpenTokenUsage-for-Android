@@ -118,12 +118,10 @@ class UsageRepository(
             if (initialized) return
             antigravityOAuthSettings.load()
             val savedAccounts = stores.loadAccounts()
-            val removedDesktopAccounts = savedAccounts.filter { it.providerId in LEGACY_DESKTOP_PROVIDER_IDS }
-            _accounts.value = savedAccounts.filterNot { it.providerId in LEGACY_DESKTOP_PROVIDER_IDS }
+            val (supportedAccounts, removedUnsupportedAccounts) = partitionSupportedStoredAccounts(savedAccounts)
+            _accounts.value = supportedAccounts
             val savedSnapshots = stores.loadSnapshots()
-            _snapshots.value = savedSnapshots.filter { (id, snapshot) ->
-                !id.startsWith("sync_") && snapshot.providerId !in LEGACY_DESKTOP_PROVIDER_IDS
-            }
+            _snapshots.value = filterSupportedStoredSnapshots(savedSnapshots)
             val removedSnapshotIds = savedSnapshots.keys - _snapshots.value.keys
             _settings.value = stores.loadSettings()
             _history.value = stores.loadHistory()
@@ -132,15 +130,25 @@ class UsageRepository(
                 .mapNotNull { snap -> snap.serviceStatus?.let { snap.providerId to it } }
                 .toMap()
             _lastSyncMs.value = _snapshots.value.values.maxOfOrNull { it.fetchedAtMs }
-            if (removedDesktopAccounts.isNotEmpty() || removedSnapshotIds.isNotEmpty()) {
+            if (removedUnsupportedAccounts.isNotEmpty() || removedSnapshotIds.isNotEmpty()) {
                 stores.saveAccounts(_accounts.value)
                 stores.saveSnapshots(_snapshots.value)
-                for (account in removedDesktopAccounts) {
+                for (account in removedUnsupportedAccounts) {
                     secretsStore.deleteSecret(account.id)
                     gateStore.clear(account.id)
                     stores.deleteAccountHistory(account.id)
                 }
-                val removedAccountIds = removedDesktopAccounts.map { it.id }.toSet() + removedSnapshotIds
+                var cleanedSettings = _settings.value
+                for (account in removedUnsupportedAccounts) {
+                    if (cleanedSettings.accountAlertThresholds.containsKey(account.id)) {
+                        cleanedSettings = cleanedSettings.withAccountAlertThresholds(account.id, null)
+                    }
+                }
+                if (cleanedSettings != _settings.value) {
+                    _settings.value = cleanedSettings
+                    stores.saveSettings(cleanedSettings)
+                }
+                val removedAccountIds = removedUnsupportedAccounts.map { it.id }.toSet() + removedSnapshotIds
                 val staleWidgetIds = stores.loadWidgetBindings()
                     .filterValues { it in removedAccountIds || it.startsWith("sync_") }
                     .keys
@@ -797,10 +805,30 @@ class UsageRepository(
     private suspend fun updateWidgetsInlineIfAllowed() {
         if (widgetUpdates.shouldUpdateInline()) updateWidgets()
     }
+}
 
-    private companion object {
-        val LEGACY_DESKTOP_PROVIDER_IDS = setOf("desktop-sync", "jetbrains-ai-assistant")
-    }
+/** Provider ids retired from the app that must be purged from saved accounts/snapshots. */
+internal val LEGACY_DESKTOP_PROVIDER_IDS = setOf("desktop-sync", "jetbrains-ai-assistant")
+
+/**
+ * True when a stored providerId still maps to a supported [ProviderId] and is not one of the
+ * retired legacy ids. Unknown ids (for example a provider removed in a later version) are
+ * dropped at startup so stale accounts cannot crash the UI or refresh loop.
+ */
+internal fun isSupportedStoredProviderId(providerId: String): Boolean =
+    providerId !in LEGACY_DESKTOP_PROVIDER_IDS && ProviderId.fromId(providerId) != null
+
+/** Splits saved accounts into (kept, removed) so unsupported providers can be purged at startup. */
+internal fun partitionSupportedStoredAccounts(
+    accounts: List<ConfiguredAccount>,
+): Pair<List<ConfiguredAccount>, List<ConfiguredAccount>> =
+    accounts.partition { isSupportedStoredProviderId(it.providerId) }
+
+/** Keeps only snapshots backed by a supported provider, dropping legacy `sync_` ids as well. */
+internal fun filterSupportedStoredSnapshots(
+    snapshots: Map<String, ProviderSnapshot>,
+): Map<String, ProviderSnapshot> = snapshots.filter { (id, snapshot) ->
+    !id.startsWith("sync_") && isSupportedStoredProviderId(snapshot.providerId)
 }
 
 internal suspend fun executeProbeWithSecretPersistence(

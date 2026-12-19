@@ -145,34 +145,6 @@ class CredentialInputParserTest {
     }
 
     @Test
-    fun extractsGeminiAiStudioCookieAndStripsOptionalPrefix() {
-        val prefixed = CredentialInputParser.parse(ProviderId.GEMINI_API, "Cookie: SAPISID=abc; SID=xyz")
-        assertEquals("SAPISID=abc; SID=xyz", prefixed.secret.sessionCookie)
-        assertEquals("", prefixed.secret.apiKey)
-        assertEquals("", prefixed.secret.accessToken)
-        assertEquals("AI Studio の Cookie を認識しました", prefixed.detectedNote)
-
-        val lowercase = CredentialInputParser.parse(ProviderId.GEMINI_API, "cookie: SAPISID=abc; SID=xyz")
-        assertEquals("SAPISID=abc; SID=xyz", lowercase.secret.sessionCookie)
-        assertEquals("AI Studio の Cookie を認識しました", lowercase.detectedNote)
-
-        val uppercase = CredentialInputParser.parse(ProviderId.GEMINI_API, "  COOKIE:  SAPISID=abc; SID=xyz  ")
-        assertEquals("SAPISID=abc; SID=xyz", uppercase.secret.sessionCookie)
-
-        val plain = CredentialInputParser.parse(ProviderId.GEMINI_API, "SAPISID=abc; SID=xyz")
-        assertEquals("SAPISID=abc; SID=xyz", plain.secret.sessionCookie)
-        assertEquals("", plain.secret.apiKey)
-        assertEquals("AI Studio の Cookie を認識しました", plain.detectedNote)
-
-        val jsonPasted = CredentialInputParser.parse(
-            ProviderId.GEMINI_API,
-            """{"cookie":"Cookie: SAPISID=abc; SID=xyz"}""",
-        )
-        assertEquals("SAPISID=abc; SID=xyz", jsonPasted.secret.sessionCookie)
-        assertEquals("AI Studio の Cookie を認識しました", jsonPasted.detectedNote)
-    }
-
-    @Test
     fun extractsCommandCodeAuthJsonApiKeyAndSessionCookie() {
         val jsonText = """
             {

@@ -100,13 +100,6 @@ object CredentialInputParser {
             )
         }
 
-        if (providerId == ProviderId.GEMINI_API) {
-            return ParsedCredentialInput(
-                secret = AccountSecret(sessionCookie = stripCookiePrefix(raw)),
-                detectedNote = "AI Studio の Cookie を認識しました",
-            )
-        }
-
         val isApiKey = providerId in setOf(
             ProviderId.OPENROUTER,
             ProviderId.DEEPSEEK,
@@ -272,17 +265,6 @@ object CredentialInputParser {
                     detectedNote = "Codebuff 認証 JSON を読み込みました",
                 )
             }
-            ProviderId.GEMINI_API -> {
-                val cookie = (
-                    root.str("cookie")
-                        ?: root.str("sessionCookie")
-                        ?: root.str("session_cookie")
-                    ).orEmpty().let { stripCookiePrefix(it) }
-                ParsedCredentialInput(
-                    secret = AccountSecret(sessionCookie = cookie),
-                    detectedNote = if (cookie.isNotEmpty()) "AI Studio の Cookie を認識しました" else null,
-                )
-            }
             ProviderId.COMMAND_CODE -> {
                 val apiKey = (
                     root.str("key")
@@ -357,15 +339,6 @@ object CredentialInputParser {
             if (sub is JsonNull) return null
             (sub as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
         }.getOrNull()
-    }
-
-    private fun stripCookiePrefix(raw: String): String {
-        val trimmed = raw.trim()
-        return if (trimmed.startsWith("Cookie:", ignoreCase = true)) {
-            trimmed.substring(7).trim()
-        } else {
-            trimmed
-        }
     }
 
     private fun padBase64(segment: String): String {
