@@ -10,6 +10,7 @@ import com.opentokenusage.android.data.network.clients.ProviderEndpointOverrides
 import com.opentokenusage.android.domain.model.AccountSecret
 import com.opentokenusage.android.domain.model.ConfiguredAccount
 import com.opentokenusage.android.domain.model.ProviderId
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -256,7 +257,7 @@ class AntigravityOAuthTest {
     }
 
     @Test
-    fun callbackServerIgnoresFaviconAndCapturesOAuthCallback() = runTest {
+    fun callbackServerIgnoresFaviconAndCapturesOAuthCallback() = runBlocking {
         val callbackServer = AntigravityOAuthCallbackServer(port = 0, expectedState = "st_abc")
         assertTrue(callbackServer.start(this))
         try {
@@ -279,7 +280,7 @@ class AntigravityOAuthTest {
             assertTrue(html.contains(AntigravityOAuthConfig.APP_RETURN_URI))
             callbackResp.close()
 
-            val captured = callbackServer.awaitCallback(timeoutMs = 2000L)
+            val captured = callbackServer.awaitCallback(timeoutMs = 5000L)
             assertNotNull(captured)
             assertEquals("4/0TestCode", captured!!.code)
             assertEquals("st_abc", captured.state)

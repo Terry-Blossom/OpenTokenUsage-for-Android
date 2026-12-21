@@ -109,8 +109,12 @@ class AntigravityOAuthCallbackServer(
                 }
 
                 val html = buildResultHtml(isSuccess = params.error.isNullOrBlank() && !params.code.isNullOrBlank())
-                writeResponse(sock, status = "200 OK", contentType = "text/html; charset=utf-8", body = html)
+                // Complete the deferred before writing the HTTP response so the awaiting coroutine
+                // observes the callback by the time the client receives the response. There are no
+                // suspension points after this, so stop() closing the server socket cannot interrupt
+                // writing the response on the already-accepted client socket.
                 callbackDeferred.complete(params)
+                writeResponse(sock, status = "200 OK", contentType = "text/html; charset=utf-8", body = html)
                 runCatching { serverSocket?.close() }
             }
         }

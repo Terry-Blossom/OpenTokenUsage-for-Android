@@ -3,7 +3,7 @@ package com.opentokenusage.android
 import com.opentokenusage.android.data.auth.AntigravityOAuthCallbackServer
 import com.opentokenusage.android.data.auth.isAntigravityOAuthStateOptionalMatch
 import com.opentokenusage.android.data.auth.isAntigravityOAuthStateValid
-import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.junit.Assert.assertEquals
@@ -40,7 +40,7 @@ class AntigravityOAuthStateSecurityTest {
     }
 
     @Test
-    fun callbackServerRejectsMissingAndMismatchedStateThenAcceptsValidState() = runTest {
+    fun callbackServerRejectsMissingAndMismatchedStateThenAcceptsValidState() = runBlocking {
         val callbackServer = AntigravityOAuthCallbackServer(port = 0, expectedState = "expected-state")
         assertTrue(callbackServer.start(this))
         try {
@@ -85,7 +85,7 @@ class AntigravityOAuthStateSecurityTest {
             assertEquals(200, valid.code)
             valid.close()
 
-            val captured = callbackServer.awaitCallback(timeoutMs = 2000L)
+            val captured = callbackServer.awaitCallback(timeoutMs = 5000L)
             assertNotNull(captured)
             assertEquals("4/0RealCode", captured!!.code)
             assertEquals("expected-state", captured.state)
@@ -95,7 +95,7 @@ class AntigravityOAuthStateSecurityTest {
     }
 
     @Test
-    fun callbackServerFailsClosedWhenNoExpectedStateConfigured() = runTest {
+    fun callbackServerFailsClosedWhenNoExpectedStateConfigured() = runBlocking {
         val callbackServer = AntigravityOAuthCallbackServer(port = 0)
         assertTrue(callbackServer.start(this))
         try {
