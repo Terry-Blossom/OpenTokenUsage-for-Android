@@ -30,6 +30,27 @@ internal data class UsageStatusEntry(
 ) {
     val lines: List<MetricLine.Progress>
         get() = listOfNotNull(primary, weekly, monthly)
+
+    val hasError: Boolean
+        get() = !snapshot.errorMessage.isNullOrBlank()
+
+    val isStale: Boolean
+        get() = snapshot.isStale
+
+    val isOutage: Boolean
+        get() = snapshot.serviceStatus?.isOutage == true
+}
+
+/**
+ * A home-screen status strip cell. [entry] is null for a provider whose first fetch failed
+ * before any progress line was cached, so the widget can still show an error slot for it.
+ */
+internal data class UsageStatusSlot(
+    val snapshot: ProviderSnapshot,
+    val entry: UsageStatusEntry?,
+) {
+    val isErrorOnly: Boolean
+        get() = entry == null
 }
 
 internal data class StatusStripTextSizesSp(
@@ -58,19 +79,54 @@ internal fun usageStatusEntries(
     includeMonthly: Boolean = false,
     displayMode: UsageDisplayMode = UsageDisplayMode.USED,
 ): List<UsageStatusEntry> =
+    snapshots.mapNotNull { snapshot -> statusEntryFor(snapshot, includeMonthly, displayMode) }
+        .distinctBy { it.snapshot.providerId }
+        .take(MAX_USAGE_STATUS_PROVIDERS)
+
+/**
+ * Widget slots keep providers with progress lines (including stale data) and add error-only
+ * slots for providers that have failed before reporting any progress. Capped at four.
+ */
+internal fun usageStatusSlots(
+    snapshots: List<ProviderSnapshot>,
+    includeMonthly: Boolean = false,
+    displayMode: UsageDisplayMode = UsageDisplayMode.USED,
+): List<UsageStatusSlot> =
     snapshots.mapNotNull { snapshot ->
-        selectStatusStripLines(snapshot, includeMonthly, displayMode)?.let { selected ->
-            UsageStatusEntry(
-                snapshot = snapshot,
-                primary = selected.primary,
-                weekly = selected.weekly,
-                monthly = selected.monthly,
-                secondaryText = selected.secondaryText,
-            )
+        val entry = statusEntryFor(snapshot, includeMonthly, displayMode)
+        when {
+            entry != null -> UsageStatusSlot(snapshot = snapshot, entry = entry)
+            !snapshot.errorMessage.isNullOrBlank() -> UsageStatusSlot(snapshot = snapshot, entry = null)
+            else -> null
         }
     }
         .distinctBy { it.snapshot.providerId }
         .take(MAX_USAGE_STATUS_PROVIDERS)
+
+private fun statusEntryFor(
+    snapshot: ProviderSnapshot,
+    includeMonthly: Boolean,
+    displayMode: UsageDisplayMode,
+): UsageStatusEntry? =
+    selectStatusStripLines(snapshot, includeMonthly, displayMode)?.let { selected ->
+        UsageStatusEntry(
+            snapshot = snapshot,
+            primary = selected.primary,
+            weekly = selected.weekly,
+            monthly = selected.monthly,
+            secondaryText = selected.secondaryText,
+        )
+    }
+
+/**
+ * Compact warning marker overlaid on a status strip slot: "!" for fetch errors / stale data
+ * and "⚠" for a provider outage. Returns null when the slot is healthy.
+ */
+internal fun statusStripWarningMarker(snapshot: ProviderSnapshot): String? = when {
+    !snapshot.errorMessage.isNullOrBlank() || snapshot.isStale -> "!"
+    snapshot.serviceStatus?.isOutage == true -> "⚠"
+    else -> null
+}
 
 internal fun usageStatusIconColor(providerId: String, darkBackground: Boolean): Int {
     val id = providerId.lowercase()
@@ -131,7 +187,12 @@ internal fun isMonthlyStatusLine(line: MetricLine.Progress): Boolean {
         return true
     }
     val lowerLabel = line.label.lowercase(Locale.ROOT)
-    return "month" in lowerLabel || "月間" in line.label || "月次" in line.label
+    // Labels reach us localized from the data layer, so match both English and Japanese wording.
+    return "month" in lowerLabel ||
+        "30d" in lowerLabel ||
+        "月間" in line.label ||
+        "月次" in line.label ||
+        "30日" in line.label
 }
 
 internal fun selectStatusStripLines(
@@ -181,15 +242,25 @@ internal fun formatMonthlyStatusText(
 internal fun formatStatusPreviewText(
     entries: List<UsageStatusEntry>,
     displayMode: UsageDisplayMode,
+    outageLabel: String,
+    errorLabel: String? = null,
+    staleLabel: String? = null,
 ): String = entries.joinToString(" · ") { entry ->
     val parts = buildList {
         add(UsageDisplayFormatter.formatPercentShort(entry.primary.used, entry.primary.limit, displayMode))
         entry.weekly?.let { add(UsageDisplayFormatter.formatPercentShort(it.used, it.limit, displayMode)) }
         entry.monthly?.let { add(formatMonthlyStatusText(it, displayMode)) }
     }
-    val outageMark = if (entry.snapshot.serviceStatus?.isOutage == true) "⚠障害 " else ""
+    val marks = buildList {
+        if (entry.isOutage) add(outageLabel)
+        when {
+            entry.isStale -> (staleLabel ?: errorLabel)?.let(::add)
+            entry.hasError -> errorLabel?.let(::add)
+        }
+    }
+    val markPrefix = if (marks.isEmpty()) "" else "${marks.joinToString(" ")} "
     val secondarySuffix = entry.secondaryText?.let { " ($it)" }.orEmpty()
-    "${outageMark}${entry.snapshot.displayName} ${parts.joinToString(" / ")}$secondarySuffix"
+    "${markPrefix}${entry.snapshot.displayName} ${parts.joinToString(" / ")}$secondarySuffix"
 }
 
 /**

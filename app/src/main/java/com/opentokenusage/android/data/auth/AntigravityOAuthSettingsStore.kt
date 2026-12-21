@@ -1,5 +1,7 @@
 package com.opentokenusage.android.data.auth
 
+import com.opentokenusage.android.R
+import com.opentokenusage.android.data.network.ProviderStrings
 import com.opentokenusage.android.data.storage.AccountSecretsStore
 import com.opentokenusage.android.domain.model.AccountSecret
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,9 +34,15 @@ class AntigravityOAuthSettingsStore(
         )
     }
 
-    suspend fun save(clientId: String, clientSecret: String) {
+    suspend fun save(
+        clientId: String,
+        clientSecret: String,
+        strings: ProviderStrings = ProviderStrings.JAPANESE_FALLBACK,
+    ) {
         val settings = AntigravityOAuthClientSettings(clientId.trim(), clientSecret.trim())
-        require(settings.isConfigured) { "OAuth Client ID と Client Secret を入力してください。" }
+        require(settings.isConfigured) {
+            strings.get(R.string.auth_error_oauth_client_settings_incomplete)
+        }
         secretsStore.saveSecret(
             STORAGE_ACCOUNT_ID,
             AccountSecret(apiKey = settings.clientId, refreshToken = settings.clientSecret),

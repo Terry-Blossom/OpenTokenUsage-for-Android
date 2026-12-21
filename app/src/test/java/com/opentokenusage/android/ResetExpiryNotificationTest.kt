@@ -49,27 +49,27 @@ class ResetExpiryNotificationTest {
         )
 
         // 8 days before expiry -> no alert
-        val res8d = evaluateAlertNotifications(null, snapshot, settings, emptyMap(), nowMs = expiryMs - 8L * dayMs)
+        val res8d = evaluateAlertNotifications(null, snapshot, settings, emptyMap(), japaneseAlertNotificationTexts, nowMs = expiryMs - 8L * dayMs)
         assertTrue(res8d.notifications.isEmpty())
 
         // 6 days before expiry -> 7d alert fires once
-        val res6d = evaluateAlertNotifications(null, snapshot, settings, res8d.updatedDedupeMap, nowMs = expiryMs - 6L * dayMs)
+        val res6d = evaluateAlertNotifications(null, snapshot, settings, res8d.updatedDedupeMap, japaneseAlertNotificationTexts, nowMs = expiryMs - 6L * dayMs)
         assertEquals(1, res6d.notifications.size)
         assertTrue(res6d.notifications.single().body.contains("7日以内"))
         assertTrue(res6d.updatedDedupeMap.keys.any { it.endsWith(":7d") })
 
         // 4 days before expiry -> deduplicated, no second 7d alert
-        val res4d = evaluateAlertNotifications(null, snapshot, settings, res6d.updatedDedupeMap, nowMs = expiryMs - 4L * dayMs)
+        val res4d = evaluateAlertNotifications(null, snapshot, settings, res6d.updatedDedupeMap, japaneseAlertNotificationTexts, nowMs = expiryMs - 4L * dayMs)
         assertTrue(res4d.notifications.isEmpty())
 
         // 20 hours before expiry -> 24h alert fires once
-        val res20h = evaluateAlertNotifications(null, snapshot, settings, res4d.updatedDedupeMap, nowMs = expiryMs - 20L * hourMs)
+        val res20h = evaluateAlertNotifications(null, snapshot, settings, res4d.updatedDedupeMap, japaneseAlertNotificationTexts, nowMs = expiryMs - 20L * hourMs)
         assertEquals(1, res20h.notifications.size)
         assertTrue(res20h.notifications.single().body.contains("24時間以内"))
         assertTrue(res20h.updatedDedupeMap.keys.any { it.endsWith(":24h") })
 
         // 10 hours before expiry -> deduplicated
-        val res10h = evaluateAlertNotifications(null, snapshot, settings, res20h.updatedDedupeMap, nowMs = expiryMs - 10L * hourMs)
+        val res10h = evaluateAlertNotifications(null, snapshot, settings, res20h.updatedDedupeMap, japaneseAlertNotificationTexts, nowMs = expiryMs - 10L * hourMs)
         assertTrue(res10h.notifications.isEmpty())
     }
 
@@ -83,7 +83,7 @@ class ResetExpiryNotificationTest {
         )
         val settings = AppSettings(notifyResetExpiryAlerts = true)
 
-        val res = evaluateAlertNotifications(null, snapshot, settings, emptyMap(), nowMs = expiryMs - 12L * hourMs)
+        val res = evaluateAlertNotifications(null, snapshot, settings, emptyMap(), japaneseAlertNotificationTexts, nowMs = expiryMs - 12L * hourMs)
         assertEquals(1, res.notifications.size)
         assertTrue(res.notifications.single().body.contains("Fable リセット"))
         assertTrue(res.notifications.single().body.contains("24時間以内"))
@@ -106,6 +106,7 @@ class ResetExpiryNotificationTest {
             snapshot,
             AppSettings(notifyResetAlerts = true, notifyResetExpiryAlerts = false),
             emptyMap(),
+            japaneseAlertNotificationTexts,
             nowMs = nowMs,
         )
         assertTrue(disabled.notifications.isEmpty())
@@ -116,6 +117,7 @@ class ResetExpiryNotificationTest {
             snapshot.copy(isStale = true),
             AppSettings(notifyResetExpiryAlerts = true),
             emptyMap(),
+            japaneseAlertNotificationTexts,
             nowMs = nowMs,
         )
         assertTrue(stale.notifications.isEmpty())
@@ -126,6 +128,7 @@ class ResetExpiryNotificationTest {
             snapshot,
             AppSettings(notifyResetExpiryAlerts = true),
             emptyMap(),
+            japaneseAlertNotificationTexts,
             nowMs = nowMs,
         )
         assertEquals(1, enabled.notifications.size)
@@ -149,6 +152,7 @@ class ResetExpiryNotificationTest {
             snapshot,
             AppSettings(notifyResetExpiryAlerts = true),
             emptyMap(),
+            japaneseAlertNotificationTexts,
             nowMs = nowMs,
         )
         assertEquals(2, res.notifications.size)

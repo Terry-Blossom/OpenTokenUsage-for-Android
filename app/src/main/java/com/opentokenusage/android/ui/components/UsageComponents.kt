@@ -32,11 +32,19 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.opentokenusage.android.R
 import com.opentokenusage.android.domain.logic.PaceCalculator
 import com.opentokenusage.android.domain.logic.UsageDisplayFormatter
 import com.opentokenusage.android.domain.model.AppSettings
@@ -45,6 +53,7 @@ import com.opentokenusage.android.domain.model.MetricLine
 import com.opentokenusage.android.domain.model.ProviderSnapshot
 import com.opentokenusage.android.domain.model.UsageDisplayMode
 import com.opentokenusage.android.domain.model.diagnoseFetchFailure
+import com.opentokenusage.android.ui.rememberProviderStrings
 import com.opentokenusage.android.ui.theme.LocalOtuColors
 import com.opentokenusage.android.ui.theme.ProviderVisuals
 
@@ -62,12 +71,20 @@ fun UsageProgressBar(
     threshold2Pct: Int,
     displayMode: UsageDisplayMode,
     modifier: Modifier = Modifier,
+    contentDescription: String? = null,
 ) {
     val colors = LocalOtuColors.current
     Canvas(
         modifier = modifier
             .fillMaxWidth()
-            .height(14.dp),
+            .height(14.dp)
+            .semantics {
+                if (contentDescription != null) this.contentDescription = contentDescription
+                progressBarRangeInfo = ProgressBarRangeInfo(
+                    current = usedFraction.coerceIn(0f, 1f),
+                    range = 0f..1f,
+                )
+            },
     ) {
         val trackHeight = 7.dp.toPx()
         val topY = (size.height - trackHeight) / 2f
@@ -130,14 +147,21 @@ fun UsageSparklineChart(
     values: List<Double>,
     barColor: Color,
     modifier: Modifier = Modifier,
+    contentDescription: String? = null,
 ) {
     val colors = LocalOtuColors.current
     if (values.isEmpty()) return
     val maxVal = (values.maxOrNull() ?: 100.0).coerceAtLeast(1.0)
+    val semanticsModifier = if (contentDescription != null) {
+        Modifier.semantics { this.contentDescription = contentDescription }
+    } else {
+        Modifier
+    }
     Canvas(
         modifier = modifier
             .fillMaxWidth()
-            .height(52.dp),
+            .height(52.dp)
+            .then(semanticsModifier),
     ) {
         val count = values.size
         val gap = 3.dp.toPx()
@@ -161,12 +185,14 @@ fun ServiceOutageBadge(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalOtuColors.current
+    val badgeDescription = stringResource(R.string.components_service_outage_badge)
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(4.dp))
             .background(colors.warningBg)
             .border(1.dp, colors.warningBorder, RoundedCornerShape(4.dp))
-            .padding(horizontal = 6.dp, vertical = 2.dp),
+            .padding(horizontal = 6.dp, vertical = 2.dp)
+            .clearAndSetSemantics { contentDescription = badgeDescription },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(3.dp),
     ) {
@@ -177,7 +203,7 @@ fun ServiceOutageBadge(
             modifier = Modifier.size(11.dp),
         )
         Text(
-            text = "障害発生中",
+            text = stringResource(R.string.components_service_outage_badge),
             color = colors.paceRed,
             fontSize = 10.sp,
             fontWeight = FontWeight.SemiBold,
@@ -203,13 +229,22 @@ fun FetchErrorBanner(
         FetchFailureCause.SERVICE_OUTAGE -> colors.paceYellow
         else -> colors.paceRed
     }
+    val summaryText = diagnosis?.let { stringResource(it.summaryResId) }
+    val serviceDescription = diagnosis?.serviceDescription?.takeIf { it.isNotBlank() }
+    val messageText = if (snapshot.isStale) {
+        stringResource(R.string.components_stale_data_format, errorMessage)
+    } else {
+        errorMessage
+    }
+    val bannerDescription = listOfNotNull(summaryText, serviceDescription, messageText).joinToString(". ")
     Row(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(7.dp))
             .background(colors.warningBg)
             .border(1.dp, colors.warningBorder, RoundedCornerShape(7.dp))
-            .padding(horizontal = 10.dp, vertical = 7.dp),
+            .padding(horizontal = 10.dp, vertical = 7.dp)
+            .clearAndSetSemantics { contentDescription = bannerDescription },
         verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -222,17 +257,17 @@ fun FetchErrorBanner(
                 .size(15.dp),
         )
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            if (diagnosis != null) {
+            if (summaryText != null) {
                 Text(
-                    text = diagnosis.summaryJa,
+                    text = summaryText,
                     color = accentColor,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
                     lineHeight = 15.sp,
                 )
-                if (!diagnosis.serviceDescription.isNullOrBlank()) {
+                if (serviceDescription != null) {
                     Text(
-                        text = diagnosis.serviceDescription,
+                        text = serviceDescription,
                         color = colors.textSecondary,
                         fontSize = 10.sp,
                         lineHeight = 14.sp,
@@ -240,7 +275,7 @@ fun FetchErrorBanner(
                 }
             }
             Text(
-                text = if (snapshot.isStale) "前回のデータ表示中: $errorMessage" else errorMessage,
+                text = messageText,
                 color = colors.textPrimary,
                 fontSize = 11.sp,
                 lineHeight = 15.sp,
@@ -260,14 +295,30 @@ fun ProviderCard(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalOtuColors.current
+    val formatterStrings = rememberProviderStrings()
     val tint = ProviderVisuals.iconTint(snapshot.providerId, colors.isDark)
     val barColor = ProviderVisuals.barColor(snapshot.providerId, colors.isDark)
     val tnumStyle = TextStyle(fontFeatureSettings = "tnum")
+    val cardStateDescription = when {
+        !snapshot.errorMessage.isNullOrBlank() && snapshot.isStale ->
+            stringResource(R.string.a11y_stale_data)
+        !snapshot.errorMessage.isNullOrBlank() ->
+            stringResource(R.string.a11y_error_state)
+        snapshot.isStale ->
+            stringResource(R.string.a11y_stale_data)
+        snapshot.serviceStatus?.isOutage == true ->
+            stringResource(R.string.components_service_outage_badge)
+        else -> null
+    }
+    val detailsLabel = stringResource(R.string.components_details_cd)
 
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .clickable(onClick = onCardClick),
+            .semantics {
+                if (cardStateDescription != null) stateDescription = cardStateDescription
+            }
+            .clickable(onClickLabel = detailsLabel, onClick = onCardClick),
         shape = RoundedCornerShape(10.dp),
         color = colors.card,
         border = BorderStroke(1.dp, colors.border),
@@ -291,7 +342,7 @@ fun ProviderCard(
                 ) {
                     Icon(
                         painter = painterResource(ProviderVisuals.iconRes(snapshot.providerId)),
-                        contentDescription = snapshot.displayName,
+                        contentDescription = null,
                         tint = tint,
                         modifier = Modifier.size(16.dp),
                     )
@@ -349,7 +400,7 @@ fun ProviderCard(
 
                 Icon(
                     imageVector = Icons.Outlined.ChevronRight,
-                    contentDescription = "詳細",
+                    contentDescription = null,
                     tint = colors.textMuted,
                     modifier = Modifier.size(18.dp),
                 )
@@ -364,7 +415,11 @@ fun ProviderCard(
             val overview = snapshot.overviewLines().take(settings.overviewMaxLines)
             if (overview.isEmpty() && snapshot.errorMessage.isNullOrBlank()) {
                 Text(
-                    text = if (snapshot.fetchedAtMs == 0L) "更新待機中..." else "表示できるメトリクスがありません",
+                    text = if (snapshot.fetchedAtMs == 0L) {
+                        stringResource(R.string.components_waiting_for_update)
+                    } else {
+                        stringResource(R.string.components_no_metrics)
+                    },
                     color = colors.textMuted,
                     fontSize = 12.sp,
                 )
@@ -392,12 +447,14 @@ fun ProviderCard(
                                     line.format,
                                     settings,
                                     cachedRates,
+                                    formatterStrings,
                                 )
                                 val resetStr = UsageDisplayFormatter.formatResetTime(
                                     line.resetsAtMs,
                                     nowMs,
                                     settings.resetTimerMode,
                                     settings.clock24h,
+                                    strings = formatterStrings,
                                 )
                                 val paceDetail = if (pace?.tier != null) {
                                     UsageDisplayFormatter.formatPaceDetailJa(
@@ -406,6 +463,7 @@ fun ProviderCard(
                                         format = line.format,
                                         settings = settings,
                                         cachedRates = cachedRates,
+                                        strings = formatterStrings,
                                     )
                                 } else {
                                     null
@@ -444,6 +502,21 @@ fun ProviderCard(
                                     }
 
                                     val (threshold1Pct, threshold2Pct) = settings.effectiveAlertThresholds(snapshot.accountId)
+                                    val progressBaseDescription = stringResource(
+                                        R.string.components_usage_progress_cd_format,
+                                        snapshot.displayLineLabel(line),
+                                        valueStr,
+                                    )
+                                    val progressStateSuffix = when {
+                                        snapshot.isStale -> stringResource(R.string.a11y_stale_data)
+                                        !snapshot.errorMessage.isNullOrBlank() -> stringResource(R.string.a11y_error_state)
+                                        else -> null
+                                    }
+                                    val progressDescription = if (progressStateSuffix != null) {
+                                        "$progressBaseDescription, $progressStateSuffix"
+                                    } else {
+                                        progressBaseDescription
+                                    }
                                     UsageProgressBar(
                                         usedFraction = line.usedFraction.toFloat(),
                                         displayedFraction = displayedFrac,
@@ -456,6 +529,7 @@ fun ProviderCard(
                                         threshold1Pct = threshold1Pct,
                                         threshold2Pct = threshold2Pct,
                                         displayMode = settings.displayMode,
+                                        contentDescription = progressDescription,
                                     )
 
                                     if (resetStr != null || paceDetail != null) {
@@ -551,8 +625,13 @@ fun ProviderCard(
 
                             is MetricLine.BarChart -> {
                                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text(snapshot.displayLineLabel(line), color = colors.textSecondary, fontSize = 11.sp)
-                                    UsageSparklineChart(values = line.values, barColor = barColor)
+                                    val chartLabel = snapshot.displayLineLabel(line)
+                                    Text(chartLabel, color = colors.textSecondary, fontSize = 11.sp)
+                                    UsageSparklineChart(
+                                        values = line.values,
+                                        barColor = barColor,
+                                        contentDescription = chartLabel,
+                                    )
                                 }
                             }
 
@@ -566,7 +645,7 @@ fun ProviderCard(
                                     ) {
                                         Text(snapshot.displayLineLabel(line), color = colors.textSecondary, fontSize = 12.sp)
                                         Text(
-                                            text = "${activeCount} 回利用可能",
+                                            text = stringResource(R.string.common_reset_credits_available, activeCount),
                                             style = tnumStyle,
                                             color = colors.textPrimary,
                                             fontSize = 12.sp,
@@ -587,7 +666,7 @@ fun ProviderCard(
             )
             if (secondarySummary != null) {
                 Text(
-                    text = "他モデル: $secondarySummary",
+                    text = stringResource(R.string.components_other_models_format, secondarySummary),
                     color = colors.textMuted,
                     fontSize = 10.sp,
                     maxLines = 2,

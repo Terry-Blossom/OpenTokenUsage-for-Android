@@ -18,6 +18,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.Locale
 
 internal data class HighestPrimaryUsage(
     val snapshot: ProviderSnapshot,
@@ -29,6 +30,28 @@ internal data class QuickSettingsTilePresentation(
     val subtitle: String,
     val active: Boolean,
 )
+
+/**
+ * Locale-dependent templates for the quick settings tile. Production supplies them from
+ * string resources; tests can pass explicit Japanese or English templates.
+ */
+internal data class QuickSettingsTileStrings(
+    val refreshing: String,
+    val leftSubtitleFormat: String,
+    val usedSubtitleFormat: String,
+    val notConnected: String,
+    val tapToRefresh: String,
+) {
+    companion object {
+        fun from(context: Context): QuickSettingsTileStrings = QuickSettingsTileStrings(
+            refreshing = context.getString(R.string.qs_tile_refreshing),
+            leftSubtitleFormat = context.getString(R.string.qs_tile_subtitle_left_format),
+            usedSubtitleFormat = context.getString(R.string.qs_tile_subtitle_used_format),
+            notConnected = context.getString(R.string.qs_tile_not_connected),
+            tapToRefresh = context.getString(R.string.qs_tile_tap_to_refresh),
+        )
+    }
+}
 
 internal fun selectPrimaryUsageLine(snapshot: ProviderSnapshot): MetricLine.Progress? {
     val overviewPrimary = snapshot.overviewLines()
@@ -48,12 +71,13 @@ internal fun buildQuickSettingsTilePresentation(
     snapshots: List<ProviderSnapshot>,
     displayMode: UsageDisplayMode,
     isRefreshing: Boolean,
-    tileLabel: String = "AI使用率",
+    tileLabel: String,
+    strings: QuickSettingsTileStrings,
 ): QuickSettingsTilePresentation {
     if (isRefreshing) {
         return QuickSettingsTilePresentation(
             label = tileLabel,
-            subtitle = "更新中...",
+            subtitle = strings.refreshing,
             active = true,
         )
     }
@@ -65,8 +89,8 @@ internal fun buildQuickSettingsTilePresentation(
             mode = displayMode,
         )
         val subtitle = when (displayMode) {
-            UsageDisplayMode.LEFT -> "${highest.snapshot.displayName} 残り $pct"
-            UsageDisplayMode.USED -> "${highest.snapshot.displayName} $pct 使用"
+            UsageDisplayMode.LEFT -> String.format(Locale.ROOT, strings.leftSubtitleFormat, highest.snapshot.displayName, pct)
+            UsageDisplayMode.USED -> String.format(Locale.ROOT, strings.usedSubtitleFormat, highest.snapshot.displayName, pct)
         }
         return QuickSettingsTilePresentation(
             label = tileLabel,
@@ -74,7 +98,7 @@ internal fun buildQuickSettingsTilePresentation(
             active = true,
         )
     }
-    val emptySubtitle = if (snapshots.isEmpty()) "未接続" else "タップして更新"
+    val emptySubtitle = if (snapshots.isEmpty()) strings.notConnected else strings.tapToRefresh
     return QuickSettingsTilePresentation(
         label = tileLabel,
         subtitle = emptySubtitle,
@@ -98,12 +122,14 @@ class UsageQuickSettingsTileService : TileService() {
         if (refreshJob?.isActive == true) return
         val app = applicationContext as? OpenTokenUsageApp ?: return
         val tileLabel = getString(R.string.qs_tile_label)
+        val tileStrings = QuickSettingsTileStrings.from(this)
         applyPresentation(
             buildQuickSettingsTilePresentation(
                 snapshots = emptyList(),
                 displayMode = app.container.repository.settings.value.displayMode,
                 isRefreshing = true,
                 tileLabel = tileLabel,
+                strings = tileStrings,
             ),
         )
         refreshJob = serviceScope.launch {
@@ -139,6 +165,7 @@ class UsageQuickSettingsTileService : TileService() {
             displayMode = settings.displayMode,
             isRefreshing = refreshing,
             tileLabel = getString(R.string.qs_tile_label),
+            strings = QuickSettingsTileStrings.from(this),
         )
         applyPresentation(presentation)
     }

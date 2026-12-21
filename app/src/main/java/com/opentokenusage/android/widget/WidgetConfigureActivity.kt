@@ -32,12 +32,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.opentokenusage.android.MainActivity
 import com.opentokenusage.android.OpenTokenUsageApp
+import com.opentokenusage.android.R
 import com.opentokenusage.android.ui.theme.LocalOtuColors
 import com.opentokenusage.android.ui.theme.OpenTokenUsageTheme
 import com.opentokenusage.android.ui.theme.ProviderVisuals
@@ -83,7 +85,7 @@ class WidgetConfigureActivity : ComponentActivity() {
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Text(
-                        text = "ウィジェットに表示するアカウントを選択",
+                        text = stringResource(R.string.widget_configure_title),
                         color = colors.textPrimary,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
@@ -101,13 +103,13 @@ class WidgetConfigureActivity : ComponentActivity() {
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
                                 Text(
-                                    text = "接続済みのプロバイダーがありません",
+                                    text = stringResource(R.string.widget_configure_empty_title),
                                     color = colors.textPrimary,
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.SemiBold,
                                 )
                                 Text(
-                                    text = "アプリを開いて APIキーまたは OAuth トークンを追加してから、このウィジェットを配置してください。",
+                                    text = stringResource(R.string.widget_configure_empty_body),
                                     color = colors.textSecondary,
                                     fontSize = 13.sp,
                                 )
@@ -117,7 +119,7 @@ class WidgetConfigureActivity : ComponentActivity() {
                                         finish()
                                     },
                                 ) {
-                                    Text("アプリを開いて追加")
+                                    Text(stringResource(R.string.widget_configure_open_app))
                                 }
                             }
                         }
@@ -146,7 +148,7 @@ class WidgetConfigureActivity : ComponentActivity() {
                                     ) {
                                         Icon(
                                             painter = painterResource(ProviderVisuals.iconRes(item.providerId)),
-                                            contentDescription = item.displayName,
+                                            contentDescription = null,
                                             tint = ProviderVisuals.iconTint(item.providerId, colors.isDark),
                                             modifier = Modifier.size(22.dp),
                                         )

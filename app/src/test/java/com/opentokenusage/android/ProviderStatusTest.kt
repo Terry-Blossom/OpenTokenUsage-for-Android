@@ -227,6 +227,7 @@ class ProviderStatusTest {
         val preview = formatStatusPreviewText(
             entries = usageStatusEntries(listOf(claudeOutage, codexHealthy)),
             displayMode = UsageDisplayMode.LEFT,
+            outageLabel = JAPANESE_OUTAGE_LABEL,
         )
         assertEquals("⚠障害 Claude 80% · Codex 70%", preview)
     }

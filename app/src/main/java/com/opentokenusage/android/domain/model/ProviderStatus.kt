@@ -1,6 +1,9 @@
 package com.opentokenusage.android.domain.model
 
+import androidx.annotation.StringRes
+import com.opentokenusage.android.R
 import com.opentokenusage.android.data.network.ProviderHttpSupport
+import com.opentokenusage.android.data.network.ProviderStrings
 import com.opentokenusage.android.data.network.objOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonPrimitive
@@ -61,10 +64,12 @@ data class FetchFailureDiagnosis(
     val cause: FetchFailureCause,
     val summaryJa: String,
     val serviceDescription: String? = null,
+    @StringRes val summaryResId: Int,
 )
 
 /**
  * Classifies a provider fetch failure into "is it them (service outage) or me (auth/network/local)".
+ * Both Japanese legacy messages and localized English messages are recognized.
  */
 fun diagnoseFetchFailure(
     errorMessage: String?,
@@ -76,8 +81,9 @@ fun diagnoseFetchFailure(
     if (serviceStatus?.isOutage == true) {
         return FetchFailureDiagnosis(
             cause = FetchFailureCause.SERVICE_OUTAGE,
-            summaryJa = "サービス側の障害の可能性",
+            summaryJa = ProviderStrings.JAPANESE_FALLBACK.get(R.string.diagnosis_service_outage),
             serviceDescription = serviceStatus.description.trim().takeIf { it.isNotEmpty() },
+            summaryResId = R.string.diagnosis_service_outage,
         )
     }
     val lower = errorMessage.lowercase(Locale.ROOT)
@@ -93,11 +99,17 @@ fun diagnoseFetchFailure(
         "ログイン" in errorMessage ||
         "unauthorized" in lower ||
         "forbidden" in lower ||
-        "invalid_grant" in lower
+        "invalid_grant" in lower ||
+        "token" in lower ||
+        "session" in lower ||
+        "login" in lower ||
+        "credential" in lower ||
+        "auth" in lower
     if (looksLikeAuth) {
         return FetchFailureDiagnosis(
             cause = FetchFailureCause.AUTH,
-            summaryJa = "認証エラー（認証情報・設定を確認）",
+            summaryJa = ProviderStrings.JAPANESE_FALLBACK.get(R.string.diagnosis_auth),
+            summaryResId = R.string.diagnosis_auth,
         )
     }
     val looksLikeNetwork = statusCode == null && (
@@ -105,19 +117,24 @@ fun diagnoseFetchFailure(
             "接続" in errorMessage ||
             "タイムアウト" in errorMessage ||
             "timeout" in lower ||
+            "timed out" in lower ||
             "network" in lower ||
             "offline" in lower ||
             "unable to resolve host" in lower ||
-            "failed to connect" in lower
+            "failed to connect" in lower ||
+            "connect" in lower ||
+            "connection" in lower
         )
     if (looksLikeNetwork) {
         return FetchFailureDiagnosis(
             cause = FetchFailureCause.NETWORK,
-            summaryJa = "ネットワークエラー（端末の通信状況を確認）",
+            summaryJa = ProviderStrings.JAPANESE_FALLBACK.get(R.string.diagnosis_network),
+            summaryResId = R.string.diagnosis_network,
         )
     }
     return FetchFailureDiagnosis(
         cause = FetchFailureCause.LOCAL_OR_OTHER,
-        summaryJa = "取得エラー（認証・ネットワーク等を確認）",
+        summaryJa = ProviderStrings.JAPANESE_FALLBACK.get(R.string.diagnosis_other),
+        summaryResId = R.string.diagnosis_other,
     )
 }

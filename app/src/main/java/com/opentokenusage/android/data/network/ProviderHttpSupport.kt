@@ -1,7 +1,10 @@
 package com.opentokenusage.android.data.network
 
+import com.opentokenusage.android.R
 import com.opentokenusage.android.domain.model.AccountSecret
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -16,14 +19,39 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.longOrNull
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
+import okio.Buffer
 import java.io.IOException
+import kotlin.coroutines.resumeWithException
 import java.time.Instant
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
+
+/**
+ * Stable machine-readable classification for a probe failure so consumers can reason about the
+ * error without parsing localized message text.
+ */
+enum class ProviderErrorKind {
+    AUTH,
+    RATE_LIMIT,
+    NETWORK,
+    RESPONSE_TOO_LARGE,
+    HTTP,
+    OTHER,
+}
+
+private fun deriveProviderErrorKind(isAuthError: Boolean, statusCode: Int?): ProviderErrorKind = when {
+    isAuthError -> ProviderErrorKind.AUTH
+    statusCode == 429 -> ProviderErrorKind.RATE_LIMIT
+    statusCode != null -> ProviderErrorKind.HTTP
+    else -> ProviderErrorKind.OTHER
+}
 
 class ProviderProbeException(
     override val message: String,
@@ -31,6 +59,7 @@ class ProviderProbeException(
     val retryAfterMs: Long? = null,
     val statusCode: Int? = null,
     val updatedSecret: AccountSecret? = null,
+    val errorKind: ProviderErrorKind = deriveProviderErrorKind(isAuthError, statusCode),
 ) : RuntimeException(message) {
     fun withUpdatedSecret(secret: AccountSecret?): ProviderProbeException =
         if (secret == null || this.updatedSecret != null) {
@@ -42,6 +71,7 @@ class ProviderProbeException(
                 retryAfterMs = retryAfterMs,
                 statusCode = statusCode,
                 updatedSecret = secret,
+                errorKind = errorKind,
             )
         }
 }
@@ -55,6 +85,60 @@ data class HttpResponseData(
         headers.entries.firstOrNull { it.key.equals(name, ignoreCase = true) }?.value?.firstOrNull()
 }
 
+/** Upper bound for textual HTTP response bodies read into memory (4 MiB). */
+internal const val MAX_HTTP_RESPONSE_BODY_BYTES: Int = 4 * 1024 * 1024
+
+internal class ResponseBodyTooLargeException(maxBytes: Int) :
+    IOException("Response body exceeds $maxBytes bytes")
+
+/**
+ * Reads the response body as UTF-8 with a hard byte cap. Reads at most [maxBytes] + 1 bytes so
+ * an oversized payload is rejected without buffering it entirely.
+ */
+internal fun Response.readBodyTextLimited(maxBytes: Int = MAX_HTTP_RESPONSE_BODY_BYTES): String {
+    val body = body ?: return ""
+    val source = body.source()
+    val buffer = Buffer()
+    val limit = maxBytes.toLong()
+    var total = 0L
+    while (total <= limit) {
+        val read = source.read(buffer, limit + 1L - total)
+        if (read == -1L) break
+        total += read
+    }
+    if (total > limit) throw ResponseBodyTooLargeException(maxBytes)
+    return buffer.readString(Charsets.UTF_8)
+}
+
+/** Suspending enqueue wrapper: coroutine cancellation cancels the underlying OkHttp call. */
+internal suspend fun Call.awaitResponse(): Response = suspendCancellableCoroutine { cont ->
+    cont.invokeOnCancellation {
+        try {
+            cancel()
+        } catch (_: Throwable) {
+        }
+    }
+    enqueue(object : Callback {
+        override fun onResponse(call: Call, response: Response) {
+            cont.resume(response) { _, value, _ -> value.close() }
+        }
+
+        override fun onFailure(call: Call, e: IOException) {
+            if (cont.isCancelled) return
+            cont.resumeWithException(e)
+        }
+    })
+}
+
+/** Like [runCatching] but never swallows coroutine cancellation. */
+internal suspend fun <T> runCatchingCancellable(block: suspend () -> T): Result<T> = try {
+    Result.success(block())
+} catch (e: CancellationException) {
+    throw e
+} catch (e: Exception) {
+    Result.failure(e)
+}
+
 object ProviderHttpSupport {
     private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
     private val FORM_MEDIA = "application/x-www-form-urlencoded; charset=utf-8".toMediaType()
@@ -64,13 +148,15 @@ object ProviderHttpSupport {
         client: OkHttpClient,
         url: String,
         headers: Map<String, String> = emptyMap(),
-    ): HttpResponseData = execute(client, Request.Builder().url(url).get().applyHeaders(headers).build())
+        strings: ProviderStrings = ProviderStrings.JAPANESE_FALLBACK,
+    ): HttpResponseData = execute(client, Request.Builder().url(url).get().applyHeaders(headers).build(), strings)
 
     suspend fun postJson(
         client: OkHttpClient,
         url: String,
         bodyJson: String = "{}",
         headers: Map<String, String> = emptyMap(),
+        strings: ProviderStrings = ProviderStrings.JAPANESE_FALLBACK,
     ): HttpResponseData = execute(
         client,
         Request.Builder()
@@ -78,6 +164,7 @@ object ProviderHttpSupport {
             .post(bodyJson.toRequestBody(JSON_MEDIA))
             .applyHeaders(headers)
             .build(),
+        strings,
     )
 
     suspend fun postForm(
@@ -85,6 +172,7 @@ object ProviderHttpSupport {
         url: String,
         formBody: String,
         headers: Map<String, String> = emptyMap(),
+        strings: ProviderStrings = ProviderStrings.JAPANESE_FALLBACK,
     ): HttpResponseData = execute(
         client,
         Request.Builder()
@@ -92,6 +180,7 @@ object ProviderHttpSupport {
             .post(formBody.toRequestBody(FORM_MEDIA))
             .applyHeaders(headers)
             .build(),
+        strings,
     )
 
     private fun Request.Builder.applyHeaders(headers: Map<String, String>): Request.Builder {
@@ -99,19 +188,34 @@ object ProviderHttpSupport {
         return this
     }
 
-    private suspend fun execute(client: OkHttpClient, request: Request): HttpResponseData =
+    private suspend fun execute(
+        client: OkHttpClient,
+        request: Request,
+        strings: ProviderStrings,
+    ): HttpResponseData =
         withContext(Dispatchers.IO) {
             try {
-                client.newCall(request).execute().use { resp ->
-                    val text = resp.body?.string().orEmpty()
+                client.newCall(request).awaitResponse().use { resp ->
+                    val text = resp.readBodyTextLimited()
                     HttpResponseData(
                         statusCode = resp.code,
                         bodyText = text,
                         headers = resp.headers.toMultimap(),
                     )
                 }
+            } catch (e: ResponseBodyTooLargeException) {
+                throw ProviderProbeException(
+                    strings.get(R.string.http_error_response_too_large),
+                    isAuthError = false,
+                    errorKind = ProviderErrorKind.RESPONSE_TOO_LARGE,
+                )
             } catch (e: IOException) {
-                throw ProviderProbeException("通信エラー: ${e.message ?: "接続できません"}", isAuthError = false)
+                val detail = e.message ?: strings.get(R.string.http_error_cannot_connect)
+                throw ProviderProbeException(
+                    strings.get(R.string.http_error_network_format, detail),
+                    isAuthError = false,
+                    errorKind = ProviderErrorKind.NETWORK,
+                )
             }
         }
 
@@ -140,14 +244,12 @@ object ProviderHttpSupport {
 
     fun parseDateMs(value: JsonElement?): Long? {
         val prim = value as? JsonPrimitive ?: return null
-        prim.doubleOrNull?.let { num ->
-            if (!num.isFinite()) return null
-            // Convert seconds vs milliseconds cleanly
-            return if (num < 1_000_000_000_000.0) (num * 1000.0).toLong() else num.toLong()
+        prim.doubleOrNull?.takeIf { it.isFinite() }?.let { num ->
+            return numericDateToMs(num)
         }
         val text = prim.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-        text.toDoubleOrNull()?.let { num ->
-            return if (num < 1_000_000_000_000.0) (num * 1000.0).toLong() else num.toLong()
+        text.toDoubleOrNull()?.takeIf { it.isFinite() }?.let { num ->
+            return numericDateToMs(num)
         }
         return runCatching { Instant.parse(text).toEpochMilli() }.getOrNull()
             ?: runCatching { ZonedDateTime.parse(text).toInstant().toEpochMilli() }.getOrNull()
@@ -156,11 +258,19 @@ object ProviderHttpSupport {
     fun parseDateMs(raw: String?): Long? {
         if (raw.isNullOrBlank()) return null
         val t = raw.trim()
-        t.toDoubleOrNull()?.let { num ->
-            return if (num < 1_000_000_000_000.0) (num * 1000.0).toLong() else num.toLong()
+        t.toDoubleOrNull()?.takeIf { it.isFinite() }?.let { num ->
+            return numericDateToMs(num)
         }
         return runCatching { Instant.parse(t).toEpochMilli() }.getOrNull()
             ?: runCatching { ZonedDateTime.parse(t).toInstant().toEpochMilli() }.getOrNull()
+    }
+
+    // Convert seconds vs milliseconds cleanly; reject non-finite values and overflow.
+    private fun numericDateToMs(num: Double): Long? {
+        if (!num.isFinite()) return null
+        val ms = if (num < 1_000_000_000_000.0) num * 1000.0 else num
+        if (!ms.isFinite()) return null
+        return ms.toLong()
     }
 }
 
@@ -180,7 +290,8 @@ fun JsonObject.doubleOrNull(key: String): Double? {
 fun JsonObject.longOrNull(key: String): Long? {
     val el = this[key] ?: return null
     val prim = el as? JsonPrimitive ?: return null
-    return prim.longOrNull ?: prim.intOrNull?.toLong() ?: prim.doubleOrNull?.toLong()
+    return prim.longOrNull ?: prim.intOrNull?.toLong()
+        ?: prim.doubleOrNull?.takeIf { it.isFinite() }?.toLong()
 }
 
 fun JsonObject.boolOrNull(key: String): Boolean? {

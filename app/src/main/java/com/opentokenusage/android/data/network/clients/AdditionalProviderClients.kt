@@ -1,10 +1,13 @@
 package com.opentokenusage.android.data.network.clients
 
+import com.opentokenusage.android.R
 import com.opentokenusage.android.data.network.ProviderHttpSupport
 import com.opentokenusage.android.data.network.ProviderProbeException
+import com.opentokenusage.android.data.network.ProviderStrings
 import com.opentokenusage.android.data.network.arrOrNull
 import com.opentokenusage.android.data.network.doubleOrNull
 import com.opentokenusage.android.data.network.objOrNull
+import com.opentokenusage.android.data.network.runCatchingCancellable
 import com.opentokenusage.android.data.network.strOrNull
 import com.opentokenusage.android.domain.model.AccountSecret
 import com.opentokenusage.android.domain.model.ConfiguredAccount
@@ -19,9 +22,16 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToLong
 
-private fun requireBearerKey(secret: AccountSecret, name: String): String =
+private fun requireBearerKey(
+    secret: AccountSecret,
+    name: String,
+    strings: ProviderStrings = ProviderStrings.JAPANESE_FALLBACK,
+): String =
     secret.apiKey.ifBlank { secret.accessToken }.trim().takeIf { it.isNotEmpty() }
-        ?: throw ProviderProbeException("$name の API キーが未設定です", isAuthError = true)
+        ?: throw ProviderProbeException(
+            strings.get(R.string.client_bearer_key_missing_format, name),
+            isAuthError = true,
+        )
 
 /**
  * Moonshot (Kimi) platform pay-as-you-go balance client.
@@ -30,6 +40,7 @@ private fun requireBearerKey(secret: AccountSecret, name: String): String =
 class KimiApiClient(
     private val http: OkHttpClient,
     private val overrides: ProviderEndpointOverrides,
+    private val strings: ProviderStrings = ProviderStrings.JAPANESE_FALLBACK,
 ) : ProviderClient {
 
     private data class BalanceEndpoint(
@@ -43,7 +54,7 @@ class KimiApiClient(
         secret: AccountSecret,
         nowMs: Long,
     ): ProbeResult {
-        val apiKey = requireBearerKey(secret, "Kimi API")
+        val apiKey = requireBearerKey(secret, "Kimi API", strings)
         val endpoints = if (overrides.baseUrls.containsKey("kimi-api")) {
             listOf(
                 BalanceEndpoint(
@@ -69,11 +80,11 @@ class KimiApiClient(
 
         val headers = mapOf("Authorization" to "Bearer $apiKey", "Accept" to "application/json")
         var refusedCount = 0
-        var lastFailure: ProviderProbeException = ProviderProbeException("Kimi API に接続できません")
+        var lastFailure: ProviderProbeException = ProviderProbeException(strings.get(R.string.client_error_kimi_api_connect))
 
         for (endpoint in endpoints) {
             val resp = try {
-                ProviderHttpSupport.get(http, endpoint.url, headers)
+                ProviderHttpSupport.get(http, endpoint.url, headers, strings = strings)
             } catch (e: ProviderProbeException) {
                 lastFailure = e
                 continue
@@ -84,7 +95,7 @@ class KimiApiClient(
             }
             if (resp.statusCode == 429) {
                 lastFailure = ProviderProbeException(
-                    message = "Kimi API がレート制限中 (HTTP 429)",
+                    message = strings.get(R.string.client_error_kimi_api_rate_limited),
                     isAuthError = false,
                     retryAfterMs = ProviderHttpSupport.parseRetryAfterMs(resp.firstHeader("Retry-After")),
                     statusCode = 429,
@@ -93,7 +104,7 @@ class KimiApiClient(
             }
             if (resp.statusCode !in 200..299) {
                 lastFailure = ProviderProbeException(
-                    message = "Kimi API の取得に失敗 (HTTP ${resp.statusCode})",
+                    message = strings.get(R.string.client_error_fetch_http_format, "Kimi API", resp.statusCode),
                     statusCode = resp.statusCode,
                 )
                 continue
@@ -103,7 +114,7 @@ class KimiApiClient(
             val data = root?.objOrNull("data") ?: root
             val available = data?.doubleOrNull("available_balance")
             if (available == null) {
-                lastFailure = ProviderProbeException("Kimi API のレスポンス解析に失敗")
+                lastFailure = ProviderProbeException(strings.get(R.string.client_error_kimi_api_parse))
                 continue
             }
 
@@ -111,7 +122,7 @@ class KimiApiClient(
 
             val lines = mutableListOf<MetricLine>(
                 MetricLine.Text(
-                    label = "残高",
+                    label = strings.get(R.string.client_label_balance),
                     value = money(available),
                     colorHex = if (available <= 0.0) "#EF4444" else null,
                     scope = "overview",
@@ -119,18 +130,18 @@ class KimiApiClient(
             )
             val vouchers = data.doubleOrNull("voucher_balance")
             if (vouchers != null && vouchers > 0.0) {
-                lines += MetricLine.Text(label = "バウチャー", value = money(vouchers), scope = "detail")
+                lines += MetricLine.Text(label = strings.get(R.string.client_label_voucher), value = money(vouchers), scope = "detail")
             }
             val cash = data.doubleOrNull("cash_balance")
             if (cash != null) {
-                lines += MetricLine.Text(label = "チャージ残高", value = money(cash), scope = "detail")
+                lines += MetricLine.Text(label = strings.get(R.string.client_label_topped_up_balance), value = money(cash), scope = "detail")
             }
             return ProbeResult(plan = endpoint.regionLabel, lines = lines)
         }
 
         if (refusedCount == endpoints.size) {
             throw ProviderProbeException(
-                "Kimi API の認証に失敗しました。API キーを確認してください。",
+                strings.get(R.string.client_error_kimi_api_auth),
                 isAuthError = true,
                 statusCode = 401,
             )
@@ -146,6 +157,7 @@ class KimiApiClient(
 class KiloClient(
     private val http: OkHttpClient,
     private val overrides: ProviderEndpointOverrides,
+    private val strings: ProviderStrings = ProviderStrings.JAPANESE_FALLBACK,
 ) : ProviderClient {
 
     override suspend fun probe(
@@ -153,35 +165,36 @@ class KiloClient(
         secret: AccountSecret,
         nowMs: Long,
     ): ProbeResult {
-        val token = requireBearerKey(secret, "Kilo")
+        val token = requireBearerKey(secret, "Kilo", strings)
         val base = overrides.resolve("kilo", "https://app.kilo.ai")
         val url = "$base$TRPC_BATCH_PATH"
         val resp = ProviderHttpSupport.get(
             http,
             url,
             mapOf("Authorization" to "Bearer $token", "Accept" to "application/json"),
+            strings = strings,
         )
         if (resp.statusCode == 401 || resp.statusCode == 403) {
             throw ProviderProbeException(
-                "Kilo の認証に失敗しました (HTTP ${resp.statusCode})",
+                strings.get(R.string.client_error_auth_http_format, "Kilo", resp.statusCode),
                 isAuthError = true,
                 statusCode = resp.statusCode,
             )
         }
         if (resp.statusCode == 429) {
             throw ProviderProbeException(
-                "Kilo がレート制限中 (HTTP 429)",
+                strings.get(R.string.client_error_rate_limited_format, "Kilo"),
                 isAuthError = false,
                 retryAfterMs = ProviderHttpSupport.parseRetryAfterMs(resp.firstHeader("Retry-After")),
                 statusCode = 429,
             )
         }
         if (resp.statusCode !in 200..299) {
-            throw ProviderProbeException("Kilo の取得に失敗 (HTTP ${resp.statusCode})", statusCode = resp.statusCode)
+            throw ProviderProbeException(strings.get(R.string.client_error_fetch_http_format, "Kilo", resp.statusCode), statusCode = resp.statusCode)
         }
 
         val batch = ProviderHttpSupport.tryParseArray(resp.bodyText)
-            ?: throw ProviderProbeException("Kilo のレスポンス解析に失敗")
+            ?: throw ProviderProbeException(strings.get(R.string.client_error_kilo_parse))
 
         val lines = mutableListOf<MetricLine>()
         var plan: String? = null
@@ -246,7 +259,7 @@ class KiloClient(
         }
 
         if (lines.isEmpty()) {
-            throw ProviderProbeException("Kilo のレスポンス解析に失敗")
+            throw ProviderProbeException(strings.get(R.string.client_error_kilo_parse))
         }
         return ProbeResult(plan = plan, lines = lines)
     }
@@ -291,6 +304,7 @@ class KiloClient(
 class CodebuffClient(
     private val http: OkHttpClient,
     private val overrides: ProviderEndpointOverrides,
+    private val strings: ProviderStrings = ProviderStrings.JAPANESE_FALLBACK,
 ) : ProviderClient {
 
     override suspend fun probe(
@@ -298,7 +312,7 @@ class CodebuffClient(
         secret: AccountSecret,
         nowMs: Long,
     ): ProbeResult {
-        val token = requireBearerKey(secret, "Codebuff")
+        val token = requireBearerKey(secret, "Codebuff", strings)
         val base = overrides.resolve("codebuff", "https://www.codebuff.com")
         val headers = mapOf("Authorization" to "Bearer $token", "Accept" to "application/json")
 
@@ -307,17 +321,18 @@ class CodebuffClient(
             "$base/api/v1/usage",
             """{"fingerprintId":"opentokenusage"}""",
             headers,
+            strings = strings,
         )
         if (usageResp.statusCode == 401 || usageResp.statusCode == 403) {
             throw ProviderProbeException(
-                "Codebuff の認証に失敗しました (HTTP ${usageResp.statusCode})",
+                strings.get(R.string.client_error_auth_http_format, "Codebuff", usageResp.statusCode),
                 isAuthError = true,
                 statusCode = usageResp.statusCode,
             )
         }
         if (usageResp.statusCode == 429) {
             throw ProviderProbeException(
-                "Codebuff がレート制限中 (HTTP 429)",
+                strings.get(R.string.client_error_rate_limited_format, "Codebuff"),
                 isAuthError = false,
                 retryAfterMs = ProviderHttpSupport.parseRetryAfterMs(usageResp.firstHeader("Retry-After")),
                 statusCode = 429,
@@ -325,13 +340,13 @@ class CodebuffClient(
         }
         if (usageResp.statusCode !in 200..299) {
             throw ProviderProbeException(
-                "Codebuff の取得に失敗 (HTTP ${usageResp.statusCode})",
+                strings.get(R.string.client_error_fetch_http_format, "Codebuff", usageResp.statusCode),
                 statusCode = usageResp.statusCode,
             )
         }
 
         val usage = ProviderHttpSupport.tryParseObject(usageResp.bodyText)
-            ?: throw ProviderProbeException("Codebuff のレスポンス解析に失敗")
+            ?: throw ProviderProbeException(strings.get(R.string.client_error_codebuff_parse))
 
         val lines = mutableListOf<MetricLine>()
         val used = usage.doubleOrNull("usage") ?: usage.doubleOrNull("used")
@@ -359,8 +374,8 @@ class CodebuffClient(
         }
 
         var plan: String? = null
-        val subResp = runCatching {
-            ProviderHttpSupport.get(http, "$base/api/user/subscription", headers)
+        val subResp = runCatchingCancellable {
+            ProviderHttpSupport.get(http, "$base/api/user/subscription", headers, strings = strings)
         }.getOrNull()
         val sub = if (subResp != null && subResp.statusCode in 200..299) {
             ProviderHttpSupport.tryParseObject(subResp.bodyText)
@@ -392,7 +407,7 @@ class CodebuffClient(
         }
 
         if (lines.isEmpty()) {
-            throw ProviderProbeException("Codebuff のレスポンス解析に失敗")
+            throw ProviderProbeException(strings.get(R.string.client_error_codebuff_parse))
         }
         return ProbeResult(plan = plan, lines = lines)
     }

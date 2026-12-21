@@ -15,8 +15,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -34,6 +36,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -42,11 +46,15 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -54,6 +62,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import com.opentokenusage.android.R
 import com.opentokenusage.android.data.update.AvailableUpdate
 import com.opentokenusage.android.domain.logic.UsageDisplayFormatter
 import com.opentokenusage.android.domain.model.AppSettings
@@ -62,9 +71,12 @@ import com.opentokenusage.android.domain.model.ProviderSnapshot
 import com.opentokenusage.android.domain.model.ResetTimerMode
 import com.opentokenusage.android.domain.model.UsageDisplayMode
 import com.opentokenusage.android.ui.components.ProviderCard
+import com.opentokenusage.android.ui.rememberProviderStrings
 import com.opentokenusage.android.ui.theme.LocalOtuColors
 import com.opentokenusage.android.widget.UsageOverviewWidgetReceiver
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -76,7 +88,7 @@ fun OverviewScreen(
     isRefreshing: Boolean,
     lastSyncMs: Long?,
     availableUpdate: AvailableUpdate?,
-    onRefreshAll: () -> Unit,
+    onRefreshAll: suspend () -> Boolean,
     onAddProvider: (String?) -> Unit,
     onOpenSettings: () -> Unit,
     onOpenDetail: (String) -> Unit,
@@ -86,6 +98,7 @@ fun OverviewScreen(
 ) {
     val colors = LocalOtuColors.current
     val context = LocalContext.current
+    val formatterStrings = rememberProviderStrings()
     val nowMsState = remember { mutableLongStateOf(System.currentTimeMillis()) }
 
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -98,11 +111,34 @@ fun OverviewScreen(
         }
     }
     val nowMs = nowMsState.longValue
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val refreshFailedMessage = stringResource(R.string.overview_refresh_failed)
+    val refreshingDescription = stringResource(R.string.a11y_refreshing)
+
+    fun triggerRefreshAll() {
+        scope.launch {
+            val ok = try {
+                onRefreshAll()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                false
+            }
+            if (!ok) {
+                // Replace any visible failure snackbar instead of stacking duplicates.
+                snackbarHostState.currentSnackbarData?.dismiss()
+                snackbarHostState.showSnackbar(refreshFailedMessage)
+            }
+        }
+    }
 
     Scaffold(
         containerColor = colors.background,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             Surface(
+                modifier = Modifier.statusBarsPadding(),
                 color = colors.background,
                 border = BorderStroke(0.dp, Color.Transparent),
             ) {
@@ -113,24 +149,26 @@ fun OverviewScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "OpenTokenUsage",
+                        text = stringResource(R.string.app_name),
                         color = colors.textPrimary,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.weight(1f),
                     )
                     if (accounts.isNotEmpty()) {
-                        IconButton(onClick = onRefreshAll, enabled = !isRefreshing) {
+                        IconButton(onClick = { triggerRefreshAll() }, enabled = !isRefreshing) {
                             if (isRefreshing) {
                                 CircularProgressIndicator(
-                                    modifier = Modifier.size(18.dp),
+                                    modifier = Modifier
+                                        .size(18.dp)
+                                        .semantics { contentDescription = refreshingDescription },
                                     strokeWidth = 2.dp,
                                     color = colors.accent,
                                 )
                             } else {
                                 Icon(
                                     imageVector = Icons.Outlined.Refresh,
-                                    contentDescription = "すべて更新",
+                                    contentDescription = stringResource(R.string.overview_refresh_all_cd),
                                     tint = colors.textPrimary,
                                 )
                             }
@@ -139,14 +177,14 @@ fun OverviewScreen(
                     IconButton(onClick = { onAddProvider(null) }) {
                         Icon(
                             imageVector = Icons.Outlined.Add,
-                            contentDescription = "プロバイダーを追加",
+                            contentDescription = stringResource(R.string.add_provider_title),
                             tint = colors.textPrimary,
                         )
                     }
                     IconButton(onClick = onOpenSettings) {
                         Icon(
                             imageVector = Icons.Outlined.Settings,
-                            contentDescription = "設定",
+                            contentDescription = stringResource(R.string.settings_title),
                             tint = colors.textPrimary,
                         )
                     }
@@ -156,6 +194,7 @@ fun OverviewScreen(
         bottomBar = {
             if (accounts.isNotEmpty()) {
                 Surface(
+                    modifier = Modifier.navigationBarsPadding(),
                     color = colors.card,
                     border = BorderStroke(1.dp, colors.border),
                 ) {
@@ -168,18 +207,29 @@ fun OverviewScreen(
                     ) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             CompactChipButton(
-                                label = if (settings.displayMode == UsageDisplayMode.LEFT) "表示: 残り" else "表示: 使用済み",
+                                label = if (settings.displayMode == UsageDisplayMode.LEFT) {
+                                    stringResource(R.string.overview_display_mode_left)
+                                } else {
+                                    stringResource(R.string.overview_display_mode_used)
+                                },
                                 onClick = onToggleDisplayMode,
                             )
                             CompactChipButton(
-                                label = if (settings.resetTimerMode == ResetTimerMode.RELATIVE) "時刻: 残り時間" else "時刻: 日時",
+                                label = if (settings.resetTimerMode == ResetTimerMode.RELATIVE) {
+                                    stringResource(R.string.overview_reset_mode_relative)
+                                } else {
+                                    stringResource(R.string.overview_reset_mode_absolute)
+                                },
                                 onClick = onToggleResetMode,
                             )
                         }
                         Text(
                             text = lastSyncMs?.let {
-                                "更新 ${UsageDisplayFormatter.formatTimeHm(it, settings.clock24h)}"
-                            } ?: "未同期",
+                                stringResource(
+                                    R.string.overview_last_sync_format,
+                                    UsageDisplayFormatter.formatTimeHm(it, settings.clock24h, strings = formatterStrings),
+                                )
+                            } ?: stringResource(R.string.overview_not_synced),
                             style = TextStyle(fontFeatureSettings = "tnum"),
                             color = colors.textMuted,
                             fontSize = 11.sp,
@@ -213,7 +263,7 @@ fun OverviewScreen(
             } else {
                 PullToRefreshBox(
                     isRefreshing = isRefreshing,
-                    onRefresh = onRefreshAll,
+                    onRefresh = { triggerRefreshAll() },
                     modifier = Modifier.fillMaxSize(),
                 ) {
                     LazyColumn(
@@ -266,7 +316,7 @@ private fun UpdateBannerCard(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                text = "新しいバージョン v$versionName があります",
+                text = stringResource(R.string.overview_update_available_format, versionName),
                 color = colors.textPrimary,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -281,7 +331,7 @@ private fun UpdateBannerCard(
                     border = BorderStroke(1.dp, colors.border),
                     onClick = onOpenSettings,
                 ) {
-                    Text("設定を開く", fontSize = 12.sp)
+                    Text(stringResource(R.string.overview_open_settings), fontSize = 12.sp)
                 }
                 OutlinedButton(
                     modifier = Modifier.weight(1f),
@@ -289,7 +339,7 @@ private fun UpdateBannerCard(
                     border = BorderStroke(1.dp, colors.border),
                     onClick = onDismiss,
                 ) {
-                    Text("閉じる", color = colors.textSecondary, fontSize = 12.sp)
+                    Text(stringResource(R.string.overview_close), color = colors.textSecondary, fontSize = 12.sp)
                 }
             }
         }
@@ -341,13 +391,13 @@ private fun EmptyDashboardView(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(
-                    text = "接続済みのプロバイダーはありません",
+                    text = stringResource(R.string.overview_empty_title),
                     color = colors.textPrimary,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    text = "APIキー、OAuthトークン、または認証JSONを追加すると、使用率とホーム画面ウィジェットに実データが表示されます。",
+                    text = stringResource(R.string.overview_empty_body),
                     color = colors.textSecondary,
                     fontSize = 13.sp,
                     lineHeight = 19.sp,
@@ -361,7 +411,7 @@ private fun EmptyDashboardView(
                 ) {
                     Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("プロバイダーを追加", fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.add_provider_title), fontWeight = FontWeight.SemiBold)
                 }
                 OutlinedButton(
                     onClick = onPinOverviewWidget,
@@ -376,7 +426,7 @@ private fun EmptyDashboardView(
                         modifier = Modifier.size(17.dp),
                     )
                     Spacer(Modifier.width(6.dp))
-                    Text("ホーム画面にウィジェットを追加", color = colors.textSecondary)
+                    Text(stringResource(R.string.overview_add_widget), color = colors.textSecondary)
                 }
             }
         }

@@ -1,5 +1,7 @@
 package com.opentokenusage.android.domain.logic
 
+import com.opentokenusage.android.R
+import com.opentokenusage.android.data.network.ProviderStrings
 import com.opentokenusage.android.domain.model.AppSettings
 import com.opentokenusage.android.domain.model.MetricFormat
 import com.opentokenusage.android.domain.model.ProviderSnapshot
@@ -75,13 +77,22 @@ object UsageDisplayFormatter {
         format: MetricFormat,
         settings: AppSettings,
         cachedRates: Map<String, Double> = emptyMap(),
+        strings: ProviderStrings = ProviderStrings.JAPANESE_FALLBACK,
     ): String {
         val displayed = displayedValue(used, limit, settings.displayMode)
-        val suffixWord = if (settings.displayMode == UsageDisplayMode.LEFT) "残り" else "使用"
+        val suffixWord = if (settings.displayMode == UsageDisplayMode.LEFT) {
+            strings.get(R.string.format_value_suffix_remaining)
+        } else {
+            strings.get(R.string.format_value_suffix_used)
+        }
         return when (format) {
             is MetricFormat.Percent -> {
                 val pct = if (limit > 0.0) ((displayed / limit) * 100.0).roundToInt().coerceIn(0, 100) else 0
-                if (settings.displayMode == UsageDisplayMode.LEFT) "残り $pct%" else "${pct}% 使用"
+                if (settings.displayMode == UsageDisplayMode.LEFT) {
+                    strings.get(R.string.format_percent_remaining_format, pct)
+                } else {
+                    strings.get(R.string.format_percent_used_format, pct)
+                }
             }
             is MetricFormat.Dollars -> {
                 val main = CurrencyFormatter.formatUsdAmount(
@@ -146,16 +157,16 @@ object UsageDisplayFormatter {
         return String.format(Locale.US, "%.1f", value)
     }
 
-    fun formatDurationJa(ms: Long): String {
+    fun formatDurationJa(ms: Long, strings: ProviderStrings = ProviderStrings.JAPANESE_FALLBACK): String {
         val totalMinutes = (ms / 60_000L).coerceAtLeast(0L)
-        if (totalMinutes < 1L) return "1分未満"
+        if (totalMinutes < 1L) return strings.get(R.string.format_duration_less_than_minute)
         val days = totalMinutes / (60L * 24L)
         val hours = (totalMinutes % (60L * 24L)) / 60L
         val mins = totalMinutes % 60L
         return buildString {
-            if (days > 0) append("${days}日")
-            if (hours > 0) append("${hours}時間")
-            if (days == 0L && mins > 0) append("${mins}分")
+            if (days > 0) append(strings.get(R.string.format_duration_days_format, days))
+            if (hours > 0) append(strings.get(R.string.format_duration_hours_format, hours))
+            if (days == 0L && mins > 0) append(strings.get(R.string.format_duration_minutes_format, mins))
         }
     }
 
@@ -165,20 +176,27 @@ object UsageDisplayFormatter {
         mode: ResetTimerMode,
         clock24h: Boolean,
         zoneId: ZoneId = ZoneId.systemDefault(),
+        strings: ProviderStrings = ProviderStrings.JAPANESE_FALLBACK,
     ): String? {
         if (resetsAtMs == null) return null
         val diff = resetsAtMs - nowMs
-        if (diff <= 0L) return "まもなくリセット"
+        if (diff <= 0L) return strings.get(R.string.format_reset_soon)
 
         return when (mode) {
-            ResetTimerMode.RELATIVE -> "${formatDurationJa(diff)}後"
+            ResetTimerMode.RELATIVE -> strings.get(
+                R.string.format_reset_relative_suffix_format,
+                formatDurationJa(diff, strings),
+            )
             ResetTimerMode.ABSOLUTE -> {
                 val target = Instant.ofEpochMilli(resetsAtMs).atZone(zoneId)
                 val today = Instant.ofEpochMilli(nowMs).atZone(zoneId).toLocalDate()
-                val timeFmt = DateTimeFormatter.ofPattern(if (clock24h) "HH:mm" else "a h:mm", Locale.JAPAN)
-                val dateFmt = DateTimeFormatter.ofPattern("M/d", Locale.JAPAN)
+                val timeFmt = DateTimeFormatter.ofPattern(
+                    if (clock24h) "HH:mm" else strings.get(R.string.format_time_pattern_12h),
+                    strings.locale,
+                )
+                val dateFmt = DateTimeFormatter.ofPattern("M/d", strings.locale)
                 if (target.toLocalDate() == today) {
-                    "${target.format(timeFmt)} リセット"
+                    strings.get(R.string.format_reset_absolute_today_format, target.format(timeFmt))
                 } else {
                     "${target.format(dateFmt)} ${target.format(timeFmt)}"
                 }
@@ -192,12 +210,13 @@ object UsageDisplayFormatter {
         format: MetricFormat,
         settings: AppSettings,
         cachedRates: Map<String, Double> = emptyMap(),
+        strings: ProviderStrings = ProviderStrings.JAPANESE_FALLBACK,
     ): String? {
         if (pace == null) return null
         val prefix = when (pace.tier) {
-            PaceTier.AHEAD -> "余裕あり"
-            PaceTier.ON_TRACK -> "標準ペース"
-            PaceTier.BEHIND -> "超過ペース"
+            PaceTier.AHEAD -> strings.get(R.string.format_pace_tier_ahead)
+            PaceTier.ON_TRACK -> strings.get(R.string.format_pace_tier_on_track)
+            PaceTier.BEHIND -> strings.get(R.string.format_pace_tier_behind)
         }
         val extra = buildList {
             if (pace.deficit != null && pace.deficit > 0.0) {
@@ -211,30 +230,39 @@ object UsageDisplayFormatter {
                     )
                     is MetricFormat.Count -> formatCompactNumber(pace.deficit)
                 }
-                add("+${defStr}超過")
+                add(strings.get(R.string.format_pace_deficit_over_format, defStr))
             }
             if (pace.etaToLimitMs != null) {
-                add("約${formatDurationJa(pace.etaToLimitMs)}で上限")
+                add(strings.get(R.string.format_pace_eta_to_limit_format, formatDurationJa(pace.etaToLimitMs, strings)))
             }
         }
-        return if (extra.isEmpty()) prefix else "$prefix (${extra.joinToString("・")})"
+        return if (extra.isEmpty()) {
+            prefix
+        } else {
+            "$prefix (${extra.joinToString(strings.get(R.string.format_pace_detail_separator))})"
+        }
     }
 
-    fun formatTimeHm(timestampMs: Long, clock24h: Boolean, zoneId: ZoneId = ZoneId.systemDefault()): String {
-        val fmt = DateTimeFormatter.ofPattern(if (clock24h) "HH:mm" else "h:mm", Locale.JAPAN)
+    fun formatTimeHm(
+        timestampMs: Long,
+        clock24h: Boolean,
+        zoneId: ZoneId = ZoneId.systemDefault(),
+        strings: ProviderStrings = ProviderStrings.JAPANESE_FALLBACK,
+    ): String {
+        val fmt = DateTimeFormatter.ofPattern(if (clock24h) "HH:mm" else "h:mm", strings.locale)
         return Instant.ofEpochMilli(timestampMs).atZone(zoneId).format(fmt)
     }
 
-    fun resetCreditKindLabelJa(kind: String?): String = when (kind) {
-        "fable" -> "Fable リセット"
-        "session" -> "5時間枠リセット"
-        "weekly" -> "週間枠リセット"
-        "full" -> "全体リセット"
-        else -> "リセット"
+    fun resetCreditKindLabelJa(kind: String?, strings: ProviderStrings = ProviderStrings.JAPANESE_FALLBACK): String = when (kind) {
+        "fable" -> strings.get(R.string.format_reset_credit_kind_fable)
+        "session" -> strings.get(R.string.format_reset_credit_kind_session)
+        "weekly" -> strings.get(R.string.format_reset_credit_kind_weekly)
+        "full" -> strings.get(R.string.format_reset_credit_kind_full)
+        else -> strings.get(R.string.format_reset_credit_kind_default)
     }
 
-    fun resetCreditKindDescriptionJa(kind: String?): String? = when (kind) {
-        "fable" -> "5時間枠・Fable枠をリセット（週間枠はFable使用分のみ返還）"
+    fun resetCreditKindDescriptionJa(kind: String?, strings: ProviderStrings = ProviderStrings.JAPANESE_FALLBACK): String? = when (kind) {
+        "fable" -> strings.get(R.string.format_reset_credit_desc_fable)
         else -> null
     }
 
@@ -243,13 +271,22 @@ object UsageDisplayFormatter {
         nowMs: Long,
         clock24h: Boolean,
         zoneId: ZoneId = ZoneId.systemDefault(),
+        strings: ProviderStrings = ProviderStrings.JAPANESE_FALLBACK,
     ): String {
-        if (expiresAtMs == null) return "期限不明"
+        if (expiresAtMs == null) return strings.get(R.string.format_reset_credit_expiry_unknown)
         val diff = expiresAtMs - nowMs
-        if (diff <= 0L) return "期限切れ"
+        if (diff <= 0L) return strings.get(R.string.format_reset_credit_expiry_expired)
         val target = Instant.ofEpochMilli(expiresAtMs).atZone(zoneId)
-        val dateFmt = DateTimeFormatter.ofPattern("M/d", Locale.JAPAN)
-        val timeFmt = DateTimeFormatter.ofPattern(if (clock24h) "HH:mm" else "a h:mm", Locale.JAPAN)
-        return "あと${formatDurationJa(diff)} (${target.format(dateFmt)} ${target.format(timeFmt)} まで)"
+        val dateFmt = DateTimeFormatter.ofPattern("M/d", strings.locale)
+        val timeFmt = DateTimeFormatter.ofPattern(
+            if (clock24h) "HH:mm" else strings.get(R.string.format_time_pattern_12h),
+            strings.locale,
+        )
+        return strings.get(
+            R.string.format_reset_credit_expiry_format,
+            formatDurationJa(diff, strings),
+            target.format(dateFmt),
+            target.format(timeFmt),
+        )
     }
 }

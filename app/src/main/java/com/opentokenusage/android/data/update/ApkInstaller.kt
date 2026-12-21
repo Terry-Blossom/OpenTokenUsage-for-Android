@@ -24,6 +24,26 @@ object ApkInstaller {
     }
 
     fun install(context: Context, apkFile: File): Boolean {
+        val sidecar = apkSha256SidecarFile(apkFile)
+        // Re-verify the verified-download sidecar (when present) right before handing off to the
+        // system installer; a mismatch quarantines the cached APK.
+        if (sidecar.isFile) {
+            val expected = runCatching { sidecar.readText(Charsets.UTF_8).trim() }.getOrNull()
+            val actual = runCatching { sha256Hex(apkFile) }.getOrNull()
+            if (expected.isNullOrBlank() || actual == null || !sha256HexMatches(actual, expected)) {
+                apkFile.delete()
+                sidecar.delete()
+                return false
+            }
+        }
+        // Re-check package, version and signing certificate against the installed app so a
+        // tampered cache entry cannot reach the package installer.
+        if (runCatching { verifyDownloadedApk(context, apkFile) }.isFailure) {
+            apkFile.delete()
+            sidecar.delete()
+            return false
+        }
+
         val uri = runCatching {
             FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", apkFile)
         }.getOrNull() ?: return false

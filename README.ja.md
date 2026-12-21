@@ -10,7 +10,7 @@
 - **Jetpack Glance ホーム画面ウィジェット**:
   - 一覧ウィジェット（複数プロバイダーをまとめて表示）
   - 単体ウィジェット（指定したアカウント 1 件を大きく表示・設定画面付き）
-  - 通知バーと同じ表示の 1×3 ステータスウィジェット
+  - 通知バーと同じ表示のステータスウィジェット（1×3、4×1まで拡張可能）
 - **アプリ内アップデート**: GitHub Releases を確認し、最新 APK をアプリ内からダウンロード・インストールできます。
 - **各種プロバイダーの直接取得**: API キー / OAuth / セッション認証情報の入力に対応し、認証情報は AndroidX Security Crypto（`EncryptedSharedPreferences`）で端末内に暗号化保存します。
 - **Cursor X サブスク対応**: 新しい X サブスクプランでは共有の週次プールのみを表示し、旧プラン向けの Plan usage・On-demand・Grok Bot は非表示にします。
@@ -36,7 +36,8 @@
 | Z.ai | API キー | 5時間枠 / 週間枠 / Web 検索枠 |
 | MiniMax | API キー | Global / China リージョン切替対応 |
 | Synthetic | API キー | 5時間枠 / 週間 / サブスク / 検索 |
-| OpenCode Go | API キー | Session / Weekly / Monthly |
+| OpenCode | API キー | Session / Weekly / Monthly |
+| OpenKodo | API キー (`OPENKODO_API_KEY`) | 5時間枠 / 週間枠 / 月間プラン、カスタムホスト対応 |
 | Amp | API キー | Amp Free 残高・個別クレジット |
 | Kimi Code | OAuth トークン / `kimi-code.json` | 5時間枠 / 週間 / 月間合計 |
 | Kimi API | Moonshot API キー (`MOONSHOT_API_KEY`) | グローバル (`.ai`, `$`) / 中国 (`.cn`, `¥`) 自動判定 |
@@ -48,7 +49,8 @@
 | Devin | API キー / `credentials.toml` | 日次 / 週間 / プロンプトクレジット |
 | Kiro | OAuth トークン / `kiro-auth-token.json` | クォータ枠 |
 | Custom balances | ベース URL + API キー（暗号化保存・複数登録可） | New API / One API（アカウント・API キー）、Sub2API、独自 GET ドットパス |
-| Ollama | LAN サーバー URL（認証不要、例 `http://192.168.x.x:11434`） | バージョン・インストール済みモデル・読み込み中モデル（`OLLAMA_HOST=0.0.0.0:11434`） |
+| Ollama | HTTPS サーバー URL（認証不要、TLS / HTTPS リバースプロキシ経由の例 `https://192.168.x.x:11434`） | バージョン・インストール済みモデル・読み込み中モデル（`OLLAMA_HOST=0.0.0.0:11434`）。Android のネットワークセキュリティ設定は LAN の平文 HTTP をブロック |
+| Command Code | API キー / Session Cookie / `auth.json` | 5時間枠 / 週間枠・月間クレジット |
 
 > 補足: PC 上のローカルファイルに依存し HTTP API を持たないプロバイダー（JetBrains AI Assistant の `AIAssistantQuotaManager2.xml`、Qwen Code の `~/.qwen/usage/*.jsonl` ローカル台帳など）は Android 版では非対応です。
 

@@ -1,5 +1,7 @@
 package com.opentokenusage.android.domain.logic
 
+import com.opentokenusage.android.R
+import com.opentokenusage.android.data.network.ProviderStrings
 import com.opentokenusage.android.domain.model.AccountAlertThresholds
 import com.opentokenusage.android.domain.model.AppSettings
 import com.opentokenusage.android.domain.model.ConfiguredAccount
@@ -72,31 +74,45 @@ object SettingsBackupCodec {
         return exportFormatter.encodeToString(payload)
     }
 
-    fun importJson(rawJson: String): Result<SettingsBackupPayload> {
+    fun importJson(
+        rawJson: String,
+        strings: ProviderStrings = ProviderStrings.JAPANESE_FALLBACK,
+    ): Result<SettingsBackupPayload> {
         val trimmed = rawJson.trim()
         if (trimmed.isEmpty()) {
-            return Result.failure(IllegalArgumentException("設定ファイルが空です。"))
+            return Result.failure(IllegalArgumentException(strings.get(R.string.backup_error_empty_file)))
         }
         val rootObj = runCatching { importFormatter.parseToJsonElement(trimmed) as? JsonObject }.getOrNull()
-            ?: return Result.failure(IllegalArgumentException("JSON の形式が正しくありません。"))
+            ?: return Result.failure(IllegalArgumentException(strings.get(R.string.backup_error_invalid_json)))
 
         val versionPrim = rootObj["schemaVersion"] as? JsonPrimitive
         val version = versionPrim?.intOrNull
-            ?: return Result.failure(IllegalArgumentException("設定バックアップのバージョン情報 (schemaVersion) が見つかりません。"))
+            ?: return Result.failure(
+                IllegalArgumentException(strings.get(R.string.backup_error_schema_version_missing)),
+            )
         if (version < 1) {
-            return Result.failure(IllegalArgumentException("不正なバックアップバージョンです (v$version)。"))
+            return Result.failure(
+                IllegalArgumentException(strings.get(R.string.backup_error_schema_version_invalid_format, version)),
+            )
         }
         if (version > SettingsBackupPayload.CURRENT_SCHEMA_VERSION) {
             return Result.failure(
                 IllegalArgumentException(
-                    "このファイルは新しいバージョン (v$version) で作成されています。アプリを更新してから読み込んでください。",
+                    strings.get(R.string.backup_error_schema_version_newer_format, version),
                 ),
             )
         }
 
         val decoded = runCatching { importFormatter.decodeFromString<SettingsBackupPayload>(trimmed) }
             .getOrElse { e ->
-                return Result.failure(IllegalArgumentException("設定の読み込みに失敗しました: ${e.message ?: "形式エラー"}"))
+                return Result.failure(
+                    IllegalArgumentException(
+                        strings.get(
+                            R.string.backup_error_load_failed_format,
+                            e.message ?: strings.get(R.string.backup_error_format_error),
+                        ),
+                    ),
+                )
             }
 
         val cleanedAccounts = decoded.accounts

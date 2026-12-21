@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -26,6 +27,8 @@ import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -53,11 +56,19 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.opentokenusage.android.R
 import com.opentokenusage.android.data.auth.AntigravityOAuthCoordinator
 import com.opentokenusage.android.data.auth.AntigravityOAuthClientSettings
 import com.opentokenusage.android.data.auth.AntigravityOAuthConfig
@@ -106,10 +117,10 @@ fun AddProviderScreen(
             containerColor = colors.background,
             topBar = {
                 TopAppBar(
-                    title = { Text("プロバイダーを追加", color = colors.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) },
+                    title = { Text(stringResource(R.string.add_provider_title), color = colors.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) },
                     navigationIcon = {
                         IconButton(onClick = onBack) {
-                            Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "戻る", tint = colors.textPrimary)
+                            Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = stringResource(R.string.common_back), tint = colors.textPrimary)
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.background),
@@ -120,12 +131,13 @@ fun AddProviderScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
+                    .imePadding()
                     .padding(horizontal = 14.dp),
             ) {
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
-                    placeholder = { Text("プロバイダーを検索（例: Claude, OpenRouter, Codex）", fontSize = 13.sp) },
+                    placeholder = { Text(stringResource(R.string.add_provider_search_placeholder), fontSize = 13.sp) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
                 )
@@ -147,23 +159,23 @@ fun AddProviderScreen(
                             ) {
                                 Icon(
                                     painter = painterResource(ProviderVisuals.iconRes(p.id)),
-                                    contentDescription = p.displayName,
+                                    contentDescription = null,
                                     tint = ProviderVisuals.iconTint(p.id, colors.isDark),
                                     modifier = Modifier.size(22.dp),
                                 )
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(p.displayName, color = colors.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                                     val sub = when {
-                                        p == ProviderId.ANTIGRAVITY -> "Google ログイン / OAuth トークン"
-                                        p == ProviderId.CUSTOM_BALANCE -> "ベース URL・API キー（New API / Sub2API / 独自・複数登録可）"
-                                        p == ProviderId.KIMI_API -> "Moonshot API キー（従量課金残高）"
-                                        p == ProviderId.KILO || p == ProviderId.CODEBUFF -> "API キー / CLI 認証 JSON"
-                                        p == ProviderId.CURSOR || p == ProviderId.GROK -> "crsr_ APIキー / トークン"
-                                        p == ProviderId.COMMAND_CODE -> "APIキー / Session Cookie / auth.json"
-                                        p.authMode == ProviderAuthMode.NONE -> "認証不要（LAN URL 指定）"
-                                        p.authMode == ProviderAuthMode.API_KEY -> "APIキーで接続"
-                                        p.authMode == ProviderAuthMode.OAUTH_OR_JSON -> "OAuthトークン / 認証JSON"
-                                        else -> "Access Token / Session Cookie"
+                                        p == ProviderId.ANTIGRAVITY -> stringResource(R.string.add_provider_sub_antigravity)
+                                        p == ProviderId.CUSTOM_BALANCE -> stringResource(R.string.add_provider_sub_custom_balance)
+                                        p == ProviderId.KIMI_API -> stringResource(R.string.add_provider_sub_kimi)
+                                        p == ProviderId.KILO || p == ProviderId.CODEBUFF -> stringResource(R.string.add_provider_sub_kilo_codebuff)
+                                        p == ProviderId.CURSOR || p == ProviderId.GROK -> stringResource(R.string.add_provider_sub_cursor_grok)
+                                        p == ProviderId.COMMAND_CODE -> stringResource(R.string.add_provider_sub_command_code)
+                                        p.authMode == ProviderAuthMode.NONE -> stringResource(R.string.add_provider_sub_none)
+                                        p.authMode == ProviderAuthMode.API_KEY -> stringResource(R.string.add_provider_sub_api_key)
+                                        p.authMode == ProviderAuthMode.OAUTH_OR_JSON -> stringResource(R.string.add_provider_sub_oauth_or_json)
+                                        else -> stringResource(R.string.add_provider_sub_else)
                                     }
                                     Text(sub, color = colors.textMuted, fontSize = 11.sp)
                                 }
@@ -247,13 +259,17 @@ private fun ProviderCredentialForm(
         )
     }
     var customCurrency by remember(editingAccount) { mutableStateOf(initialCustom?.currency?.ifBlank { "USD" } ?: "USD") }
-    var detectedHint by remember { mutableStateOf<String?>(null) }
+    var detectedHintResId by remember { mutableStateOf<Int?>(null) }
+    var detectedHintFallback by remember { mutableStateOf<String?>(null) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
     var isSubmitting by remember { mutableStateOf(false) }
     var manualCallbackInput by remember { mutableStateOf("") }
     var showManualInputs by remember(provider, editingAccount) {
         mutableStateOf(provider != ProviderId.ANTIGRAVITY || editingAccount != null)
     }
+    // Credentials are masked by default; the eye toggle reveals them on explicit request.
+    var primaryCredentialVisible by remember(provider, editingAccount) { mutableStateOf(false) }
+    var refreshTokenVisible by remember(provider, editingAccount) { mutableStateOf(false) }
 
     val oauthState by if (provider == ProviderId.ANTIGRAVITY && antigravityOAuth != null) {
         antigravityOAuth.state.collectAsStateWithLifecycle()
@@ -289,7 +305,7 @@ private fun ProviderCredentialForm(
                             onBack()
                         } else {
                             showManualInputs = true
-                            errorMsg = res.exceptionOrNull()?.message ?: "接続テストに失敗しました"
+                            errorMsg = res.exceptionOrNull()?.message ?: context.getString(R.string.add_provider_connection_test_failed)
                         }
                     } else {
                         onUpdate(editingAccount.id, effectiveAlias, region, customHost.trim(), st.secret, null)
@@ -317,9 +333,11 @@ private fun ProviderCredentialForm(
             val parsed = runCatching {
                 CredentialInputParser.parse(provider, trimmed, refreshTokenInput, accountIdOrArn, awsRegion)
             }.getOrNull()
-            detectedHint = parsed?.detectedNote
+            detectedHintResId = parsed?.detectedNoteResId
+            detectedHintFallback = parsed?.detectedNote
         } else {
-            detectedHint = null
+            detectedHintResId = null
+            detectedHintFallback = null
         }
     }
 
@@ -336,7 +354,11 @@ private fun ProviderCredentialForm(
                             modifier = Modifier.size(18.dp),
                         )
                         Text(
-                            text = if (editingAccount == null) "${provider.displayName} を追加" else "${provider.displayName} を編集",
+                            text = if (editingAccount == null) {
+                                stringResource(R.string.add_provider_form_title_add_format, provider.displayName)
+                            } else {
+                                stringResource(R.string.add_provider_form_title_edit_format, provider.displayName)
+                            },
                             color = colors.textPrimary,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -345,7 +367,7 @@ private fun ProviderCredentialForm(
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "戻る", tint = colors.textPrimary)
+                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = stringResource(R.string.common_back), tint = colors.textPrimary)
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.background),
@@ -356,6 +378,7 @@ private fun ProviderCredentialForm(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .imePadding()
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -371,17 +394,24 @@ private fun ProviderCredentialForm(
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Text(
-                            text = "取得元の目安",
+                            text = stringResource(R.string.add_provider_source_guide_title),
                             color = colors.textPrimary,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                         )
+                        val hint = if (provider.localFileHintResId != 0) {
+                            stringResource(provider.localFileHintResId)
+                        } else {
+                            provider.localFileHint
+                        }
                         val guide = when (provider) {
                             ProviderId.CLAUDE ->
-                                "PCの ${provider.localFileHint} の中身（JSON全体）をそのまま貼り付けると Access / Refresh Token を自動抽出します。"
+                                stringResource(R.string.add_provider_guide_claude_format, hint)
                             ProviderId.CODEX ->
-                                "PCの ${provider.localFileHint} の中身（JSON全体）をそのまま貼り付けると tokens を自動抽出します。"
-                            else -> provider.localFileHint.ifBlank { "公式コンソールから API キーを取得して入力してください。" }
+                                stringResource(R.string.add_provider_guide_codex_format, hint)
+                            else -> hint.ifBlank {
+                                stringResource(R.string.add_provider_guide_default)
+                            }
                         }
                         Text(guide, color = colors.textSecondary, fontSize = 12.sp, lineHeight = 17.sp)
                         if (provider.keyHelpUrl.isNotBlank()) {
@@ -392,7 +422,7 @@ private fun ProviderCredentialForm(
                             ) {
                                 Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null, modifier = Modifier.size(15.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("取得ページを開く", fontSize = 12.sp)
+                                Text(stringResource(R.string.add_provider_open_key_page), fontSize = 12.sp)
                             }
                         }
                     }
@@ -402,8 +432,16 @@ private fun ProviderCredentialForm(
             OutlinedTextField(
                 value = alias,
                 onValueChange = { alias = it },
-                label = { Text("アカウント名（任意・複数アカウント識別用）") },
-                placeholder = { Text(if (provider == ProviderId.ANTIGRAVITY) "未入力時は Google メールアドレス" else "例: 仕事用 / 個人") },
+                label = { Text(stringResource(R.string.add_provider_alias_label)) },
+                placeholder = {
+                    Text(
+                        if (provider == ProviderId.ANTIGRAVITY) {
+                            stringResource(R.string.add_provider_alias_placeholder_antigravity)
+                        } else {
+                            stringResource(R.string.add_provider_alias_placeholder)
+                        },
+                    )
+                },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -451,7 +489,7 @@ private fun ProviderCredentialForm(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(
-                            text = "手動でトークン・JSON を入力",
+                            text = stringResource(R.string.add_provider_manual_input_toggle),
                             color = colors.textSecondary,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,
@@ -467,7 +505,7 @@ private fun ProviderCredentialForm(
             }
 
             if (provider == ProviderId.CUSTOM_BALANCE) {
-                Text("プリセット", color = colors.textSecondary, fontSize = 12.sp)
+                Text(stringResource(R.string.add_provider_preset_label), color = colors.textSecondary, fontSize = 12.sp)
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     CustomBalancePreset.entries.chunked(2).forEach { rowPresets ->
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -475,7 +513,7 @@ private fun ProviderCredentialForm(
                                 FilterChip(
                                     selected = customPreset == preset,
                                     onClick = { customPreset = preset },
-                                    label = { Text(preset.label, fontSize = 11.sp) },
+                                    label = { Text(stringResource(preset.labelResId), fontSize = 11.sp) },
                                 )
                             }
                         }
@@ -490,18 +528,18 @@ private fun ProviderCredentialForm(
                     label = {
                         Text(
                             when (provider) {
-                                ProviderId.CUSTOM_BALANCE -> "ベース URL（例: https://api.example.com）"
-                                ProviderId.OLLAMA -> "Ollama サーバー URL"
-                                else -> "ホスト名"
+                                ProviderId.CUSTOM_BALANCE -> stringResource(R.string.add_provider_base_url_label)
+                                ProviderId.OLLAMA -> stringResource(R.string.add_provider_ollama_url_label)
+                                else -> stringResource(R.string.add_provider_host_label)
                             },
                         )
                     },
                     placeholder = {
                         Text(
                             when (provider) {
-                                ProviderId.CUSTOM_BALANCE -> "https://relay.example.com（末尾 /v1 は自動除去）"
-                                ProviderId.OLLAMA -> "http://192.168.1.100:11434"
-                                else -> "github.com"
+                                ProviderId.CUSTOM_BALANCE -> stringResource(R.string.add_provider_base_url_placeholder)
+                                ProviderId.OLLAMA -> stringResource(R.string.add_provider_ollama_url_placeholder)
+                                else -> stringResource(R.string.add_provider_host_placeholder)
                             },
                         )
                     },
@@ -514,8 +552,8 @@ private fun ProviderCredentialForm(
                 OutlinedTextField(
                     value = customUserId,
                     onValueChange = { customUserId = it },
-                    label = { Text("New-Api-User（数値ユーザーID・任意）") },
-                    placeholder = { Text("例: 1") },
+                    label = { Text(stringResource(R.string.add_provider_new_api_user_label)) },
+                    placeholder = { Text(stringResource(R.string.add_provider_new_api_user_placeholder)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -525,42 +563,42 @@ private fun ProviderCredentialForm(
                 OutlinedTextField(
                     value = customPath,
                     onValueChange = { customPath = it },
-                    label = { Text("エンドポイントパス") },
-                    placeholder = { Text("例: /api/v1/balance") },
+                    label = { Text(stringResource(R.string.add_provider_endpoint_path_label)) },
+                    placeholder = { Text(stringResource(R.string.add_provider_endpoint_path_placeholder)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Text("認証ヘッダー", color = colors.textSecondary, fontSize = 12.sp)
+                Text(stringResource(R.string.add_provider_auth_header_label), color = colors.textSecondary, fontSize = 12.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     CustomBalanceAuthHeader.entries.forEach { header ->
                         FilterChip(
                             selected = customAuthHeader == header,
                             onClick = { customAuthHeader = header },
-                            label = { Text(header.label, fontSize = 11.sp) },
+                            label = { Text(stringResource(header.labelResId), fontSize = 11.sp) },
                         )
                     }
                 }
                 OutlinedTextField(
                     value = customRemainingPath,
                     onValueChange = { customRemainingPath = it },
-                    label = { Text("残高のドットパス（必須）") },
-                    placeholder = { Text("例: data.balance") },
+                    label = { Text(stringResource(R.string.add_provider_remaining_path_label)) },
+                    placeholder = { Text(stringResource(R.string.add_provider_remaining_path_placeholder)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
                     value = customUsedPath,
                     onValueChange = { customUsedPath = it },
-                    label = { Text("使用量のドットパス（任意）") },
-                    placeholder = { Text("例: data.used") },
+                    label = { Text(stringResource(R.string.add_provider_used_path_label)) },
+                    placeholder = { Text(stringResource(R.string.add_provider_used_path_placeholder)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
                     value = customTotalPath,
                     onValueChange = { customTotalPath = it },
-                    label = { Text("合計枠のドットパス（任意）") },
-                    placeholder = { Text("例: data.total") },
+                    label = { Text(stringResource(R.string.add_provider_total_path_label)) },
+                    placeholder = { Text(stringResource(R.string.add_provider_total_path_placeholder)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -571,16 +609,16 @@ private fun ProviderCredentialForm(
                     OutlinedTextField(
                         value = customDivisor,
                         onValueChange = { customDivisor = it },
-                        label = { Text("除数") },
-                        placeholder = { Text("1") },
+                        label = { Text(stringResource(R.string.add_provider_divisor_label)) },
+                        placeholder = { Text(stringResource(R.string.add_provider_divisor_placeholder)) },
                         singleLine = true,
                         modifier = Modifier.weight(1f),
                     )
                     OutlinedTextField(
                         value = customCurrency,
                         onValueChange = { customCurrency = it },
-                        label = { Text("通貨") },
-                        placeholder = { Text("USD") },
+                        label = { Text(stringResource(R.string.add_provider_currency_label)) },
+                        placeholder = { Text(stringResource(R.string.add_provider_currency_placeholder)) },
                         singleLine = true,
                         modifier = Modifier.weight(1f),
                     )
@@ -593,7 +631,7 @@ private fun ProviderCredentialForm(
                         FilterChip(
                             selected = region == reg,
                             onClick = { region = reg },
-                            label = { Text(reg.label, fontSize = 12.sp) },
+                            label = { Text(stringResource(reg.labelResId), fontSize = 12.sp) },
                         )
                     }
                 }
@@ -608,10 +646,10 @@ private fun ProviderCredentialForm(
                     ) {
                         Text(
                             text = when {
-                                provider == ProviderId.CURSOR || provider == ProviderId.GROK -> "API キー（crsr_...）/ トークン または 認証JSON"
-                                provider == ProviderId.COMMAND_CODE -> "API キー / Session Cookie / auth.json"
-                                provider.authMode == ProviderAuthMode.API_KEY -> "API キー"
-                                else -> "トークン または 認証JSON"
+                                provider == ProviderId.CURSOR || provider == ProviderId.GROK -> stringResource(R.string.add_provider_primary_label_cursor_grok)
+                                provider == ProviderId.COMMAND_CODE -> stringResource(R.string.add_provider_sub_command_code)
+                                provider.authMode == ProviderAuthMode.API_KEY -> stringResource(R.string.add_provider_primary_label_api_key)
+                                else -> stringResource(R.string.add_provider_primary_label_token_or_json)
                             },
                             color = colors.textSecondary,
                             fontSize = 12.sp,
@@ -626,7 +664,7 @@ private fun ProviderCredentialForm(
                         ) {
                             Icon(Icons.Outlined.ContentPaste, contentDescription = null, modifier = Modifier.size(14.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("貼り付け", fontSize = 11.sp)
+                            Text(stringResource(R.string.add_provider_paste), fontSize = 11.sp)
                         }
                     }
 
@@ -636,21 +674,44 @@ private fun ProviderCredentialForm(
                         placeholder = {
                             Text(
                                 when (provider) {
-                                    ProviderId.CURSOR, ProviderId.GROK -> "crsr_... / Bearer Token / 認証JSON全体"
-                                    ProviderId.COMMAND_CODE -> "user_... / Session Cookie / auth.json全体"
-                                    else -> "sk-... / Bearer Token / 認証JSON全体"
+                                    ProviderId.CURSOR, ProviderId.GROK -> stringResource(R.string.add_provider_primary_placeholder_cursor_grok)
+                                    ProviderId.COMMAND_CODE -> stringResource(R.string.add_provider_primary_placeholder_command_code)
+                                    else -> stringResource(R.string.add_provider_primary_placeholder_default)
                                 },
                                 fontSize = 12.sp,
                             )
                         },
                         maxLines = 5,
+                        visualTransformation = if (primaryCredentialVisible) {
+                            VisualTransformation.None
+                        } else {
+                            PasswordVisualTransformation()
+                        },
+                        trailingIcon = {
+                            IconButton(onClick = { primaryCredentialVisible = !primaryCredentialVisible }) {
+                                Icon(
+                                    imageVector = if (primaryCredentialVisible) {
+                                        Icons.Outlined.VisibilityOff
+                                    } else {
+                                        Icons.Outlined.Visibility
+                                    },
+                                    contentDescription = if (primaryCredentialVisible) {
+                                        stringResource(R.string.add_provider_hide_credentials)
+                                    } else {
+                                        stringResource(R.string.add_provider_show_credentials)
+                                    },
+                                    tint = colors.textSecondary,
+                                )
+                            }
+                        },
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
 
-                if (detectedHint != null) {
+                val detectedHintText = detectedHintResId?.let { stringResource(it) } ?: detectedHintFallback
+                if (detectedHintText != null) {
                     Text(
-                        text = detectedHint!!,
+                        text = detectedHintText,
                         color = colors.paceGreen,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
@@ -661,8 +722,30 @@ private fun ProviderCredentialForm(
                     OutlinedTextField(
                         value = refreshTokenInput,
                         onValueChange = { refreshTokenInput = it },
-                        label = { Text("Refresh Token（任意・JSON貼付時は自動抽出）") },
+                        label = { Text(stringResource(R.string.add_provider_refresh_token_label)) },
                         singleLine = true,
+                        visualTransformation = if (refreshTokenVisible) {
+                            VisualTransformation.None
+                        } else {
+                            PasswordVisualTransformation()
+                        },
+                        trailingIcon = {
+                            IconButton(onClick = { refreshTokenVisible = !refreshTokenVisible }) {
+                                Icon(
+                                    imageVector = if (refreshTokenVisible) {
+                                        Icons.Outlined.VisibilityOff
+                                    } else {
+                                        Icons.Outlined.Visibility
+                                    },
+                                    contentDescription = if (refreshTokenVisible) {
+                                        stringResource(R.string.add_provider_hide_refresh_token)
+                                    } else {
+                                        stringResource(R.string.add_provider_show_refresh_token)
+                                    },
+                                    tint = colors.textSecondary,
+                                )
+                            }
+                        },
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
@@ -674,9 +757,9 @@ private fun ProviderCredentialForm(
                         label = {
                             Text(
                                 when (provider) {
-                                    ProviderId.KIRO -> "profileArn（任意）"
-                                    ProviderId.ANTIGRAVITY -> "Project ID（任意・自動取得可）"
-                                    else -> "ChatGPT Account ID（任意）"
+                                    ProviderId.KIRO -> stringResource(R.string.add_provider_kiro_profile_arn_label)
+                                    ProviderId.ANTIGRAVITY -> stringResource(R.string.add_provider_antigravity_project_id_label)
+                                    else -> stringResource(R.string.add_provider_codex_account_id_label)
                                 },
                             )
                         },
@@ -686,13 +769,18 @@ private fun ProviderCredentialForm(
                 }
             }
             if (!errorMsg.isNullOrBlank()) {
+                val errorText = errorMsg!!
                 Surface(
+                    modifier = Modifier.clearAndSetSemantics {
+                        contentDescription = errorText
+                        liveRegion = LiveRegionMode.Assertive
+                    },
                     shape = RoundedCornerShape(8.dp),
                     color = colors.warningBg,
                     border = BorderStroke(1.dp, colors.warningBorder),
                 ) {
                     Text(
-                        text = errorMsg!!,
+                        text = errorText,
                         color = colors.paceRed,
                         fontSize = 12.sp,
                         modifier = Modifier.padding(12.dp),
@@ -714,7 +802,7 @@ private fun ProviderCredentialForm(
                             val trimmedHost = customHost.trim()
                             if (provider == ProviderId.OLLAMA) {
                                 if (trimmedHost.isEmpty()) {
-                                    errorMsg = "Ollama サーバー URL を入力してください（例: http://192.168.1.100:11434）"
+                                    errorMsg = context.getString(R.string.add_provider_error_ollama_url_required)
                                     return@launch
                                 }
                             }
@@ -722,11 +810,11 @@ private fun ProviderCredentialForm(
                                 if (!trimmedHost.startsWith("http://", ignoreCase = true) &&
                                     !trimmedHost.startsWith("https://", ignoreCase = true)
                                 ) {
-                                    errorMsg = "ベース URL を http:// または https:// から入力してください"
+                                    errorMsg = context.getString(R.string.add_provider_error_base_url_scheme)
                                     return@launch
                                 }
                                 if (customPreset == CustomBalancePreset.CUSTOM && customRemainingPath.isBlank()) {
-                                    errorMsg = "独自エンドポイントでは残高のドットパスを入力してください"
+                                    errorMsg = context.getString(R.string.add_provider_error_remaining_path_required)
                                     return@launch
                                 }
                             }
@@ -734,7 +822,7 @@ private fun ProviderCredentialForm(
                                 primaryInput.isBlank() &&
                                 refreshTokenInput.isBlank()
                             ) {
-                                errorMsg = "APIキーまたは認証トークンを入力してください"
+                                errorMsg = context.getString(R.string.add_provider_error_credentials_required)
                                 return@launch
                             }
 
@@ -742,7 +830,7 @@ private fun ProviderCredentialForm(
                                 !trimmedHost.startsWith("http://", ignoreCase = true) &&
                                 !trimmedHost.startsWith("https://", ignoreCase = true)
                             ) {
-                                "http://$trimmedHost"
+                                "https://$trimmedHost"
                             } else {
                                 trimmedHost
                             }
@@ -781,7 +869,7 @@ private fun ProviderCredentialForm(
                                     if (res.isSuccess) {
                                         onBack()
                                     } else {
-                                        errorMsg = res.exceptionOrNull()?.message ?: "接続テストに失敗しました"
+                                        errorMsg = res.exceptionOrNull()?.message ?: context.getString(R.string.add_provider_connection_test_failed)
                                     }
                                 } else {
                                     onUpdate(editingAccount.id, alias, region, effectiveHost, secretToSave, customConfig)
@@ -790,7 +878,7 @@ private fun ProviderCredentialForm(
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (e: Exception) {
-                                errorMsg = e.message?.takeIf { it.isNotBlank() } ?: "認証情報の解析に失敗しました"
+                                errorMsg = e.message?.takeIf { it.isNotBlank() } ?: context.getString(R.string.add_provider_error_parse_failed)
                             } finally {
                                 isSubmitting = false
                             }
@@ -798,11 +886,25 @@ private fun ProviderCredentialForm(
                     },
                 ) {
                     if (isSubmitting) {
-                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = colors.textPrimary)
+                        val checkingDescription = stringResource(R.string.add_provider_checking_connection)
+                        CircularProgressIndicator(
+                            modifier = Modifier
+                                .size(18.dp)
+                                .semantics { contentDescription = checkingDescription },
+                            strokeWidth = 2.dp,
+                            color = colors.textPrimary,
+                        )
                         Spacer(Modifier.width(8.dp))
-                        Text("接続を確認中...")
+                        Text(checkingDescription)
                     } else {
-                        Text(if (editingAccount == null) "接続テストして追加" else "保存して再取得", fontWeight = FontWeight.SemiBold)
+                        Text(
+                            if (editingAccount == null) {
+                                stringResource(R.string.add_provider_test_and_add)
+                            } else {
+                                stringResource(R.string.add_provider_save_and_refetch)
+                            },
+                            fontWeight = FontWeight.SemiBold,
+                        )
                     }
                 }
             }
@@ -826,6 +928,7 @@ private fun AntigravityGoogleLoginCard(
     onPasteManualCallback: () -> Unit,
 ) {
     val colors = LocalOtuColors.current
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var clientIdInput by remember(clientSettings.clientId) { mutableStateOf(clientSettings.clientId) }
     var clientSecretInput by remember(clientSettings.clientSecret) { mutableStateOf(clientSettings.clientSecret) }
@@ -852,7 +955,7 @@ private fun AntigravityGoogleLoginCard(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(
-                text = "Google アカウントでログイン",
+                text = stringResource(R.string.add_provider_google_login_title),
                 color = colors.textPrimary,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -860,14 +963,14 @@ private fun AntigravityGoogleLoginCard(
             val subtitle = when (oauthState) {
                 is AntigravityOAuthUiState.WaitingForBrowser ->
                     if (oauthState.localServerActive) {
-                        "ブラウザでログインを完了するとアプリに自動で戻ります。"
+                        stringResource(R.string.add_provider_google_login_subtitle_auto)
                     } else {
-                        "待機ポートが使用中のため、ログイン後の URL を下に貼り付けてください。"
+                        stringResource(R.string.add_provider_google_login_subtitle_port_busy)
                     }
                 is AntigravityOAuthUiState.ExchangingToken ->
-                    "トークンとプロジェクト情報を取得しています..."
+                    stringResource(R.string.add_provider_google_login_subtitle_exchanging)
                 else ->
-                    "ブラウザで Google にログインし、トークンとプロジェクト ID を自動取得します。"
+                    stringResource(R.string.add_provider_google_login_subtitle_default)
             }
             Text(subtitle, color = colors.textSecondary, fontSize = 12.sp, lineHeight = 17.sp)
 
@@ -880,9 +983,16 @@ private fun AntigravityGoogleLoginCard(
                         shape = RoundedCornerShape(8.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = colors.accent),
                     ) {
-                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = colors.textPrimary)
+                        val completingDescription = stringResource(R.string.add_provider_google_login_completing)
+                        CircularProgressIndicator(
+                            modifier = Modifier
+                                .size(16.dp)
+                                .semantics { contentDescription = completingDescription },
+                            strokeWidth = 2.dp,
+                            color = colors.textPrimary,
+                        )
                         Spacer(Modifier.width(8.dp))
-                        Text("認証を完了中...", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text(completingDescription, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
                 isWaiting -> {
@@ -898,26 +1008,26 @@ private fun AntigravityGoogleLoginCard(
                         ) {
                             Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null, modifier = Modifier.size(15.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("ブラウザを再度開く", fontSize = 12.sp)
+                            Text(stringResource(R.string.add_provider_google_login_reopen_browser), fontSize = 12.sp)
                         }
                         OutlinedButton(
                             onClick = onCancelLogin,
                             shape = RoundedCornerShape(8.dp),
                             border = BorderStroke(1.dp, colors.border),
                         ) {
-                            Text("キャンセル", fontSize = 12.sp)
+                            Text(stringResource(R.string.common_cancel), fontSize = 12.sp)
                         }
                     }
 
                     Text(
-                        text = "自動で戻らない場合はリダイレクト後の URL を貼り付け",
+                        text = stringResource(R.string.add_provider_google_login_manual_callback_hint),
                         color = colors.textMuted,
                         fontSize = 11.sp,
                     )
                     OutlinedTextField(
                         value = manualCallbackInput,
                         onValueChange = onManualCallbackChange,
-                        placeholder = { Text("http://localhost:51121/oauth-callback?code=...", fontSize = 11.sp) },
+                        placeholder = { Text(stringResource(R.string.add_provider_oauth_callback_placeholder), fontSize = 11.sp) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -932,7 +1042,7 @@ private fun AntigravityGoogleLoginCard(
                         ) {
                             Icon(Icons.Outlined.ContentPaste, contentDescription = null, modifier = Modifier.size(14.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("貼り付け", fontSize = 12.sp)
+                            Text(stringResource(R.string.add_provider_paste), fontSize = 12.sp)
                         }
                         Button(
                             onClick = onSubmitManualCallback,
@@ -941,7 +1051,7 @@ private fun AntigravityGoogleLoginCard(
                             colors = ButtonDefaults.buttonColors(containerColor = colors.accent),
                             modifier = Modifier.weight(1f),
                         ) {
-                            Text("URL から認証を完了", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            Text(stringResource(R.string.add_provider_google_login_submit_callback), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
@@ -957,10 +1067,10 @@ private fun AntigravityGoogleLoginCard(
                         Spacer(Modifier.width(8.dp))
                         Text(
                             text = when {
-                                !hasConfiguredClient -> "先に OAuth Client ID / Secret を設定"
-                                clientSettingsAreDirty -> "OAuth設定を保存してください"
-                                isEditing -> "Google で再ログイン"
-                                else -> "Google でログイン"
+                                !hasConfiguredClient -> stringResource(R.string.add_provider_google_login_configure_first)
+                                clientSettingsAreDirty -> stringResource(R.string.add_provider_google_login_save_oauth_first)
+                                isEditing -> stringResource(R.string.add_provider_google_login_relogin)
+                                else -> stringResource(R.string.add_provider_google_login_login)
                             },
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -979,9 +1089,9 @@ private fun AntigravityGoogleLoginCard(
             ) {
                 Text(
                     text = if (hasConfiguredClient) {
-                        "カスタム OAuth クライアント設定（任意）"
+                        stringResource(R.string.add_provider_oauth_custom_settings_title)
                     } else {
-                        "OAuth クライアント設定（必須）"
+                        stringResource(R.string.add_provider_oauth_required_settings_title)
                     },
                     color = if (hasConfiguredClient) colors.textSecondary else colors.textPrimary,
                     fontSize = 12.sp,
@@ -999,11 +1109,11 @@ private fun AntigravityGoogleLoginCard(
                 Text(
                     text = when {
                         !hasConfiguredClient ->
-                            "このビルドには既定の Antigravity OAuth クライアントが組み込まれていないため、Google Cloud Console の OAuth Client ID / Secret を入力・保存してください（端末に暗号化保存されます）。"
+                            stringResource(R.string.add_provider_oauth_no_default_client_note)
                         hasBuiltInClient ->
-                            "通常は変更不要です。独自の Google Cloud Console OAuth クライアントを使う場合のみ入力してください（端末に暗号化保存されます）。"
+                            stringResource(R.string.add_provider_oauth_builtin_client_note)
                         else ->
-                            "保存済みのカスタム OAuth クライアントを使用してログインします。変更する場合は新しい値を入力して保存してください。"
+                            stringResource(R.string.add_provider_oauth_saved_client_note)
                     },
                     color = colors.textSecondary,
                     fontSize = 11.sp,
@@ -1015,7 +1125,7 @@ private fun AntigravityGoogleLoginCard(
                         clientIdInput = it
                         clientSettingsMessage = null
                     },
-                    label = { Text("OAuth Client ID") },
+                    label = { Text(stringResource(R.string.add_provider_oauth_client_id_label)) },
                     singleLine = true,
                     enabled = !isWaiting && !isExchanging && !isSavingClientSettings,
                     modifier = Modifier.fillMaxWidth(),
@@ -1026,7 +1136,7 @@ private fun AntigravityGoogleLoginCard(
                         clientSecretInput = it
                         clientSettingsMessage = null
                     },
-                    label = { Text("OAuth Client Secret") },
+                    label = { Text(stringResource(R.string.add_provider_oauth_client_secret_label)) },
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
                     enabled = !isWaiting && !isExchanging && !isSavingClientSettings,
@@ -1039,9 +1149,9 @@ private fun AntigravityGoogleLoginCard(
                             clientSettingsMessage = null
                             try {
                                 onSaveClientSettings(clientIdInput, clientSecretInput)
-                                clientSettingsMessage = "OAuth 設定をこの端末に保存しました。"
+                                clientSettingsMessage = context.getString(R.string.add_provider_oauth_settings_saved)
                             } catch (err: Exception) {
-                                clientSettingsMessage = err.message ?: "OAuth 設定を保存できませんでした。"
+                                clientSettingsMessage = err.message ?: context.getString(R.string.add_provider_oauth_settings_save_failed)
                             } finally {
                                 isSavingClientSettings = false
                             }
@@ -1052,7 +1162,11 @@ private fun AntigravityGoogleLoginCard(
                     colors = ButtonDefaults.buttonColors(containerColor = colors.elevatedSurface),
                 ) {
                     Text(
-                        text = if (isSavingClientSettings) "保存中..." else "OAuth設定を保存",
+                        text = if (isSavingClientSettings) {
+                            stringResource(R.string.add_provider_oauth_settings_saving)
+                        } else {
+                            stringResource(R.string.add_provider_oauth_settings_save)
+                        },
                         color = colors.textPrimary,
                         fontSize = 12.sp,
                     )
@@ -1061,7 +1175,7 @@ private fun AntigravityGoogleLoginCard(
                     Text(clientSettingsMessage!!, color = colors.textSecondary, fontSize = 11.sp)
                 }
                 Text(
-                    text = "Google OAuth のリダイレクトURIは ${AntigravityOAuthConfig.REDIRECT_URI} を使用します。",
+                    text = stringResource(R.string.add_provider_oauth_redirect_uri_note_format, AntigravityOAuthConfig.REDIRECT_URI),
                     color = colors.textMuted,
                     fontSize = 10.sp,
                 )

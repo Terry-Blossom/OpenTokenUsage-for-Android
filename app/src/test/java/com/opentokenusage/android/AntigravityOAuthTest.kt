@@ -257,7 +257,7 @@ class AntigravityOAuthTest {
 
     @Test
     fun callbackServerIgnoresFaviconAndCapturesOAuthCallback() = runTest {
-        val callbackServer = AntigravityOAuthCallbackServer(port = 0)
+        val callbackServer = AntigravityOAuthCallbackServer(port = 0, expectedState = "st_abc")
         assertTrue(callbackServer.start(this))
         try {
             val port = callbackServer.boundPort

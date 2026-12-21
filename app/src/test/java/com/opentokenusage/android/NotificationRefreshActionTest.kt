@@ -1,6 +1,5 @@
 package com.opentokenusage.android
 
-import com.opentokenusage.android.util.NotificationHelper
 import com.opentokenusage.android.util.NotificationRefreshReceiver
 import com.opentokenusage.android.util.handleNotificationRefreshAction
 import com.opentokenusage.android.util.isRefreshNowAction
@@ -10,6 +9,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+// The refresh action label now comes from R.string.notification_action_refresh_now
+// ("今すぐ更新" in values-ja); LocalizationResourcesTest verifies the Japanese wording.
 class NotificationRefreshActionTest {
     @Test
     fun matchesOnlyRefreshNowAction() {
@@ -17,7 +18,6 @@ class NotificationRefreshActionTest {
         assertFalse(isRefreshNowAction(null))
         assertFalse(isRefreshNowAction(""))
         assertFalse(isRefreshNowAction("com.opentokenusage.android.action.OTHER"))
-        assertEquals("今すぐ更新", NotificationHelper.ACTION_REFRESH_NOW_LABEL)
     }
 
     @Test

@@ -82,6 +82,8 @@ class QuickSettingsTileTest {
             snapshots = snapshots,
             displayMode = UsageDisplayMode.LEFT,
             isRefreshing = false,
+            tileLabel = JAPANESE_TILE_LABEL,
+            strings = japaneseQuickSettingsTileStrings,
         )
         assertEquals("AI使用率", leftMode.label)
         assertEquals("Claude 残り 25%", leftMode.subtitle)
@@ -91,6 +93,8 @@ class QuickSettingsTileTest {
             snapshots = snapshots,
             displayMode = UsageDisplayMode.USED,
             isRefreshing = false,
+            tileLabel = JAPANESE_TILE_LABEL,
+            strings = japaneseQuickSettingsTileStrings,
         )
         assertEquals("Claude 75% 使用", usedMode.subtitle)
         assertTrue(usedMode.active)
@@ -102,6 +106,8 @@ class QuickSettingsTileTest {
             snapshots = emptyList(),
             displayMode = UsageDisplayMode.LEFT,
             isRefreshing = true,
+            tileLabel = JAPANESE_TILE_LABEL,
+            strings = japaneseQuickSettingsTileStrings,
         )
         assertEquals("更新中...", refreshing.subtitle)
         assertTrue(refreshing.active)
@@ -110,6 +116,8 @@ class QuickSettingsTileTest {
             snapshots = emptyList(),
             displayMode = UsageDisplayMode.LEFT,
             isRefreshing = false,
+            tileLabel = JAPANESE_TILE_LABEL,
+            strings = japaneseQuickSettingsTileStrings,
         )
         assertEquals("未接続", empty.subtitle)
         assertFalse(empty.active)
@@ -125,6 +133,8 @@ class QuickSettingsTileTest {
             snapshots = listOf(pendingSnapshot),
             displayMode = UsageDisplayMode.LEFT,
             isRefreshing = false,
+            tileLabel = JAPANESE_TILE_LABEL,
+            strings = japaneseQuickSettingsTileStrings,
         )
         assertEquals("タップして更新", pending.subtitle)
         assertFalse(pending.active)

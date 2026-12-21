@@ -5,6 +5,7 @@ import com.opentokenusage.android.data.update.GitHubAsset
 import com.opentokenusage.android.data.update.fetchLatestRelease
 import com.opentokenusage.android.data.update.isNewerVersion
 import com.opentokenusage.android.data.update.selectReleaseApkAsset
+import kotlinx.coroutines.test.runTest
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -76,7 +77,7 @@ class AppUpdateVersionTest {
     }
 
     @Test
-    fun fetchLatestReleaseSkipsUnsignedApkAndPicksSignedApk() {
+    fun fetchLatestReleaseSkipsUnsignedApkAndPicksSignedApk() = runTest {
         val server = MockWebServer()
         server.start()
         try {
@@ -99,8 +100,13 @@ class AppUpdateVersionTest {
                         },
                         {
                           "name": "OpenTokenUsage-0.3.0.apk",
-                          "browser_download_url": "https://example.com/OpenTokenUsage-0.3.0.apk",
+                          "browser_download_url": "https://github.com/Terry-Blossom/OpenTokenUsage-for-Android/releases/download/v0.3.0/OpenTokenUsage-0.3.0.apk",
                           "size": 2500
+                        },
+                        {
+                          "name": "SHA256SUMS.txt",
+                          "browser_download_url": "https://github.com/Terry-Blossom/OpenTokenUsage-for-Android/releases/download/v0.3.0/SHA256SUMS.txt",
+                          "size": 128
                         }
                       ]
                     }
@@ -114,7 +120,14 @@ class AppUpdateVersionTest {
             )
             assertNotNull(update)
             assertEquals("0.3.0", update?.versionName)
-            assertEquals("https://example.com/OpenTokenUsage-0.3.0.apk", update?.apkUrl)
+            assertEquals(
+                "https://github.com/Terry-Blossom/OpenTokenUsage-for-Android/releases/download/v0.3.0/OpenTokenUsage-0.3.0.apk",
+                update?.apkUrl,
+            )
+            assertEquals(
+                "https://github.com/Terry-Blossom/OpenTokenUsage-for-Android/releases/download/v0.3.0/SHA256SUMS.txt",
+                update?.checksumsUrl,
+            )
             assertEquals(2500L, update?.apkSizeBytes)
 
             // When only unsigned APK is attached, check fails cleanly with IOException.

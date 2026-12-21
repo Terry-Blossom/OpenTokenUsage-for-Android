@@ -3,13 +3,16 @@ package com.opentokenusage.android.data.repository
 import android.content.Context
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.updateAll
+import com.opentokenusage.android.R
 import com.opentokenusage.android.data.auth.AntigravityOAuthSettingsStore
 import com.opentokenusage.android.data.network.ProviderHttpSupport
 import com.opentokenusage.android.data.network.ProviderProbeException
+import com.opentokenusage.android.data.network.ProviderStrings
 import com.opentokenusage.android.data.network.ProviderStatusClient
 import com.opentokenusage.android.data.network.clients.ProviderClientRegistry
 import com.opentokenusage.android.data.network.doubleOrNull
 import com.opentokenusage.android.data.network.objOrNull
+import com.opentokenusage.android.data.network.runCatchingCancellable
 import com.opentokenusage.android.data.storage.AccountSecretsStore
 import com.opentokenusage.android.data.storage.AlertDedupeState
 import com.opentokenusage.android.data.storage.FxRateCache
@@ -43,6 +46,7 @@ import com.opentokenusage.android.widget.UsageOverviewWidget
 import com.opentokenusage.android.widget.UsageSingleWidget
 import com.opentokenusage.android.widget.UsageStatusStripWidget
 import com.opentokenusage.android.worker.UsageRefreshScheduler
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -52,6 +56,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -74,12 +79,15 @@ class UsageRepository(
     private val clientRegistry: ProviderClientRegistry,
     private val notificationHelper: NotificationHelper,
     private val statusClient: ProviderStatusClient = ProviderStatusClient(httpClient),
+    private val strings: ProviderStrings = ProviderStrings.from(context),
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val perAccountLocks = ConcurrentHashMap<String, Mutex>()
     private val smartRefreshStates = ConcurrentHashMap<String, SmartRefreshState>()
     private val refreshAllLock = Mutex()
     private val initMutex = Mutex()
+    private val stateMutex = Mutex()
+    private val alertStateMutex = Mutex()
     private val widgetUpdates = WidgetUpdateBatcher()
     @Volatile private var initialized = false
 
@@ -222,6 +230,8 @@ class UsageRepository(
         val probeResult = if (verifyFirst) {
             try {
                 clientRegistry.clientFor(providerId.id).probe(newAccount, secret, now)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 return Result.failure(e)
             }
@@ -315,10 +325,10 @@ class UsageRepository(
         stores.deleteAccountHistory(accountId)
         stores.delete(accountId)
 
-        val currentSnaps = _snapshots.value.toMutableMap()
-        currentSnaps.remove(accountId)
-        _snapshots.value = currentSnaps
-        stores.saveSnapshots(currentSnaps)
+        stateMutex.withLock {
+            _snapshots.update { it - accountId }
+            stores.saveSnapshots(_snapshots.value)
+        }
 
         if (_settings.value.accountAlertThresholds.containsKey(accountId)) {
             val cleanedSettings = _settings.value.withAccountAlertThresholds(accountId, null)
@@ -351,7 +361,7 @@ class UsageRepository(
     /** Imports AppSettings and non-secret account metadata from versioned JSON without touching secrets. */
     suspend fun importSettingsBackupJson(rawJson: String): Result<SettingsBackupImportSummary> {
         initialize()
-        val payload = SettingsBackupCodec.importJson(rawJson).getOrElse { return Result.failure(it) }
+        val payload = SettingsBackupCodec.importJson(rawJson, strings).getOrElse { return Result.failure(it) }
         val merged = SettingsBackupCodec.mergeBackup(
             currentAccounts = _accounts.value,
             currentSettings = _settings.value,
@@ -512,7 +522,10 @@ class UsageRepository(
                     if (isManual) {
                         markErrorStale(
                             account = account,
-                            errorMsg = "レート制限中（あと${UsageDisplayFormatter.formatDurationJa(gate.waitMs)}待機）",
+                            errorMsg = strings.get(
+                                R.string.repo_error_rate_limited_format,
+                                UsageDisplayFormatter.formatDurationJa(gate.waitMs, strings),
+                            ),
                             nowMs = now,
                             errorIsAuth = false,
                             errorStatusCode = 429,
@@ -546,6 +559,8 @@ class UsageRepository(
                     )
                     updateWidgetsInlineIfAllowed()
                     true
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: ProviderProbeException) {
                     val serviceStatus = statusDeferred?.await() ?: refreshProviderStatus(account.providerId)
                     val rateLimitDelayMs = if (e.statusCode == 429 && e.retryAfterMs != null) {
@@ -580,7 +595,7 @@ class UsageRepository(
                     )
                     markErrorStale(
                         account = account,
-                        errorMsg = e.message ?: "取得エラー",
+                        errorMsg = e.message ?: strings.get(R.string.repo_error_fetch_failed),
                         nowMs = now,
                         errorIsAuth = false,
                         errorStatusCode = null,
@@ -618,11 +633,11 @@ class UsageRepository(
     }
 
     private suspend fun refreshProviderStatus(providerId: String): ProviderServiceStatus? {
-        val fetched = runCatching { statusClient.fetchStatus(providerId) }.getOrNull()
+        val fetched = runCatchingCancellable { statusClient.fetchStatus(providerId) }.getOrNull()
         if (fetched != null) {
-            val updated = _serviceStatuses.value.toMutableMap()
-            updated[providerId] = fetched
-            _serviceStatuses.value = updated
+            stateMutex.updateStateMap(_serviceStatuses) { current ->
+                current + (providerId to fetched)
+            }
             return fetched
         }
         return _serviceStatuses.value[providerId]
@@ -651,12 +666,14 @@ class UsageRepository(
             serviceStatus = serviceStatus,
         )
 
-        val currentMap = _snapshots.value.toMutableMap()
-        val previous = currentMap[account.id]
-        currentMap[account.id] = snap
-
-        _snapshots.value = currentMap
-        stores.saveSnapshots(currentMap)
+        var previous: ProviderSnapshot? = null
+        stateMutex.updateStateMap(
+            flow = _snapshots,
+            persist = { stores.saveSnapshots(it) },
+        ) { currentMap ->
+            previous = currentMap[account.id]
+            currentMap + (account.id to snap)
+        }
 
         val historyEntries = result.lines.filterIsInstance<MetricLine.Progress>().map { p ->
             UsageHistoryEntry(
@@ -666,20 +683,25 @@ class UsageRepository(
             )
         }
         if (historyEntries.isNotEmpty()) {
-            stores.appendHistory(account.id, historyEntries)
-            _history.value = stores.loadHistory()
+            stateMutex.withLock {
+                stores.appendHistory(account.id, historyEntries)
+                val loadedHistory = stores.loadHistory()
+                _history.update { loadedHistory }
+            }
         }
 
-        val currentAlerts = stores.loadAlertState()
-        var updatedDedupe = notificationHelper.evaluateAndNotify(
-            previous = previous,
-            current = snap,
-            settings = _settings.value,
-            dedupeMap = currentAlerts.lastAlertKeys,
-            nowMs = nowMs,
-        )
-        if (updatedDedupe != currentAlerts.lastAlertKeys) {
-            stores.saveAlertState(AlertDedupeState(updatedDedupe))
+        alertStateMutex.withLock {
+            val currentAlerts = stores.loadAlertState()
+            val updatedDedupe = notificationHelper.evaluateAndNotify(
+                previous = previous,
+                current = snap,
+                settings = _settings.value,
+                dedupeMap = currentAlerts.lastAlertKeys,
+                nowMs = nowMs,
+            )
+            if (updatedDedupe != currentAlerts.lastAlertKeys) {
+                stores.saveAlertState(AlertDedupeState(updatedDedupe))
+            }
         }
         return snap
     }
@@ -692,31 +714,34 @@ class UsageRepository(
         errorStatusCode: Int? = null,
         serviceStatus: ProviderServiceStatus? = _serviceStatuses.value[account.providerId],
     ) {
-        val currentMap = _snapshots.value.toMutableMap()
-        val existing = currentMap[account.id]
-        val provider = ProviderId.fromId(account.providerId)
-        val effectiveStatus = serviceStatus ?: existing?.serviceStatus
-        currentMap[account.id] = existing?.copy(
-            errorMessage = errorMsg,
-            errorIsAuth = errorIsAuth,
-            errorStatusCode = errorStatusCode,
-            isStale = existing.lines.isNotEmpty(),
-            serviceStatus = effectiveStatus,
-        ) ?: ProviderSnapshot(
-            accountId = account.id,
-            providerId = account.providerId,
-            displayName = provider?.displayName ?: account.providerId,
-            accountLabel = account.label,
-            lines = emptyList(),
-            fetchedAtMs = nowMs,
-            errorMessage = errorMsg,
-            errorIsAuth = errorIsAuth,
-            errorStatusCode = errorStatusCode,
-            isStale = false,
-            serviceStatus = effectiveStatus,
-        )
-        _snapshots.value = currentMap
-        stores.saveSnapshots(currentMap)
+        stateMutex.updateStateMap(
+            flow = _snapshots,
+            persist = { stores.saveSnapshots(it) },
+        ) { currentMap ->
+            val existing = currentMap[account.id]
+            val provider = ProviderId.fromId(account.providerId)
+            val effectiveStatus = serviceStatus ?: existing?.serviceStatus
+            val updated = existing?.copy(
+                errorMessage = errorMsg,
+                errorIsAuth = errorIsAuth,
+                errorStatusCode = errorStatusCode,
+                isStale = existing.lines.isNotEmpty(),
+                serviceStatus = effectiveStatus,
+            ) ?: ProviderSnapshot(
+                accountId = account.id,
+                providerId = account.providerId,
+                displayName = provider?.displayName ?: account.providerId,
+                accountLabel = account.label,
+                lines = emptyList(),
+                fetchedAtMs = nowMs,
+                errorMessage = errorMsg,
+                errorIsAuth = errorIsAuth,
+                errorStatusCode = errorStatusCode,
+                isStale = false,
+                serviceStatus = effectiveStatus,
+            )
+            currentMap + (account.id to updated)
+        }
     }
 
     private suspend fun maybeRefreshFxRates() {
@@ -726,8 +751,8 @@ class UsageRepository(
         val now = System.currentTimeMillis()
         if (cache.rates.isNotEmpty() && now - cache.updatedAtMs < 12L * 3600_000L) return
 
-        val resp = runCatching {
-            ProviderHttpSupport.get(httpClient, "https://open.er-api.com/v6/latest/USD")
+        val resp = runCatchingCancellable {
+            ProviderHttpSupport.get(httpClient, "https://open.er-api.com/v6/latest/USD", strings = strings)
         }.getOrNull() ?: return
         if (resp.statusCode !in 200..299) return
         val ratesObj = ProviderHttpSupport.tryParseObject(resp.bodyText)?.objOrNull("rates") ?: return
@@ -736,8 +761,10 @@ class UsageRepository(
             ratesObj.doubleOrNull(key)?.takeIf { it > 0.0 }?.let { parsed[key] = it }
         }
         if (parsed.isNotEmpty()) {
-            _fxRates.value = parsed
-            stores.saveFxCache(FxRateCache(parsed, now))
+            stateMutex.withLock {
+                _fxRates.update { parsed }
+                stores.saveFxCache(FxRateCache(parsed, now))
+            }
         }
     }
 
@@ -776,22 +803,22 @@ class UsageRepository(
     suspend fun updateWidgets() {
         val appContext = context.applicationContext
         val widgetManager = GlanceAppWidgetManager(appContext)
-        runCatching {
+        runCatchingCancellable {
             if (widgetManager.getGlanceIds(UsageOverviewWidget::class.java).isNotEmpty()) {
                 UsageOverviewWidget().updateAll(appContext)
             }
         }
-        runCatching {
+        runCatchingCancellable {
             if (widgetManager.getGlanceIds(UsageSingleWidget::class.java).isNotEmpty()) {
                 UsageSingleWidget().updateAll(appContext)
             }
         }
-        runCatching {
+        runCatchingCancellable {
             if (widgetManager.getGlanceIds(UsageStatusStripWidget::class.java).isNotEmpty()) {
                 UsageStatusStripWidget().updateAll(appContext)
             }
         }
-        runCatching {
+        runCatchingCancellable {
             if (widgetManager.getGlanceIds(UsageMiniWidget::class.java).isNotEmpty()) {
                 UsageMiniWidget().updateAll(appContext)
             }
@@ -805,6 +832,22 @@ class UsageRepository(
     private suspend fun updateWidgetsInlineIfAllowed() {
         if (widgetUpdates.shouldUpdateInline()) updateWidgets()
     }
+}
+
+/**
+ * Serializes a read-modify-write of [flow] together with its disk persistence so concurrent
+ * refresh coroutines cannot overwrite each other's entries. Callers sharing a flow must use
+ * the same [Mutex].
+ */
+internal suspend fun <K, V> Mutex.updateStateMap(
+    flow: MutableStateFlow<Map<K, V>>,
+    persist: suspend (Map<K, V>) -> Unit = {},
+    transform: (Map<K, V>) -> Map<K, V>,
+): Map<K, V> = withLock {
+    flow.update(transform)
+    val updated = flow.value
+    persist(updated)
+    updated
 }
 
 /** Provider ids retired from the app that must be purged from saved accounts/snapshots. */

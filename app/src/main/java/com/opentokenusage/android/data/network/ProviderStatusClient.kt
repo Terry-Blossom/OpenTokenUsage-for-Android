@@ -2,6 +2,7 @@ package com.opentokenusage.android.data.network
 
 import com.opentokenusage.android.domain.model.ProviderId
 import com.opentokenusage.android.domain.model.ProviderServiceStatus
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -68,18 +69,22 @@ class ProviderStatusClient(
 
     private suspend fun requestStatus(baseUrl: String, nowMs: Long): ProviderServiceStatus? =
         withContext(Dispatchers.IO) {
-            runCatching {
+            try {
                 val request = Request.Builder()
                     .url("$baseUrl/api/v2/status.json")
                     .header("User-Agent", USER_AGENT)
                     .get()
                     .build()
-                client.newCall(request).execute().use { response ->
+                client.newCall(request).awaitResponse().use { response ->
                     if (!response.isSuccessful) return@use null
-                    val body = response.body?.string().orEmpty()
+                    val body = response.readBodyTextLimited()
                     ProviderServiceStatus.parseStatusJson(body, checkedAtMs = nowMs)
                 }
-            }.getOrNull()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
         }
 
     private fun normalizeKey(providerId: String): String? =

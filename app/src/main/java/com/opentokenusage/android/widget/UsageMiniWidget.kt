@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.ColorFilter
@@ -29,6 +28,8 @@ import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.layout.size
+import androidx.glance.semantics.contentDescription
+import androidx.glance.semantics.semantics
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
@@ -39,16 +40,14 @@ import com.opentokenusage.android.R
 import com.opentokenusage.android.domain.logic.PaceTier
 import com.opentokenusage.android.domain.logic.UsageDisplayFormatter
 import com.opentokenusage.android.domain.model.AppSettings
-import com.opentokenusage.android.domain.model.AppThemeMode
 import com.opentokenusage.android.domain.model.ProviderSnapshot
 import com.opentokenusage.android.domain.model.UsageDisplayMode
 import com.opentokenusage.android.ui.theme.ProviderVisuals
 import com.opentokenusage.android.util.selectStatusStripLines
 import com.opentokenusage.android.util.usageStatusIconColor
 import com.opentokenusage.android.util.usageStatusTextColor
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 internal data class MiniWidgetDisplay(
     val providerId: String?,
@@ -64,13 +63,14 @@ internal fun buildMiniWidgetDisplay(
     snapshot: ProviderSnapshot?,
     boundAccountId: String?,
     displayMode: UsageDisplayMode,
+    needsSetupLabel: String,
 ): MiniWidgetDisplay {
     if (snapshot == null) {
         val unbound = boundAccountId == null
         return MiniWidgetDisplay(
             providerId = null,
             displayName = null,
-            valueText = if (unbound) "設定" else "--",
+            valueText = if (unbound) needsSetupLabel else "--",
             usedFraction = null,
             needsConfiguration = unbound,
             hasError = false,
@@ -111,6 +111,23 @@ internal fun buildMiniWidgetDisplay(
 class UsageMiniWidget : GlanceAppWidget() {
     override val sizeMode: SizeMode = SizeMode.Exact
 
+    // Runs inside Glance's goAsync()-protected deletion coroutine, so the binding cleanup
+    // survives the broadcast finishing without consuming the receiver's single PendingResult.
+    override suspend fun onDelete(context: Context, glanceId: GlanceId) {
+        val app = context.applicationContext as? OpenTokenUsageApp
+        if (app != null) {
+            val appWidgetId = runCatching {
+                GlanceAppWidgetManager(context).getAppWidgetId(glanceId)
+            }.getOrNull()
+            if (appWidgetId != null) {
+                withContext(Dispatchers.IO) {
+                    app.container.repository.removeWidgetBindings(intArrayOf(appWidgetId))
+                }
+            }
+        }
+        super.onDelete(context, glanceId)
+    }
+
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val app = context.applicationContext as? OpenTokenUsageApp
         val repo = app?.container?.repository
@@ -129,6 +146,7 @@ class UsageMiniWidget : GlanceAppWidget() {
             snapshot = selectedSnapshot,
             boundAccountId = boundAccountId,
             displayMode = settings.displayMode,
+            needsSetupLabel = context.getString(R.string.widget_mini_needs_setup),
         )
         val isDark = WidgetPalette.isDarkStatic(context, settings.themeMode)
 
@@ -154,8 +172,38 @@ private fun MiniWidgetContent(
 ) {
     val themeMode = settings.themeMode
     val mutedColor = WidgetPalette.textMuted(themeMode)
-    val baseTextColor = if (isDark) Color(0xFFFFFFFF).toArgb() else Color(0xFF1A1A1A).toArgb()
-    val backgroundArgb = miniWidgetBackground(themeMode, isDark)
+    val baseTextColor = WidgetPalette.baseTextColor(isDark)
+    val backgroundArgb = WidgetPalette.backgroundArgb(themeMode, isDark)
+    val a11yDescription = buildString {
+        val providerId = display.providerId
+        if (providerId == null) {
+            append(context.getString(R.string.app_name))
+            append(", ")
+            append(
+                context.getString(
+                    if (display.needsConfiguration) R.string.widget_mini_needs_setup else R.string.widget_single_no_data,
+                ),
+            )
+        } else {
+            append(display.displayName.orEmpty())
+            append(", ")
+            append(
+                when {
+                    display.usedFraction != null -> if (settings.displayMode == UsageDisplayMode.LEFT) {
+                        context.getString(R.string.widget_percent_remaining_format, display.valueText)
+                    } else {
+                        context.getString(R.string.widget_percent_used_format, display.valueText)
+                    }
+                    display.hasError -> context.getString(R.string.widget_error_label)
+                    else -> context.getString(R.string.widget_single_no_data)
+                },
+            )
+            display.secondaryText?.let { secondary ->
+                append(", ")
+                append(secondary)
+            }
+        }
+    }
 
     val configIntent = Intent(context, WidgetConfigureActivity::class.java).apply {
         if (appWidgetId != null) putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
@@ -171,6 +219,7 @@ private fun MiniWidgetContent(
             .fillMaxSize()
             .background(WidgetPalette.bg(themeMode))
             .cornerRadius(16.dp)
+            .semantics { contentDescription = a11yDescription }
             .clickable(actionStartActivity(clickIntent))
             .padding(4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -180,7 +229,7 @@ private fun MiniWidgetContent(
         if (providerId != null) {
             Image(
                 provider = ImageProvider(ProviderVisuals.iconRes(providerId)),
-                contentDescription = display.displayName,
+                contentDescription = null,
                 colorFilter = ColorFilter.tint(
                     ColorProvider(Color(usageStatusIconColor(providerId, isDark))),
                 ),
@@ -218,7 +267,7 @@ private fun MiniWidgetContent(
         } else {
             Image(
                 provider = ImageProvider(R.drawable.ic_stat_usage),
-                contentDescription = "OpenTokenUsage",
+                contentDescription = null,
                 colorFilter = ColorFilter.tint(mutedColor),
                 modifier = GlanceModifier.size(20.dp),
             )
@@ -236,20 +285,6 @@ private fun MiniWidgetContent(
     }
 }
 
-private fun miniWidgetBackground(mode: AppThemeMode, isDark: Boolean): Int = when (mode) {
-    AppThemeMode.OLED_DARK -> Color(0xFF000000).toArgb()
-    AppThemeMode.LIGHT -> Color(0xFFFAFAFA).toArgb()
-    AppThemeMode.SYSTEM -> if (isDark) Color(0xFF000000).toArgb() else Color(0xFFFAFAFA).toArgb()
-}
-
 class UsageMiniWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = UsageMiniWidget()
-
-    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
-        super.onDeleted(context, appWidgetIds)
-        val app = context.applicationContext as? OpenTokenUsageApp ?: return
-        CoroutineScope(Dispatchers.IO).launch {
-            app.container.repository.removeWidgetBindings(appWidgetIds)
-        }
-    }
 }

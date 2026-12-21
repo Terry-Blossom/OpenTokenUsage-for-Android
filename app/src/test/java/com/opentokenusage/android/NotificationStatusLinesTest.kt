@@ -205,11 +205,11 @@ class NotificationStatusLinesTest {
         )
         assertEquals(
             "OpenCode 86% / 67%",
-            formatStatusPreviewText(usageStatusEntries(listOf(snapshot), includeMonthly = false), UsageDisplayMode.LEFT),
+            formatStatusPreviewText(usageStatusEntries(listOf(snapshot), includeMonthly = false), UsageDisplayMode.LEFT, JAPANESE_OUTAGE_LABEL),
         )
         assertEquals(
             "OpenCode 86% / 67% / 42%",
-            formatStatusPreviewText(usageStatusEntries(listOf(snapshot), includeMonthly = true), UsageDisplayMode.LEFT),
+            formatStatusPreviewText(usageStatusEntries(listOf(snapshot), includeMonthly = true), UsageDisplayMode.LEFT, JAPANESE_OUTAGE_LABEL),
         )
 
         val legacySizes = statusStripTextSizesSp(hasWeekly = true, hasMonthly = false)
@@ -311,7 +311,7 @@ class NotificationStatusLinesTest {
         assertEquals("80% / 65%", entries.single().secondaryText)
         assertEquals(
             "Antigravity 80% / 50% (80% / 65%)",
-            formatStatusPreviewText(entries, UsageDisplayMode.LEFT),
+            formatStatusPreviewText(entries, UsageDisplayMode.LEFT, JAPANESE_OUTAGE_LABEL),
         )
 
         val usedSelected = selectStatusStripLines(withWeekly, displayMode = UsageDisplayMode.USED)!!
@@ -321,6 +321,7 @@ class NotificationStatusLinesTest {
             formatStatusPreviewText(
                 usageStatusEntries(listOf(withWeekly), displayMode = UsageDisplayMode.USED),
                 UsageDisplayMode.USED,
+                JAPANESE_OUTAGE_LABEL,
             ),
         )
     }
@@ -340,6 +341,7 @@ class NotificationStatusLinesTest {
             formatStatusPreviewText(
                 usageStatusEntries(listOf(snapshot), displayMode = UsageDisplayMode.LEFT),
                 UsageDisplayMode.LEFT,
+                JAPANESE_OUTAGE_LABEL,
             ),
         )
     }

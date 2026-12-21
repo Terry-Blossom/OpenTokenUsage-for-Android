@@ -18,14 +18,17 @@ import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
 import com.opentokenusage.android.MainActivity
 import com.opentokenusage.android.R
+import com.opentokenusage.android.data.network.ProviderStrings
 import com.opentokenusage.android.domain.logic.PaceCalculator
 import com.opentokenusage.android.domain.logic.PaceTier
 import com.opentokenusage.android.domain.logic.UsageDisplayFormatter
 import com.opentokenusage.android.domain.model.AppSettings
 import com.opentokenusage.android.domain.model.MetricLine
 import com.opentokenusage.android.domain.model.ProviderSnapshot
+import com.opentokenusage.android.domain.model.UsageDisplayMode
 import com.opentokenusage.android.domain.model.groupResetCreditItems
 import com.opentokenusage.android.ui.theme.ProviderVisuals
+import java.util.Locale
 import kotlin.math.roundToInt
 
 internal data class AlertNotification(
@@ -33,6 +36,43 @@ internal data class AlertNotification(
     val title: String,
     val body: String,
 )
+
+/**
+ * Format templates used by [evaluateAlertNotifications]. Production code supplies them from
+ * string resources so alert notifications follow the device language; tests can supply
+ * explicit templates without an Android Context.
+ */
+internal data class AlertNotificationTexts(
+    val thresholdHighBody: String,
+    val thresholdLowBody: String,
+    val paceTitle: String,
+    val paceBody: String,
+    val resetTitle: String,
+    val resetBody: String,
+    val resetExpirySoonTitle: String,
+    val resetExpirySoonBody: String,
+    val resetExpiryNoticeTitle: String,
+    val resetExpiryNoticeBody: String,
+    val resetItemWithKind: String,
+    val resetItemDefault: String,
+) {
+    companion object {
+        fun from(context: Context): AlertNotificationTexts = AlertNotificationTexts(
+            thresholdHighBody = context.getString(R.string.notification_alert_threshold_high_body),
+            thresholdLowBody = context.getString(R.string.notification_alert_threshold_low_body),
+            paceTitle = context.getString(R.string.notification_alert_pace_title),
+            paceBody = context.getString(R.string.notification_alert_pace_body),
+            resetTitle = context.getString(R.string.notification_alert_reset_title),
+            resetBody = context.getString(R.string.notification_alert_reset_body),
+            resetExpirySoonTitle = context.getString(R.string.notification_alert_reset_expiry_soon_title),
+            resetExpirySoonBody = context.getString(R.string.notification_alert_reset_expiry_soon_body),
+            resetExpiryNoticeTitle = context.getString(R.string.notification_alert_reset_expiry_notice_title),
+            resetExpiryNoticeBody = context.getString(R.string.notification_alert_reset_expiry_notice_body),
+            resetItemWithKind = context.getString(R.string.notification_alert_reset_item_with_kind),
+            resetItemDefault = context.getString(R.string.notification_alert_reset_item_default),
+        )
+    }
+}
 
 internal data class AlertEvaluationResult(
     val notifications: List<AlertNotification>,
@@ -43,6 +83,23 @@ private const val RESET_EXPIRY_7D_MS = 7L * 24L * 3600_000L
 private const val RESET_EXPIRY_24H_MS = 24L * 3600_000L
 private const val RESET_BUCKET_SHORT_MS = 60_000L
 private const val RESET_BUCKET_DEFAULT_MS = 10L * 60_000L
+
+internal enum class NotificationPendingIntentKind { OPEN_APP, EDIT_CREDENTIALS, REFRESH_NOW }
+
+/**
+ * Derives a PendingIntent requestCode from the action kind and notification/target id so
+ * intents of different kinds never collide even when their ids match.
+ */
+internal fun notificationPendingIntentRequestCode(kind: NotificationPendingIntentKind, id: Int): Int =
+    ((kind.ordinal + 1) shl 24) or (id and 0x00FFFFFF)
+
+internal fun persistentNotificationSignature(
+    preview: String,
+    updatedAt: String?,
+    displayMode: UsageDisplayMode,
+    baseTextColor: Int,
+    darkStripBackground: Boolean,
+): String = "$preview|${updatedAt.orEmpty()}|$displayMode|$baseTextColor|$darkStripBackground"
 
 /**
  * Rounds [resetsAtMs] to the nearest coarse bucket (1 minute for windows shorter than 1 hour,
@@ -68,7 +125,9 @@ internal fun evaluateAlertNotifications(
     current: ProviderSnapshot,
     settings: AppSettings,
     dedupeMap: Map<String, Long>,
+    texts: AlertNotificationTexts,
     nowMs: Long = System.currentTimeMillis(),
+    formatterStrings: ProviderStrings = ProviderStrings.JAPANESE_FALLBACK,
 ): AlertEvaluationResult {
     if (current.isStale || current.lines.isEmpty()) {
         return AlertEvaluationResult(emptyList(), dedupeMap)
@@ -93,7 +152,7 @@ internal fun evaluateAlertNotifications(
                     notifications += AlertNotification(
                         id = "t2:$windowKey".hashCode(),
                         title = "${current.displayName} (${current.displayLineLabel(line)})",
-                        body = "使用率が ${pct}% に到達しました（上限警告 ${high}%）",
+                        body = String.format(Locale.ROOT, texts.thresholdHighBody, pct, high),
                     )
                 } else {
                     mutable.putIfAbsent("t1:$windowKey", nowMs)
@@ -103,7 +162,7 @@ internal fun evaluateAlertNotifications(
                 notifications += AlertNotification(
                     id = "t1:$windowKey".hashCode(),
                     title = "${current.displayName} (${current.displayLineLabel(line)})",
-                    body = "使用率が ${pct}% に達しました（設定しきい値 ${low}%）",
+                    body = String.format(Locale.ROOT, texts.thresholdLowBody, pct, low),
                 )
             }
         }
@@ -121,8 +180,8 @@ internal fun evaluateAlertNotifications(
                 mutable["pace:$windowKey"] = nowMs
                 notifications += AlertNotification(
                     id = "pace:$windowKey".hashCode(),
-                    title = "${current.displayName}: ペース超過",
-                    body = "${current.displayLineLabel(line)} が現在のペースではリセット前に上限に達します",
+                    title = String.format(Locale.ROOT, texts.paceTitle, current.displayName),
+                    body = String.format(Locale.ROOT, texts.paceBody, current.displayLineLabel(line)),
                 )
             }
         }
@@ -141,8 +200,8 @@ internal fun evaluateAlertNotifications(
                     mutable[resetKey] = nowMs
                     notifications += AlertNotification(
                         id = resetKey.hashCode(),
-                        title = "${current.displayName}: リセット完了",
-                        body = "${current.displayLineLabel(curLine)} の利用枠がリセットされました",
+                        title = String.format(Locale.ROOT, texts.resetTitle, current.displayName),
+                        body = String.format(Locale.ROOT, texts.resetBody, current.displayLineLabel(curLine)),
                     )
                 }
             }
@@ -164,10 +223,16 @@ internal fun evaluateAlertNotifications(
             val expirySec = expiresAtMs / 1000L
             val baseKey = "reset_expiry:${current.accountId}:$kindKey:$expirySec"
             val itemDesc = if (item.kind != null) {
-                "${UsageDisplayFormatter.resetCreditKindLabelJa(item.kind)} (${item.count}回)"
+                String.format(
+                    Locale.ROOT,
+                    texts.resetItemWithKind,
+                    UsageDisplayFormatter.resetCreditKindLabelJa(item.kind, formatterStrings),
+                    item.count,
+                )
             } else {
-                "リセットクレジット (${item.count}回)"
+                String.format(Locale.ROOT, texts.resetItemDefault, item.count)
             }
+            val durationText = UsageDisplayFormatter.formatDurationJa(remainingMs, formatterStrings)
 
             if (remainingMs <= RESET_EXPIRY_24H_MS) {
                 val key24h = "$baseKey:24h"
@@ -175,8 +240,8 @@ internal fun evaluateAlertNotifications(
                     mutable[key24h] = nowMs
                     notifications += AlertNotification(
                         id = key24h.hashCode(),
-                        title = "${current.displayName}: リセット期限まもなく",
-                        body = "${itemDesc} の有効期限まであと${UsageDisplayFormatter.formatDurationJa(remainingMs)}です（24時間以内）",
+                        title = String.format(Locale.ROOT, texts.resetExpirySoonTitle, current.displayName),
+                        body = String.format(Locale.ROOT, texts.resetExpirySoonBody, itemDesc, durationText),
                     )
                 }
             } else {
@@ -185,8 +250,8 @@ internal fun evaluateAlertNotifications(
                     mutable[key7d] = nowMs
                     notifications += AlertNotification(
                         id = key7d.hashCode(),
-                        title = "${current.displayName}: リセット期限のお知らせ",
-                        body = "${itemDesc} の有効期限まであと${UsageDisplayFormatter.formatDurationJa(remainingMs)}です（7日以内）",
+                        title = String.format(Locale.ROOT, texts.resetExpiryNoticeTitle, current.displayName),
+                        body = String.format(Locale.ROOT, texts.resetExpiryNoticeBody, itemDesc, durationText),
                     )
                 }
             }
@@ -203,25 +268,26 @@ internal fun evaluateAlertNotifications(
 
 class NotificationHelper(private val context: Context) {
 
+    private val strings: ProviderStrings = ProviderStrings.from(context)
     private val persistentNotificationState = PersistentNotificationState()
 
     fun ensureChannels() {
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val alertChannel = NotificationChannel(
             CHANNEL_ALERTS,
-            "使用量・リセット通知",
+            context.getString(R.string.notification_channel_alerts_name),
             NotificationManager.IMPORTANCE_DEFAULT,
         ).apply {
-            description = "クォータ上限への接近、超過ペース、リセット完了を通知します"
+            description = context.getString(R.string.notification_channel_alerts_description)
         }
         nm.createNotificationChannel(alertChannel)
 
         val statusChannel = NotificationChannel(
             CHANNEL_STATUS,
-            "使用量の常時表示",
+            context.getString(R.string.notification_channel_status_name),
             NotificationManager.IMPORTANCE_LOW,
         ).apply {
-            description = "通知バーに最新の使用量を常時表示します"
+            description = context.getString(R.string.notification_channel_status_description)
             setShowBadge(false)
         }
         nm.createNotificationChannel(statusChannel)
@@ -284,6 +350,7 @@ class NotificationHelper(private val context: Context) {
             remoteViews.setViewVisibility(slot.container, android.view.View.VISIBLE)
             remoteViews.setViewVisibility(slot.icon, android.view.View.VISIBLE)
             remoteViews.setImageViewResource(slot.icon, ProviderVisuals.iconRes(entry.snapshot.providerId))
+            remoteViews.setContentDescription(slot.icon, entry.snapshot.displayName)
             remoteViews.setInt(
                 slot.icon,
                 "setColorFilter",
@@ -345,17 +412,34 @@ class NotificationHelper(private val context: Context) {
             remoteViews.setViewVisibility(slot.weekly, android.view.View.GONE)
             remoteViews.setViewVisibility(slot.monthly, android.view.View.GONE)
         }
-        val preview = formatStatusPreviewText(rows, settings.displayMode)
+        val preview = formatStatusPreviewText(
+            entries = rows,
+            displayMode = settings.displayMode,
+            outageLabel = context.getString(R.string.status_preview_outage_label),
+            errorLabel = context.getString(R.string.status_preview_error_label),
+            staleLabel = context.getString(R.string.status_preview_stale_label),
+        )
         val updatedAt = snapshots.maxOfOrNull { it.fetchedAtMs }
             ?.takeIf { it > 0L }
-            ?.let { "更新 ${UsageDisplayFormatter.formatTimeHm(it, settings.clock24h)}" }
-        val signature = "$preview|${updatedAt.orEmpty()}|${settings.displayMode}"
+            ?.let {
+                context.getString(
+                    R.string.notification_updated_at_format,
+                    UsageDisplayFormatter.formatTimeHm(it, settings.clock24h, strings = strings),
+                )
+            }
+        val signature = persistentNotificationSignature(
+            preview = preview,
+            updatedAt = updatedAt,
+            displayMode = settings.displayMode,
+            baseTextColor = baseTextColor,
+            darkStripBackground = darkStripBackground,
+        )
         val action = persistentNotificationState.decide(enabled = true, hasRows = true, signature = signature)
         if (action != PersistentNotificationAction.POST) return
 
         val notification = NotificationCompat.Builder(context, CHANNEL_STATUS)
             .setSmallIcon(R.drawable.ic_stat_usage)
-            .setContentTitle("OpenTokenUsage")
+            .setContentTitle(context.getString(R.string.app_name))
             .setContentText(preview)
             .setSubText(updatedAt)
             .setCustomContentView(remoteViews)
@@ -367,7 +451,11 @@ class NotificationHelper(private val context: Context) {
             .setShowWhen(false)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
             .setContentIntent(openAppIntent(PERSISTENT_ID))
-            .addAction(R.drawable.ic_widget_refresh, ACTION_REFRESH_NOW_LABEL, refreshNowIntent())
+            .addAction(
+                R.drawable.ic_widget_refresh,
+                context.getString(R.string.notification_action_refresh_now),
+                refreshNowIntent(),
+            )
             .build()
 
         runCatching { NotificationManagerCompat.from(context).notify(PERSISTENT_ID, notification) }
@@ -401,7 +489,9 @@ class NotificationHelper(private val context: Context) {
             current = current,
             settings = settings,
             dedupeMap = dedupeMap,
+            texts = AlertNotificationTexts.from(context),
             nowMs = nowMs,
+            formatterStrings = strings,
         )
         for (notification in result.notifications) {
             postNotification(
@@ -441,12 +531,12 @@ class NotificationHelper(private val context: Context) {
     ) {
         if (!canPostNotifications()) return
         val displayLabel = accountLabel.trim().takeIf { it.isNotEmpty() }
-            ?.let { "「$providerName ($it)」" }
-            ?: "「$providerName」"
-        val body = "認証が切れたため自動更新を停止しました。タップして認証情報を更新してください。"
+            ?.let { context.getString(R.string.notification_auth_required_account_label, providerName, it) }
+            ?: context.getString(R.string.notification_auth_required_provider_label, providerName)
+        val body = context.getString(R.string.notification_auth_required_body)
         val notification = NotificationCompat.Builder(context, CHANNEL_ALERTS)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setContentTitle("${displayLabel}の再ログインが必要です")
+            .setContentTitle(context.getString(R.string.notification_auth_required_title, displayLabel))
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
@@ -474,7 +564,10 @@ class NotificationHelper(private val context: Context) {
         }
         return PendingIntent.getActivity(
             context,
-            accountId.hashCode(),
+            notificationPendingIntentRequestCode(
+                NotificationPendingIntentKind.EDIT_CREDENTIALS,
+                accountId.hashCode(),
+            ),
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
@@ -484,19 +577,19 @@ class NotificationHelper(private val context: Context) {
         val intent = NotificationRefreshReceiver.createRefreshIntent(context)
         return PendingIntent.getBroadcast(
             context,
-            REFRESH_ACTION_REQUEST_CODE,
+            notificationPendingIntentRequestCode(NotificationPendingIntentKind.REFRESH_NOW, 0),
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
     }
 
-    private fun openAppIntent(requestCode: Int): PendingIntent {
+    private fun openAppIntent(notificationId: Int): PendingIntent {
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
         return PendingIntent.getActivity(
             context,
-            requestCode,
+            notificationPendingIntentRequestCode(NotificationPendingIntentKind.OPEN_APP, notificationId),
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
@@ -513,11 +606,9 @@ class NotificationHelper(private val context: Context) {
     companion object {
         const val CHANNEL_ALERTS = "usage_alerts"
         const val CHANNEL_STATUS = "usage_status"
-        internal const val ACTION_REFRESH_NOW_LABEL = "今すぐ更新"
         internal const val AUTH_NOTIFICATION_ID = 1300
         private const val AUTH_NOTIFICATION_TAG_PREFIX = "auth_"
         private const val PERSISTENT_ID = 1201
-        private const val REFRESH_ACTION_REQUEST_CODE = 1202
     }
 
     private data class StatusSlot(

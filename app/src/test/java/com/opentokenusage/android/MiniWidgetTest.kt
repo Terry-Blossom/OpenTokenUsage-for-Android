@@ -25,7 +25,7 @@ class MiniWidgetTest {
             ),
         )
 
-        val left = buildMiniWidgetDisplay(snapshot, boundAccountId = "acc1", displayMode = UsageDisplayMode.LEFT)
+        val left = buildMiniWidgetDisplay(snapshot, boundAccountId = "acc1", displayMode = UsageDisplayMode.LEFT, needsSetupLabel = JAPANESE_MINI_NEEDS_SETUP)
         assertEquals("claude", left.providerId)
         assertEquals("Claude", left.displayName)
         assertEquals("72%", left.valueText)
@@ -33,20 +33,20 @@ class MiniWidgetTest {
         assertFalse(left.needsConfiguration)
         assertFalse(left.hasError)
 
-        val used = buildMiniWidgetDisplay(snapshot, boundAccountId = "acc1", displayMode = UsageDisplayMode.USED)
+        val used = buildMiniWidgetDisplay(snapshot, boundAccountId = "acc1", displayMode = UsageDisplayMode.USED, needsSetupLabel = JAPANESE_MINI_NEEDS_SETUP)
         assertEquals("28%", used.valueText)
         assertEquals(0.28, used.usedFraction!!, 0.0001)
     }
 
     @Test
     fun promptsConfigurationWhenUnboundAndShowsPlaceholderWhenSnapshotMissing() {
-        val unbound = buildMiniWidgetDisplay(null, boundAccountId = null, displayMode = UsageDisplayMode.LEFT)
+        val unbound = buildMiniWidgetDisplay(null, boundAccountId = null, displayMode = UsageDisplayMode.LEFT, needsSetupLabel = JAPANESE_MINI_NEEDS_SETUP)
         assertNull(unbound.providerId)
         assertEquals("設定", unbound.valueText)
         assertTrue(unbound.needsConfiguration)
         assertFalse(unbound.hasError)
 
-        val missing = buildMiniWidgetDisplay(null, boundAccountId = "acc1", displayMode = UsageDisplayMode.LEFT)
+        val missing = buildMiniWidgetDisplay(null, boundAccountId = "acc1", displayMode = UsageDisplayMode.LEFT, needsSetupLabel = JAPANESE_MINI_NEEDS_SETUP)
         assertNull(missing.providerId)
         assertEquals("--", missing.valueText)
         assertFalse(missing.needsConfiguration)
@@ -63,14 +63,14 @@ class MiniWidgetTest {
             lines = emptyList(),
             errorMessage = "認証エラー",
         )
-        val errDisplay = buildMiniWidgetDisplay(errorSnap, boundAccountId = "acc1", displayMode = UsageDisplayMode.LEFT)
+        val errDisplay = buildMiniWidgetDisplay(errorSnap, boundAccountId = "acc1", displayMode = UsageDisplayMode.LEFT, needsSetupLabel = JAPANESE_MINI_NEEDS_SETUP)
         assertEquals("codex", errDisplay.providerId)
         assertEquals("!", errDisplay.valueText)
         assertNull(errDisplay.usedFraction)
         assertTrue(errDisplay.hasError)
 
         val pendingSnap = errorSnap.copy(errorMessage = null)
-        val pendingDisplay = buildMiniWidgetDisplay(pendingSnap, boundAccountId = "acc1", displayMode = UsageDisplayMode.LEFT)
+        val pendingDisplay = buildMiniWidgetDisplay(pendingSnap, boundAccountId = "acc1", displayMode = UsageDisplayMode.LEFT, needsSetupLabel = JAPANESE_MINI_NEEDS_SETUP)
         assertEquals("--", pendingDisplay.valueText)
         assertFalse(pendingDisplay.hasError)
     }
@@ -97,11 +97,11 @@ class MiniWidgetTest {
     fun antigravityMiniWidgetShowsSecondaryModelsWithoutLabels() {
         val snapshot = antigravitySnapshot(includeSecondary = true)
 
-        val left = buildMiniWidgetDisplay(snapshot, boundAccountId = "ag-mini", displayMode = UsageDisplayMode.LEFT)
+        val left = buildMiniWidgetDisplay(snapshot, boundAccountId = "ag-mini", displayMode = UsageDisplayMode.LEFT, needsSetupLabel = JAPANESE_MINI_NEEDS_SETUP)
         assertEquals("75%", left.valueText)
         assertEquals("80% / 65%", left.secondaryText)
 
-        val used = buildMiniWidgetDisplay(snapshot, boundAccountId = "ag-mini", displayMode = UsageDisplayMode.USED)
+        val used = buildMiniWidgetDisplay(snapshot, boundAccountId = "ag-mini", displayMode = UsageDisplayMode.USED, needsSetupLabel = JAPANESE_MINI_NEEDS_SETUP)
         assertEquals("25%", used.valueText)
         assertEquals("20% / 35%", used.secondaryText)
     }
@@ -112,6 +112,7 @@ class MiniWidgetTest {
             antigravitySnapshot(includeSecondary = false),
             boundAccountId = "ag-mini",
             displayMode = UsageDisplayMode.USED,
+            needsSetupLabel = JAPANESE_MINI_NEEDS_SETUP,
         )
         assertEquals("25%", antigravityNoSecondary.valueText)
         assertNull(antigravityNoSecondary.secondaryText)
@@ -126,7 +127,7 @@ class MiniWidgetTest {
                 MetricLine.Progress("Claude", 80.0, 100.0, scope = "detail"),
             ),
         )
-        val claudeDisplay = buildMiniWidgetDisplay(claude, boundAccountId = "c1", displayMode = UsageDisplayMode.USED)
+        val claudeDisplay = buildMiniWidgetDisplay(claude, boundAccountId = "c1", displayMode = UsageDisplayMode.USED, needsSetupLabel = JAPANESE_MINI_NEEDS_SETUP)
         assertEquals("28%", claudeDisplay.valueText)
         assertNull(claudeDisplay.secondaryText)
     }

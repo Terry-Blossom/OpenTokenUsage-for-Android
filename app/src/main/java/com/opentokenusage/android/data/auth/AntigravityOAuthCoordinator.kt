@@ -4,6 +4,9 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import com.opentokenusage.android.R
+import com.opentokenusage.android.data.network.ProviderStrings
+import com.opentokenusage.android.data.network.runCatchingCancellable
 import com.opentokenusage.android.domain.model.AccountSecret
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -13,6 +16,27 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import java.security.MessageDigest
+
+/**
+ * Constant-time comparison of the OAuth `state` parameter against the value generated for this
+ * login attempt. Missing, blank or empty values never match, and an empty expected value is
+ * rejected (fail closed).
+ */
+internal fun isAntigravityOAuthStateValid(expected: String, actual: String?): Boolean {
+    if (expected.isEmpty() || actual.isNullOrEmpty()) return false
+    return MessageDigest.isEqual(
+        expected.toByteArray(Charsets.UTF_8),
+        actual.toByteArray(Charsets.UTF_8),
+    )
+}
+
+/**
+ * Manual code/URL paste remains backwards compatible when `state` is omitted (blank/null),
+ * but a state that is present must match the expected value in constant time.
+ */
+internal fun isAntigravityOAuthStateOptionalMatch(expected: String, actual: String?): Boolean =
+    actual.isNullOrBlank() || isAntigravityOAuthStateValid(expected, actual)
 
 sealed interface AntigravityOAuthUiState {
     data object Idle : AntigravityOAuthUiState
@@ -40,6 +64,7 @@ sealed interface AntigravityOAuthUiState {
 class AntigravityOAuthCoordinator(
     private val appContext: Context,
     private val oauthClient: AntigravityOAuthClient,
+    private val strings: ProviderStrings = ProviderStrings.from(appContext),
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val _state = MutableStateFlow<AntigravityOAuthUiState>(AntigravityOAuthUiState.Idle)
@@ -54,13 +79,13 @@ class AntigravityOAuthCoordinator(
 
         val request = runCatching { oauthClient.buildAuthorizationRequest() }.getOrElse { err ->
             _state.value = AntigravityOAuthUiState.Error(
-                err.message ?: "Google OAuth クライアント設定が未構成です。",
+                err.message ?: strings.get(R.string.auth_error_google_oauth_unconfigured_fallback),
             )
             return
         }
         currentRequest = request
 
-        val server = AntigravityOAuthCallbackServer()
+        val server = AntigravityOAuthCallbackServer(expectedState = request.state, strings = strings)
         val serverStarted = server.start(scope)
         if (serverStarted) {
             activeServer = server
@@ -83,11 +108,11 @@ class AntigravityOAuthCoordinator(
                     // Do not clobber manual completion or explicit cancellation.
                     if (_state.value is AntigravityOAuthUiState.WaitingForBrowser) {
                         stopActiveWait(cancelWaitJob = false)
-                        _state.value = AntigravityOAuthUiState.Error("Google ログインがタイムアウトしました。再度お試しください。")
+                        _state.value = AntigravityOAuthUiState.Error(strings.get(R.string.auth_error_login_timeout))
                     }
                     return@launch
                 }
-                completeWithCallback(callback, request, cancelWaitJob = false)
+                completeWithCallback(callback, request, cancelWaitJob = false, requireState = true)
             }
         }
     }
@@ -100,12 +125,12 @@ class AntigravityOAuthCoordinator(
     fun submitManualCallback(rawInput: String) {
         val req = currentRequest
         if (req == null) {
-            _state.value = AntigravityOAuthUiState.Error("ログインセッションが見つかりません。最初からやり直してください。")
+            _state.value = AntigravityOAuthUiState.Error(strings.get(R.string.auth_error_session_missing))
             return
         }
         val parsed = AntigravityPkce.parseCallbackInput(rawInput)
         if (parsed.code.isNullOrBlank() && parsed.error.isNullOrBlank()) {
-            _state.value = AntigravityOAuthUiState.Error("リダイレクトURLまたは認証コードを確認してください。")
+            _state.value = AntigravityOAuthUiState.Error(strings.get(R.string.auth_error_invalid_callback_input))
             return
         }
         scope.launch {
@@ -129,28 +154,36 @@ class AntigravityOAuthCoordinator(
         callback: AntigravityCallbackParams,
         request: AntigravityAuthorizationRequest,
         cancelWaitJob: Boolean = true,
+        requireState: Boolean = false,
     ) {
         stopActiveWait(cancelWaitJob)
 
+        // Automatic loopback callbacks must carry the exact state generated for this login
+        // (CSRF / login-fixation defense). Manual paste keeps accepting an omitted state.
+        val stateAccepted = if (requireState) {
+            isAntigravityOAuthStateValid(request.state, callback.state)
+        } else {
+            isAntigravityOAuthStateOptionalMatch(request.state, callback.state)
+        }
+        if (!stateAccepted) {
+            _state.value = AntigravityOAuthUiState.Error(strings.get(R.string.auth_error_state_mismatch))
+            return
+        }
+
         if (!callback.error.isNullOrBlank()) {
             val detail = callback.errorDescription?.takeIf { it.isNotBlank() } ?: callback.error
-            _state.value = AntigravityOAuthUiState.Error("Google ログインが中断されました ($detail)")
+            _state.value = AntigravityOAuthUiState.Error(strings.get(R.string.auth_error_login_interrupted_format, detail))
             return
         }
 
         val code = callback.code?.trim().orEmpty()
         if (code.isEmpty()) {
-            _state.value = AntigravityOAuthUiState.Error("認証コードを取得できませんでした。")
-            return
-        }
-
-        if (!callback.state.isNullOrBlank() && callback.state != request.state) {
-            _state.value = AntigravityOAuthUiState.Error("OAuth state が一致しません。再度ログインしてください。")
+            _state.value = AntigravityOAuthUiState.Error(strings.get(R.string.auth_error_no_authorization_code))
             return
         }
 
         _state.value = AntigravityOAuthUiState.ExchangingToken
-        val result = runCatching {
+        val result = runCatchingCancellable {
             oauthClient.exchangeCodeForTokens(
                 code = code,
                 codeVerifier = request.codeVerifier,
@@ -167,7 +200,7 @@ class AntigravityOAuthCoordinator(
             },
             onFailure = { err ->
                 _state.value = AntigravityOAuthUiState.Error(
-                    err.message ?: "Google トークン取得に失敗しました。",
+                    err.message ?: strings.get(R.string.auth_error_google_token_fetch_failed),
                 )
             },
         )
@@ -192,7 +225,10 @@ class AntigravityOAuthCoordinator(
         runCatching { context.startActivity(intent) }.onFailure { err ->
             stopActiveWait()
             _state.value = AntigravityOAuthUiState.Error(
-                "ブラウザを開けませんでした: ${err.message ?: "対応ブラウザが見つかりません"}",
+                strings.get(
+                    R.string.auth_error_open_browser_format,
+                    err.message ?: strings.get(R.string.auth_error_no_browser),
+                ),
             )
         }
     }

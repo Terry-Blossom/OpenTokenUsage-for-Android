@@ -339,7 +339,12 @@ class AntigravityZeroMetricsTest {
         assertEquals("Weekly Session", entries[0].primary.label)
         assertFalse(entries[0].primary.usedFraction < 1.0)
 
-        val mini = buildMiniWidgetDisplay(snapshot, "acct-1", UsageDisplayMode.LEFT)
+        val mini = buildMiniWidgetDisplay(
+            snapshot,
+            "acct-1",
+            UsageDisplayMode.LEFT,
+            needsSetupLabel = JAPANESE_MINI_NEEDS_SETUP,
+        )
         assertNotNull(mini)
         assertEquals("0%", mini!!.valueText)
         assertEquals(1.0, mini.usedFraction!!, 0.0001)

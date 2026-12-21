@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<data-extraction-rules>
+    <!-- Android 12+ cloud backup: never back up encrypted credential preferences or the
+         device-local otu_store directory (accounts/snapshots/settings/history JSON). -->
+    <cloud-backup>
+        <exclude domain="sharedpref" path="open_token_usage_secrets_enc.xml" />
+        <exclude domain="file" path="otu_store/" />
+    </cloud-backup>
+    <!-- Android 12+ device-to-device transfer: same exclusions. -->
+    <device-transfer>
+        <exclude domain="sharedpref" path="open_token_usage_secrets_enc.xml" />
+        <exclude domain="file" path="otu_store/" />
+    </device-transfer>
+</data-extraction-rules>

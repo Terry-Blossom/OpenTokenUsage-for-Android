@@ -1,11 +1,14 @@
 package com.opentokenusage.android.data.network.clients
 
+import com.opentokenusage.android.R
 import com.opentokenusage.android.data.network.HttpResponseData
 import com.opentokenusage.android.data.network.ProviderHttpSupport
 import com.opentokenusage.android.data.network.ProviderProbeException
+import com.opentokenusage.android.data.network.ProviderStrings
 import com.opentokenusage.android.data.network.boolOrNull
 import com.opentokenusage.android.data.network.doubleOrNull
 import com.opentokenusage.android.data.network.objOrNull
+import com.opentokenusage.android.data.network.runCatchingCancellable
 import com.opentokenusage.android.data.network.strOrNull
 import com.opentokenusage.android.domain.logic.CredentialInputParser
 import com.opentokenusage.android.domain.model.AccountSecret
@@ -24,15 +27,16 @@ import kotlin.math.max
 class CopilotClient(
     private val http: OkHttpClient,
     private val overrides: ProviderEndpointOverrides,
+    private val strings: ProviderStrings = ProviderStrings.JAPANESE_FALLBACK,
 ) : ProviderClient {
     override suspend fun probe(account: ConfiguredAccount, secret: AccountSecret, nowMs: Long): ProbeResult {
         val token = secret.accessToken.ifBlank { secret.apiKey }.trim()
             .takeIf { it.isNotEmpty() }
-            ?: throw ProviderProbeException("GitHub トークンが未設定です", isAuthError = true)
+            ?: throw ProviderProbeException(strings.get(R.string.client_error_github_token_missing), isAuthError = true)
 
         val rawHost = account.customHost.trim().lowercase(Locale.ROOT).ifBlank { "github.com" }
         val allowed = rawHost == "github.com" || GHE_PATTERN.matches(rawHost)
-        val safeHost = if (allowed) rawHost else throw ProviderProbeException("許可されないホストです: $rawHost")
+        val safeHost = if (allowed) rawHost else throw ProviderProbeException(strings.get(R.string.client_error_host_not_allowed_format, rawHost))
         val defaultBase = if (safeHost == "github.com") "https://api.github.com" else "https://api.$safeHost"
         val base = overrides.resolve("copilot", defaultBase)
 
@@ -47,16 +51,17 @@ class CopilotClient(
                 "User-Agent" to "GitHubCopilotChat/0.26.7",
                 "X-Github-Api-Version" to "2025-04-01",
             ),
+            strings = strings,
         )
         if (resp.statusCode == 401 || resp.statusCode == 403) {
-            throw ProviderProbeException("GitHub トークンが無効、または Copilot 権限が不足しています", isAuthError = true, statusCode = resp.statusCode)
+            throw ProviderProbeException(strings.get(R.string.client_error_github_token_invalid), isAuthError = true, statusCode = resp.statusCode)
         }
         if (resp.statusCode !in 200..299) {
-            throw ProviderProbeException("GitHub Copilot の取得に失敗 (HTTP ${resp.statusCode})", statusCode = resp.statusCode)
+            throw ProviderProbeException(strings.get(R.string.client_error_fetch_http_format, "GitHub Copilot", resp.statusCode), statusCode = resp.statusCode)
         }
 
         val data = ProviderHttpSupport.tryParseObject(resp.bodyText)
-            ?: throw ProviderProbeException("GitHub Copilot のレスポンス解析に失敗")
+            ?: throw ProviderProbeException(strings.get(R.string.client_error_copilot_parse))
 
         val resetMs = ProviderHttpSupport.parseDateMs(data["quota_reset_date"] ?: data["limited_user_reset_date"])
         val monthPeriodMs = 30L * 24L * 3600_000L
@@ -73,15 +78,15 @@ class CopilotClient(
             data.objOrNull("limited_user_quotas")?.let { limited ->
                 val chat = limited.doubleOrNull("chat")
                 val comp = limited.doubleOrNull("completions")
-                if (chat != null) lines += MetricLine.Text("Chat 残り", "${chat.toLong()}", scope = "overview")
-                if (comp != null) lines += MetricLine.Text("Completions 残り", "${comp.toLong()}", scope = "overview")
+                if (chat != null) lines += MetricLine.Text(strings.get(R.string.client_label_chat_remaining), "${chat.toLong()}", scope = "overview")
+                if (comp != null) lines += MetricLine.Text(strings.get(R.string.client_label_completions_remaining), "${comp.toLong()}", scope = "overview")
             }
         }
 
         val plan = data.strOrNull("copilot_plan")?.replace('_', ' ')
             ?.replaceFirstChar { it.uppercase(Locale.ROOT) }
         if (lines.isEmpty()) {
-            lines += MetricLine.Badge(label = "ステータス", text = "利用可能 (無制限)")
+            lines += MetricLine.Badge(label = strings.get(R.string.client_label_status), text = strings.get(R.string.client_value_available_unlimited))
         }
         return ProbeResult(plan = plan, lines = lines)
     }
@@ -95,7 +100,7 @@ class CopilotClient(
     ): MetricLine? {
         if (quota == null) return null
         if (quota.boolOrNull("unlimited") == true) {
-            return MetricLine.Badge(label = label, text = "無制限", scope = "detail")
+            return MetricLine.Badge(label = label, text = strings.get(R.string.client_value_unlimited), scope = "detail")
         }
         val ent = quota.doubleOrNull("entitlement")
         val rem = quota.doubleOrNull("remaining")
@@ -131,6 +136,7 @@ class CopilotClient(
 class CursorClient(
     private val http: OkHttpClient,
     private val overrides: ProviderEndpointOverrides,
+    private val strings: ProviderStrings = ProviderStrings.JAPANESE_FALLBACK,
 ) : ProviderClient {
     override suspend fun probe(account: ConfiguredAccount, secret: AccountSecret, nowMs: Long): ProbeResult {
         var currentSecret = secret
@@ -140,7 +146,7 @@ class CursorClient(
         val cursorApiKey = secret.apiKey.trim().takeIf { it.startsWith("crsr_") }.orEmpty()
 
         if (accessToken.isEmpty() && refreshToken.isEmpty() && cookieToken.isEmpty() && cursorApiKey.isEmpty()) {
-            throw ProviderProbeException("Cursor のトークンまたはセッションCookieが未設定です", isAuthError = true)
+            throw ProviderProbeException(strings.get(R.string.client_error_cursor_token_missing), isAuthError = true)
         }
 
         val api2Base = overrides.resolve("cursor", "https://api2.cursor.sh")
@@ -155,6 +161,7 @@ class CursorClient(
                 api2Base,
                 currentSecret,
                 cursorApiKey,
+                strings,
             )
             updatedSecret = currentSecret
             accessToken = currentSecret.accessToken
@@ -164,244 +171,250 @@ class CursorClient(
             accessToken = currentSecret.accessToken
         }
 
-        // Rebuild the cookie from the current token so a mid-probe refresh is reflected.
-        fun currentSessionHeader(): String = cookieToken.ifBlank {
-            val sub = CredentialInputParser.decodeJwtSubject(accessToken)
-            val userId = sub?.substringAfter('|', sub)
-            if (!userId.isNullOrBlank()) "$userId%3A%3A$accessToken" else ""
-        }
+        return withUpdatedSecretOnFailure({ updatedSecret }) {
+            // Rebuild the cookie from the current token so a mid-probe refresh is reflected.
+            fun currentSessionHeader(): String = cookieToken.ifBlank {
+                val sub = CredentialInputParser.decodeJwtSubject(accessToken)
+                val userId = sub?.substringAfter('|', sub)
+                if (!userId.isNullOrBlank()) "$userId%3A%3A$accessToken" else ""
+            }
 
-        // usage-summary is the only place the membership type is exposed. Fetch it at most once.
-        var summaryResponse: HttpResponseData? = null
-        var summaryRequested = false
+            // usage-summary is the only place the membership type is exposed. Fetch it at most once.
+            var summaryResponse: HttpResponseData? = null
+            var summaryRequested = false
 
-        suspend fun usageSummaryResponse(): HttpResponseData? {
-            if (!summaryRequested) {
-                summaryRequested = true
-                val sessionHeader = currentSessionHeader()
-                summaryResponse = if (sessionHeader.isNotBlank()) {
-                    runCatching { fetchUsageSummary(webBase, sessionHeader) }.getOrNull()
-                } else {
-                    null
+            suspend fun usageSummaryResponse(): HttpResponseData? {
+                if (!summaryRequested) {
+                    summaryRequested = true
+                    val sessionHeader = currentSessionHeader()
+                    summaryResponse = if (sessionHeader.isNotBlank()) {
+                        runCatchingCancellable { fetchUsageSummary(webBase, sessionHeader) }.getOrNull()
+                    } else {
+                        null
+                    }
                 }
-            }
-            return summaryResponse
-        }
-
-        fun usageSummaryJson(): JsonObject? =
-            summaryResponse
-                ?.takeIf { it.statusCode in 200..299 }
-                ?.let { ProviderHttpSupport.tryParseObject(it.bodyText) }
-
-        val lines = mutableListOf<MetricLine>()
-        var planName: String? = null
-
-        if (accessToken.isNotEmpty()) {
-            var usageResp = connectPost(api2Base, "/aiserver.v1.DashboardService/GetCurrentPeriodUsage", accessToken)
-            if ((usageResp.statusCode == 401 || usageResp.statusCode == 403) &&
-                (refreshToken.isNotEmpty() || cursorApiKey.isNotEmpty()) && updatedSecret == null
-            ) {
-                currentSecret = if (cursorApiKey.isNotEmpty()) {
-                    exchangeCursorCredential(
-                        http,
-                        api2Base,
-                        currentSecret,
-                        cursorApiKey,
-                    )
-                } else {
-                    refreshCursor(api2Base, currentSecret)
-                }
-                updatedSecret = currentSecret
-                accessToken = currentSecret.accessToken
-                usageResp = connectPost(api2Base, "/aiserver.v1.DashboardService/GetCurrentPeriodUsage", accessToken)
+                return summaryResponse
             }
 
-            if (usageResp.statusCode == 401 || usageResp.statusCode == 403) {
-                throw ProviderProbeException("Cursor の認証が期限切れです", isAuthError = true, statusCode = usageResp.statusCode)
-            }
-            if (usageResp.statusCode in 200..299) {
-                val usage = ProviderHttpSupport.tryParseObject(usageResp.bodyText)
-                val planResp = runCatching {
-                    connectPost(api2Base, "/aiserver.v1.DashboardService/GetPlanInfo", accessToken)
-                }.getOrNull()
-                val planJson = planResp
+            fun usageSummaryJson(): JsonObject? =
+                summaryResponse
                     ?.takeIf { it.statusCode in 200..299 }
                     ?.let { ProviderHttpSupport.tryParseObject(it.bodyText) }
-                val planInfo = planJson?.objOrNull("planInfo")
-                planName = planInfo?.strOrNull("planName")
-                val planInfoKnown = planJson != null
-                val mergedByPlan = planJson?.boolOrNull("isMerged") ?: planInfo?.boolOrNull("isMerged")
 
-                val cycleStart = ProviderHttpSupport.parseDateMs(usage?.get("billingCycleStart"))
-                val cycleEnd = ProviderHttpSupport.parseDateMs(usage?.get("billingCycleEnd"))
-                val cyclePeriodMs = if (cycleStart != null && cycleEnd != null && cycleEnd > cycleStart) {
-                    cycleEnd - cycleStart
-                } else {
-                    null
+            val lines = mutableListOf<MetricLine>()
+            var planName: String? = null
+
+            if (accessToken.isNotEmpty()) {
+                var usageResp = connectPost(api2Base, "/aiserver.v1.DashboardService/GetCurrentPeriodUsage", accessToken)
+                if (isTokenExpiryResponse(usageResp) &&
+                    (refreshToken.isNotEmpty() || cursorApiKey.isNotEmpty()) && updatedSecret == null
+                ) {
+                    currentSecret = if (cursorApiKey.isNotEmpty()) {
+                        exchangeCursorCredential(
+                            http,
+                            api2Base,
+                            currentSecret,
+                            cursorApiKey,
+                            strings,
+                        )
+                    } else {
+                        refreshCursor(api2Base, currentSecret)
+                    }
+                    updatedSecret = currentSecret
+                    accessToken = currentSecret.accessToken
+                    usageResp = connectPost(api2Base, "/aiserver.v1.DashboardService/GetCurrentPeriodUsage", accessToken)
                 }
 
-                // When plan info is unavailable, fall back to the membership type from usage-summary.
-                val summary = if (!planInfoKnown) {
-                    usageSummaryResponse()
+                if (usageResp.statusCode == 401 || usageResp.statusCode == 403) {
+                    throw ProviderProbeException(strings.get(R.string.client_error_cursor_auth_expired), isAuthError = true, statusCode = usageResp.statusCode)
+                }
+                if (usageResp.statusCode in 200..299) {
+                    val usage = ProviderHttpSupport.tryParseObject(usageResp.bodyText)
+                    val planResp = runCatchingCancellable {
+                        connectPost(api2Base, "/aiserver.v1.DashboardService/GetPlanInfo", accessToken)
+                    }.getOrNull()
+                    val planJson = planResp
                         ?.takeIf { it.statusCode in 200..299 }
                         ?.let { ProviderHttpSupport.tryParseObject(it.bodyText) }
-                } else {
-                    null
-                }
-                val membership = summary?.strOrNull("membershipType")
-                if (planName.isNullOrBlank() && membership != null) {
-                    planName = membershipLabel(membership)
-                }
+                    val planInfo = planJson?.objOrNull("planInfo")
+                    planName = planInfo?.strOrNull("planName")
+                    val planInfoKnown = planJson != null
+                    val mergedByPlan = planJson?.boolOrNull("isMerged") ?: planInfo?.boolOrNull("isMerged")
 
-                val isXPlan = mergedByPlan == true ||
-                    isXSubscriptionMembership(membership) ||
-                    isXSubscriptionPlanName(planName) ||
-                    (!planInfoKnown && looksLikeUnifiedUsage(usage?.objOrNull("planUsage")))
-                if (isXPlan) {
-                    var totalPercent = usage?.objOrNull("planUsage")?.doubleOrNull("totalPercentUsed")
-                    if (totalPercent == null) {
+                    val cycleStart = ProviderHttpSupport.parseDateMs(usage?.get("billingCycleStart"))
+                    val cycleEnd = ProviderHttpSupport.parseDateMs(usage?.get("billingCycleEnd"))
+                    val cyclePeriodMs = if (cycleStart != null && cycleEnd != null && cycleEnd > cycleStart) {
+                        cycleEnd - cycleStart
+                    } else {
+                        null
+                    }
+
+                    // When plan info is unavailable, fall back to the membership type from usage-summary.
+                    val summary = if (!planInfoKnown) {
                         usageSummaryResponse()
-                        totalPercent = usageSummaryJson()
-                            ?.objOrNull("individualUsage")
-                            ?.objOrNull("plan")
-                            ?.doubleOrNull("totalPercentUsed")
+                            ?.takeIf { it.statusCode in 200..299 }
+                            ?.let { ProviderHttpSupport.tryParseObject(it.bodyText) }
+                    } else {
+                        null
                     }
-                    if (totalPercent != null) {
-                        var resetMs = cycleEnd
-                        if (resetMs == null) {
-                            usageSummaryResponse()
-                            resetMs = ProviderHttpSupport.parseDateMs(usageSummaryJson()?.get("billingCycleEnd"))
-                        }
-                        val periodMs = cyclePeriodMs ?: WEEK_MS
-                        lines += MetricLine.Progress(
-                            label = "Total usage",
-                            used = totalPercent.coerceIn(0.0, 100.0),
-                            limit = 100.0,
-                            format = MetricFormat.Percent,
-                            resetsAtMs = resetMs,
-                            periodDurationMs = periodMs,
-                            primaryOrder = 1,
-                            period = if (isWeeklyPeriod(periodMs)) "weekly" else null,
-                        )
+                    val membership = summary?.strOrNull("membershipType")
+                    if (planName.isNullOrBlank() && membership != null) {
+                        planName = membershipLabel(membership)
                     }
-                } else {
-                    val periodMs = cyclePeriodMs ?: 30L * 24L * 3600_000L
 
-                    usage?.objOrNull("planUsage")?.let { pu ->
-                        val limitCents = pu.doubleOrNull("limit")
-                        val remainingCents = pu.doubleOrNull("remaining")
-                        val usedCents = pu.doubleOrNull("includedSpend")
-                            ?: pu.doubleOrNull("totalSpend")
-                            ?: if (limitCents != null && remainingCents != null) max(0.0, limitCents - remainingCents) else null
-                        if (limitCents != null && limitCents > 0.0 && usedCents != null) {
+                    val isXPlan = mergedByPlan == true ||
+                        isXSubscriptionMembership(membership) ||
+                        isXSubscriptionPlanName(planName) ||
+                        (!planInfoKnown && looksLikeUnifiedUsage(usage?.objOrNull("planUsage")))
+                    if (isXPlan) {
+                        var totalPercent = usage?.objOrNull("planUsage")?.doubleOrNull("totalPercentUsed")
+                        if (totalPercent == null) {
+                            usageSummaryResponse()
+                            totalPercent = usageSummaryJson()
+                                ?.objOrNull("individualUsage")
+                                ?.objOrNull("plan")
+                                ?.doubleOrNull("totalPercentUsed")
+                        }
+                        if (totalPercent != null) {
+                            var resetMs = cycleEnd
+                            if (resetMs == null) {
+                                usageSummaryResponse()
+                                resetMs = ProviderHttpSupport.parseDateMs(usageSummaryJson()?.get("billingCycleEnd"))
+                            }
+                            val periodMs = cyclePeriodMs ?: WEEK_MS
                             lines += MetricLine.Progress(
-                                label = "Plan usage",
-                                used = usedCents / 100.0,
-                                limit = limitCents / 100.0,
-                                format = MetricFormat.Dollars,
-                                resetsAtMs = cycleEnd,
+                                label = "Total usage",
+                                used = totalPercent.coerceIn(0.0, 100.0),
+                                limit = 100.0,
+                                format = MetricFormat.Percent,
+                                resetsAtMs = resetMs,
                                 periodDurationMs = periodMs,
                                 primaryOrder = 1,
+                                period = if (isWeeklyPeriod(periodMs)) "weekly" else null,
                             )
-                        } else {
-                            val totalPct = pu.doubleOrNull("totalPercentUsed")
-                            val autoPct = pu.doubleOrNull("autoPercentUsed")
-                            (totalPct ?: autoPct)?.let { pct ->
+                        }
+                    } else {
+                        val periodMs = cyclePeriodMs ?: 30L * 24L * 3600_000L
+
+                        usage?.objOrNull("planUsage")?.let { pu ->
+                            val limitCents = pu.doubleOrNull("limit")
+                            val remainingCents = pu.doubleOrNull("remaining")
+                            val usedCents = pu.doubleOrNull("includedSpend")
+                                ?: pu.doubleOrNull("totalSpend")
+                                ?: if (limitCents != null && remainingCents != null) max(0.0, limitCents - remainingCents) else null
+                            if (limitCents != null && limitCents > 0.0 && usedCents != null) {
                                 lines += MetricLine.Progress(
-                                    label = if (totalPct != null) "Total usage" else "Auto usage",
-                                    used = pct.coerceIn(0.0, 100.0),
-                                    limit = 100.0,
-                                    format = MetricFormat.Percent,
+                                    label = "Plan usage",
+                                    used = usedCents / 100.0,
+                                    limit = limitCents / 100.0,
+                                    format = MetricFormat.Dollars,
                                     resetsAtMs = cycleEnd,
                                     periodDurationMs = periodMs,
                                     primaryOrder = 1,
                                 )
-                            }
-                        }
-                        appendPlanUsageDetails(lines, pu, cycleEnd, periodMs)
-                    }
-
-                    usage?.objOrNull("spendLimitUsage")?.let { su ->
-                        val lim = su.doubleOrNull("individualLimit") ?: su.doubleOrNull("pooledLimit")
-                        val rem = su.doubleOrNull("individualRemaining") ?: su.doubleOrNull("pooledRemaining")
-                        val used = su.doubleOrNull("individualUsed") ?: su.doubleOrNull("pooledUsed") ?: su.doubleOrNull("totalSpend")
-                            ?: if (lim != null && rem != null) max(0.0, lim - rem) else null
-                        if (lim != null && lim > 0.0 && used != null) {
-                            lines += MetricLine.Progress(
-                                label = "On-demand",
-                                used = used / 100.0,
-                                limit = lim / 100.0,
-                                format = MetricFormat.Dollars,
-                                resetsAtMs = cycleEnd,
-                                periodDurationMs = periodMs,
-                                primaryOrder = if (lines.isEmpty()) 1 else 2,
-                            )
-                        }
-                    }
-
-                    // Grok Bot / Sand is a separate allowance on legacy plans only.
-                    runCatching { connectPost(api2Base, "/aiserver.v1.DashboardService/GetSandUsageStatus", accessToken) }
-                        .getOrNull()
-                        ?.takeIf { it.statusCode in 200..299 }
-                        ?.let { ProviderHttpSupport.tryParseObject(it.bodyText) }
-                        ?.let { sand ->
-                            if (sand.boolOrNull("usesPooledEnterpriseAllowance") != true && sand.boolOrNull("hasNonZeroIncludedLimit") != false) {
-                                sand.doubleOrNull("usagePercent")?.takeIf { it >= 0.0 }?.let { pct ->
+                            } else {
+                                val totalPct = pu.doubleOrNull("totalPercentUsed")
+                                val autoPct = pu.doubleOrNull("autoPercentUsed")
+                                (totalPct ?: autoPct)?.let { pct ->
                                     lines += MetricLine.Progress(
-                                        label = "Grok Bot",
+                                        label = if (totalPct != null) "Total usage" else "Auto usage",
                                         used = pct.coerceIn(0.0, 100.0),
                                         limit = 100.0,
                                         format = MetricFormat.Percent,
-                                        resetsAtMs = ProviderHttpSupport.parseDateMs(sand["nextResetTimestampUtc"]),
-                                        periodDurationMs = WEEK_MS,
-                                        scope = "detail",
+                                        resetsAtMs = cycleEnd,
+                                        periodDurationMs = periodMs,
+                                        primaryOrder = 1,
                                     )
                                 }
                             }
+                            appendPlanUsageDetails(lines, pu, cycleEnd, periodMs)
                         }
+
+                        usage?.objOrNull("spendLimitUsage")?.let { su ->
+                            val lim = su.doubleOrNull("individualLimit") ?: su.doubleOrNull("pooledLimit")
+                            val rem = su.doubleOrNull("individualRemaining") ?: su.doubleOrNull("pooledRemaining")
+                            val used = su.doubleOrNull("individualUsed") ?: su.doubleOrNull("pooledUsed") ?: su.doubleOrNull("totalSpend")
+                                ?: if (lim != null && rem != null) max(0.0, lim - rem) else null
+                            if (lim != null && lim > 0.0 && used != null) {
+                                lines += MetricLine.Progress(
+                                    label = "On-demand",
+                                    used = used / 100.0,
+                                    limit = lim / 100.0,
+                                    format = MetricFormat.Dollars,
+                                    resetsAtMs = cycleEnd,
+                                    periodDurationMs = periodMs,
+                                    primaryOrder = if (lines.isEmpty()) 1 else 2,
+                                )
+                            }
+                        }
+
+                        // Grok Bot / Sand is a separate allowance on legacy plans only.
+                        runCatchingCancellable { connectPost(api2Base, "/aiserver.v1.DashboardService/GetSandUsageStatus", accessToken) }
+                            .getOrNull()
+                            ?.takeIf { it.statusCode in 200..299 }
+                            ?.let { ProviderHttpSupport.tryParseObject(it.bodyText) }
+                            ?.let { sand ->
+                                if (sand.boolOrNull("usesPooledEnterpriseAllowance") != true && sand.boolOrNull("hasNonZeroIncludedLimit") != false) {
+                                    sand.doubleOrNull("usagePercent")?.takeIf { it >= 0.0 }?.let { pct ->
+                                        lines += MetricLine.Progress(
+                                            label = "Grok Bot",
+                                            used = pct.coerceIn(0.0, 100.0),
+                                            limit = 100.0,
+                                            format = MetricFormat.Percent,
+                                            resetsAtMs = ProviderHttpSupport.parseDateMs(sand["nextResetTimestampUtc"]),
+                                            periodDurationMs = WEEK_MS,
+                                            scope = "detail",
+                                        )
+                                    }
+                                }
+                            }
+                    }
                 }
             }
-        }
 
-        // Fallback via WorkosCursorSessionToken Cookie / usage-summary if ConnectRPC yielded nothing.
-        if (lines.isEmpty()) {
-            val summaryResp = usageSummaryResponse()
-            val summary = usageSummaryJson()
-            if (summary == null) {
-                if (summaryResp != null && (summaryResp.statusCode == 401 || summaryResp.statusCode == 403)) {
-                    throw ProviderProbeException("Cursor セッションが期限切れです", isAuthError = true)
-                }
-            } else {
-                val membership = summary.strOrNull("membershipType")
-                if (planName.isNullOrBlank() && membership != null) {
-                    planName = membershipLabel(membership)
-                }
-                val isXPlan = isXSubscriptionMembership(membership)
-                val summaryEndMs = ProviderHttpSupport.parseDateMs(summary["billingCycleEnd"])
-                val summaryPeriodMs = if (isXPlan) WEEK_MS else 30L * 24L * 3600_000L
-                summary.objOrNull("individualUsage")?.objOrNull("plan")?.let { planObj ->
-                    planObj.doubleOrNull("totalPercentUsed")?.let { pct ->
-                        lines += MetricLine.Progress(
-                            label = "Total usage",
-                            used = pct.coerceIn(0.0, 100.0),
-                            limit = 100.0,
-                            format = MetricFormat.Percent,
-                            resetsAtMs = summaryEndMs,
-                            periodDurationMs = summaryPeriodMs,
-                            primaryOrder = 1,
-                            period = if (isXPlan) "weekly" else null,
-                        )
+            // Fallback via WorkosCursorSessionToken Cookie / usage-summary if ConnectRPC yielded nothing.
+            if (lines.isEmpty()) {
+                val summaryResp = usageSummaryResponse()
+                val summary = usageSummaryJson()
+                if (summary == null) {
+                    if (summaryResp != null && (summaryResp.statusCode == 401 || summaryResp.statusCode == 403)) {
+                        throw ProviderProbeException(strings.get(R.string.client_error_cursor_session_expired_short), isAuthError = true)
                     }
-                    if (!isXPlan) {
-                        appendPlanUsageDetails(lines, planObj, summaryEndMs, summaryPeriodMs)
+                } else {
+                    val membership = summary.strOrNull("membershipType")
+                    if (planName.isNullOrBlank() && membership != null) {
+                        planName = membershipLabel(membership)
+                    }
+                    val isXPlan = isXSubscriptionMembership(membership)
+                    val summaryEndMs = ProviderHttpSupport.parseDateMs(summary["billingCycleEnd"])
+                    val summaryPeriodMs = if (isXPlan) WEEK_MS else 30L * 24L * 3600_000L
+                    summary.objOrNull("individualUsage")?.objOrNull("plan")?.let { planObj ->
+                        planObj.doubleOrNull("totalPercentUsed")?.let { pct ->
+                            lines += MetricLine.Progress(
+                                label = "Total usage",
+                                used = pct.coerceIn(0.0, 100.0),
+                                limit = 100.0,
+                                format = MetricFormat.Percent,
+                                resetsAtMs = summaryEndMs,
+                                periodDurationMs = summaryPeriodMs,
+                                primaryOrder = 1,
+                                period = if (isXPlan) "weekly" else null,
+                            )
+                        }
+                        if (!isXPlan) {
+                            appendPlanUsageDetails(lines, planObj, summaryEndMs, summaryPeriodMs)
+                        }
                     }
                 }
             }
-        }
 
-        if (lines.isEmpty()) throw ProviderProbeException("Cursor の利用状況が取得できませんでした")
-        return ProbeResult(plan = planName, lines = lines, updatedSecret = updatedSecret)
+            if (lines.isEmpty()) throw ProviderProbeException(strings.get(R.string.client_error_cursor_usage_missing))
+            ProbeResult(plan = planName, lines = lines, updatedSecret = updatedSecret)
+        }
     }
+
+    private fun bonusMoney(spendCents: Double): String =
+        String.format(Locale.US, "$%.2f", spendCents / 100.0)
 
     private fun appendPlanUsageDetails(
         lines: MutableList<MetricLine>,
@@ -425,12 +438,12 @@ class CursorClient(
         if (bonusSpendCents != null || remainingBonus == true) {
             val bonusText = when {
                 bonusSpendCents != null && remainingBonus == true ->
-                    String.format(Locale.US, "$%.2f 使用・残りあり", bonusSpendCents / 100.0)
+                    strings.get(R.string.client_value_bonus_used_remaining_format, bonusMoney(bonusSpendCents))
                 bonusSpendCents != null && remainingBonus == false ->
-                    String.format(Locale.US, "$%.2f 使用済み（残りなし）", bonusSpendCents / 100.0)
+                    strings.get(R.string.client_value_bonus_used_no_remaining_format, bonusMoney(bonusSpendCents))
                 bonusSpendCents != null ->
-                    String.format(Locale.US, "$%.2f 使用済み", bonusSpendCents / 100.0)
-                else -> "利用可能"
+                    strings.get(R.string.client_value_bonus_used_format, bonusMoney(bonusSpendCents))
+                else -> strings.get(R.string.client_value_available)
             }
             lines += MetricLine.Text(
                 label = "Bonus",
@@ -446,6 +459,7 @@ class CursorClient(
             http,
             "$webBase/api/usage-summary",
             mapOf("Cookie" to "WorkosCursorSessionToken=$sessionHeader", "Accept" to "application/json"),
+            strings = strings,
         )
 
     private fun isXSubscriptionMembership(raw: String?): Boolean {
@@ -489,6 +503,7 @@ class CursorClient(
             "$base$path",
             "{}",
             mapOf("Authorization" to "Bearer $token", "Connect-Protocol-Version" to "1", "Accept" to "application/json"),
+            strings = strings,
         )
 
     private suspend fun refreshCursor(base: String, secret: AccountSecret): AccountSecret {
@@ -497,19 +512,22 @@ class CursorClient(
             put("client_id", CLIENT_ID)
             put("refresh_token", secret.refreshToken)
         }.toString()
-        val resp = ProviderHttpSupport.postJson(http, "$base/oauth/token", body)
+        val resp = ProviderHttpSupport.postJson(http, "$base/oauth/token", body, strings = strings)
         if (resp.statusCode == 400 || resp.statusCode == 401) {
-            throw ProviderProbeException("Cursor のセッションが期限切れです", isAuthError = true)
+            throw ProviderProbeException(strings.get(R.string.client_error_cursor_session_expired), isAuthError = true)
         }
         if (resp.statusCode !in 200..299) {
-            throw ProviderProbeException("Cursor トークン更新エラー (HTTP ${resp.statusCode})")
+            throw ProviderProbeException(strings.get(R.string.client_error_cursor_token_refresh_format, resp.statusCode))
         }
         val obj = ProviderHttpSupport.tryParseObject(resp.bodyText)
-            ?: throw ProviderProbeException("Cursor 更新レスポンス解析に失敗")
+            ?: throw ProviderProbeException(strings.get(R.string.client_error_cursor_refresh_parse))
         val newAccess = obj.strOrNull("access_token")
-            ?: throw ProviderProbeException("Cursor 更新レスポンスに access_token がありません")
+            ?: throw ProviderProbeException(strings.get(R.string.client_error_cursor_refresh_no_access_token))
+        // Persist a rotated refresh token when the server returns a non-blank one.
+        val newRefresh = obj.strOrNull("refresh_token") ?: secret.refreshToken
         return secret.copy(
             accessToken = newAccess,
+            refreshToken = newRefresh,
             expiresAtMs = CredentialInputParser.decodeJwtExpiryMs(newAccess),
         )
     }
@@ -525,36 +543,38 @@ internal suspend fun exchangeCursorCredential(
     base: String,
     secret: AccountSecret,
     credential: String,
+    strings: ProviderStrings = ProviderStrings.JAPANESE_FALLBACK,
 ): AccountSecret {
     val response = ProviderHttpSupport.postJson(
         http,
         "$base/auth/exchange_user_api_key",
         "{}",
         mapOf("Authorization" to "Bearer $credential", "Accept" to "application/json"),
+        strings = strings,
     )
     if (response.statusCode == 401 || response.statusCode == 403) {
         val fallbackKey = secret.apiKey.trim().takeIf { it.startsWith("crsr_") }
         if (fallbackKey != null && fallbackKey != credential) {
-            return exchangeCursorCredential(http, base, secret, fallbackKey)
+            return exchangeCursorCredential(http, base, secret, fallbackKey, strings)
         }
         throw ProviderProbeException(
-            "Cursor API キー（crsr_）の交換または認証に失敗しました",
+            strings.get(R.string.client_error_cursor_api_key_exchange_auth),
             isAuthError = true,
             statusCode = response.statusCode,
         )
     }
     if (response.statusCode !in 200..299) {
         throw ProviderProbeException(
-            "Cursor API キー（crsr_）の交換に失敗しました (HTTP ${response.statusCode})",
+            strings.get(R.string.client_error_cursor_api_key_exchange_http_format, response.statusCode),
             statusCode = response.statusCode,
         )
     }
     val obj = ProviderHttpSupport.tryParseObject(response.bodyText)
-        ?: throw ProviderProbeException("Cursor API キー（crsr_）交換レスポンスの解析に失敗しました")
+        ?: throw ProviderProbeException(strings.get(R.string.client_error_cursor_api_key_exchange_parse))
     val accessToken = obj.strOrNull("accessToken")
         ?: obj.strOrNull("access_token")
         ?: obj.strOrNull("token")
-        ?: throw ProviderProbeException("Cursor API キー（crsr_）交換レスポンスにアクセストークンがありません")
+        ?: throw ProviderProbeException(strings.get(R.string.client_error_cursor_api_key_exchange_no_token))
     val refreshToken = obj.strOrNull("refreshToken") ?: obj.strOrNull("refresh_token")
     return secret.copy(
         accessToken = accessToken,

@@ -35,6 +35,8 @@ import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.layout.size
 import androidx.glance.layout.width
+import androidx.glance.semantics.contentDescription
+import androidx.glance.semantics.semantics
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
@@ -42,17 +44,16 @@ import androidx.glance.unit.ColorProvider
 import com.opentokenusage.android.MainActivity
 import com.opentokenusage.android.OpenTokenUsageApp
 import com.opentokenusage.android.R
+import com.opentokenusage.android.data.network.ProviderStrings
 import com.opentokenusage.android.domain.logic.PaceCalculator
-import com.opentokenusage.android.domain.logic.PaceTier
 import com.opentokenusage.android.domain.logic.UsageDisplayFormatter
 import com.opentokenusage.android.domain.model.AppSettings
 import com.opentokenusage.android.domain.model.MetricLine
 import com.opentokenusage.android.domain.model.ProviderSnapshot
 import com.opentokenusage.android.domain.model.UsageDisplayMode
 import com.opentokenusage.android.ui.theme.ProviderVisuals
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class UsageSingleWidget : GlanceAppWidget() {
     override val sizeMode: SizeMode = SizeMode.Responsive(
@@ -61,6 +62,23 @@ class UsageSingleWidget : GlanceAppWidget() {
             DpSize(220.dp, 120.dp),
         ),
     )
+
+    // Runs inside Glance's goAsync()-protected deletion coroutine, so the binding cleanup
+    // survives the broadcast finishing without consuming the receiver's single PendingResult.
+    override suspend fun onDelete(context: Context, glanceId: GlanceId) {
+        val app = context.applicationContext as? OpenTokenUsageApp
+        if (app != null) {
+            val appWidgetId = runCatching {
+                GlanceAppWidgetManager(context).getAppWidgetId(glanceId)
+            }.getOrNull()
+            if (appWidgetId != null) {
+                withContext(Dispatchers.IO) {
+                    app.container.repository.removeWidgetBindings(intArrayOf(appWidgetId))
+                }
+            }
+        }
+        super.onDelete(context, glanceId)
+    }
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val app = context.applicationContext as? OpenTokenUsageApp
@@ -79,6 +97,7 @@ class UsageSingleWidget : GlanceAppWidget() {
         }
         val nowMs = System.currentTimeMillis()
         val isDark = WidgetPalette.isDarkStatic(context, settings.themeMode)
+        val strings = ProviderStrings.from(context)
 
         provideContent {
             SingleWidgetContent(
@@ -89,6 +108,7 @@ class UsageSingleWidget : GlanceAppWidget() {
                 settings = settings,
                 nowMs = nowMs,
                 isDark = isDark,
+                strings = strings,
             )
         }
     }
@@ -103,6 +123,7 @@ private fun SingleWidgetContent(
     settings: AppSettings,
     nowMs: Long,
     isDark: Boolean,
+    strings: ProviderStrings,
 ) {
     val size = LocalSize.current
     val isTall = size.height >= 100.dp
@@ -119,24 +140,29 @@ private fun SingleWidgetContent(
     }
 
     if (snapshot == null) {
+        val emptyTitle = context.getString(
+            if (boundAccountId == null) R.string.widget_single_unselected else R.string.widget_single_no_data,
+        )
+        val emptyHint = context.getString(R.string.widget_single_tap_to_setup)
         Column(
             modifier = GlanceModifier
                 .fillMaxSize()
                 .background(WidgetPalette.bg(themeMode))
                 .cornerRadius(16.dp)
+                .semantics { contentDescription = "$emptyTitle, $emptyHint" }
                 .clickable(actionStartActivity(if (boundAccountId == null) configIntent else openAppIntent))
                 .padding(10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
-                text = if (boundAccountId == null) "プロバイダー未選択" else "データ未設定",
+                text = emptyTitle,
                 style = TextStyle(color = primaryColor, fontSize = 12.sp, fontWeight = FontWeight.Bold),
                 maxLines = 1,
             )
             Spacer(GlanceModifier.height(2.dp))
             Text(
-                text = "タップして設定",
+                text = emptyHint,
                 style = TextStyle(color = mutedColor, fontSize = 10.sp),
                 maxLines = 1,
             )
@@ -146,9 +172,9 @@ private fun SingleWidgetContent(
 
     val iconColor = ProviderVisuals.iconTint(snapshot.providerId, isDark)
     val fillArgb = ProviderVisuals.barColor(snapshot.providerId, isDark).toArgb()
-    val trackArgb = if (isDark) Color(0x28FFFFFF).toArgb() else Color(0x1C000000).toArgb()
-    val markerArgb = if (isDark) Color(0xFFFFFFFF).toArgb() else Color(0xFF1A1A1A).toArgb()
-    val tickArgb = if (isDark) Color(0x55FFFFFF).toArgb() else Color(0x44000000).toArgb()
+    val trackArgb = WidgetPalette.trackColor(isDark)
+    val markerArgb = WidgetPalette.markerColor(isDark)
+    val tickArgb = WidgetPalette.tickColor(isDark)
 
     val maxProgressCount = if (isTall) 2 else 1
     val progressLines = snapshot.primaryProgressLines(maxCount = maxProgressCount)
@@ -158,12 +184,57 @@ private fun SingleWidgetContent(
         settings = settings,
         includeLabels = true,
     )
+    val a11yDescription = buildString {
+        append(snapshot.displayName)
+        if (snapshot.accountLabel.isNotBlank()) {
+            append(" (")
+            append(snapshot.accountLabel)
+            append(")")
+        }
+        progressLines.forEach { p ->
+            append(", ")
+            append(snapshot.displayLineLabel(p))
+            append(" ")
+            val pct = UsageDisplayFormatter.formatPercentShort(p.used, p.limit, settings.displayMode)
+            append(
+                if (settings.displayMode == UsageDisplayMode.LEFT) {
+                    context.getString(R.string.widget_percent_remaining_format, pct)
+                } else {
+                    context.getString(R.string.widget_percent_used_format, pct)
+                },
+            )
+        }
+        if (progressLines.isEmpty() && fallbackText != null) {
+            append(", ")
+            append(fallbackText.value)
+        }
+        if (!snapshot.errorMessage.isNullOrBlank()) {
+            append(", ")
+            append(
+                context.getString(
+                    if (snapshot.isStale) R.string.a11y_stale_data else R.string.a11y_error_state,
+                ),
+            )
+        } else if (snapshot.isStale) {
+            append(", ")
+            append(context.getString(R.string.a11y_stale_data))
+        }
+        if (snapshot.serviceStatus?.isOutage == true) {
+            append(", ")
+            append(context.getString(R.string.components_service_outage_badge))
+        }
+        if (secondaryText != null) {
+            append(", ")
+            append(secondaryText)
+        }
+    }
 
     Column(
         modifier = GlanceModifier
             .fillMaxSize()
             .background(WidgetPalette.bg(themeMode))
             .cornerRadius(16.dp)
+            .semantics { contentDescription = a11yDescription }
             .clickable(actionStartActivity(openAppIntent))
             .padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -174,7 +245,7 @@ private fun SingleWidgetContent(
         ) {
             Image(
                 provider = ImageProvider(ProviderVisuals.iconRes(snapshot.providerId)),
-                contentDescription = snapshot.displayName,
+                contentDescription = null,
                 colorFilter = ColorFilter.tint(ColorProvider(iconColor)),
                 modifier = GlanceModifier.size(15.dp),
             )
@@ -185,16 +256,18 @@ private fun SingleWidgetContent(
                 maxLines = 1,
                 modifier = GlanceModifier.defaultWeight(),
             )
+            val refreshLabel = context.getString(R.string.common_refresh)
             Box(
                 modifier = GlanceModifier
                     .size(22.dp)
                     .cornerRadius(6.dp)
+                    .semantics { contentDescription = refreshLabel }
                     .clickable(actionRunCallback<RefreshWidgetsAction>()),
                 contentAlignment = Alignment.Center,
             ) {
                 Image(
                     provider = ImageProvider(R.drawable.ic_widget_refresh),
-                    contentDescription = "更新",
+                    contentDescription = null,
                     colorFilter = ColorFilter.tint(mutedColor),
                     modifier = GlanceModifier.size(13.dp),
                 )
@@ -204,7 +277,7 @@ private fun SingleWidgetContent(
         if (progressLines.isEmpty()) {
             Spacer(GlanceModifier.height(4.dp))
             Text(
-                text = fallbackText?.value ?: snapshot.errorMessage ?: "更新待機中",
+                text = fallbackText?.value ?: snapshot.errorMessage ?: context.getString(R.string.widget_single_waiting_for_update),
                 style = TextStyle(color = primaryColor, fontSize = 12.sp, fontWeight = FontWeight.Medium),
                 maxLines = 1,
             )
@@ -246,7 +319,11 @@ private fun SingleWidgetContent(
                         modifier = GlanceModifier.defaultWeight(),
                     )
                     Text(
-                        text = if (settings.displayMode == UsageDisplayMode.LEFT) "残り $pctStr" else "$pctStr 使用",
+                        text = if (settings.displayMode == UsageDisplayMode.LEFT) {
+                            context.getString(R.string.widget_percent_remaining_format, pctStr)
+                        } else {
+                            context.getString(R.string.widget_percent_used_format, pctStr)
+                        },
                         style = TextStyle(
                             color = ColorProvider(WidgetPalette.paceColor(pace?.tier, isDark)),
                             fontSize = 11.sp,
@@ -257,10 +334,16 @@ private fun SingleWidgetContent(
                 Spacer(GlanceModifier.height(2.dp))
                 Image(
                     provider = ImageProvider(bmp),
-                    contentDescription = lineLabel,
+                    contentDescription = null,
                     modifier = GlanceModifier.fillMaxWidth().height(8.dp),
                 )
-                val reset = UsageDisplayFormatter.formatResetTime(p.resetsAtMs, nowMs, settings.resetTimerMode, settings.clock24h)
+                val reset = UsageDisplayFormatter.formatResetTime(
+                    p.resetsAtMs,
+                    nowMs,
+                    settings.resetTimerMode,
+                    settings.clock24h,
+                    strings = strings,
+                )
                 if (reset != null && (isTall || progressLines.size == 1)) {
                     Text(
                         text = reset,
@@ -284,12 +367,4 @@ private fun SingleWidgetContent(
 
 class UsageSingleWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = UsageSingleWidget()
-
-    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
-        super.onDeleted(context, appWidgetIds)
-        val app = context.applicationContext as? OpenTokenUsageApp ?: return
-        CoroutineScope(Dispatchers.IO).launch {
-            app.container.repository.removeWidgetBindings(appWidgetIds)
-        }
-    }
 }

@@ -1,34 +1,41 @@
 package com.opentokenusage.android.domain.model
 
+import androidx.annotation.StringRes
+import com.opentokenusage.android.R
+import com.opentokenusage.android.data.network.ProviderStrings
 import kotlinx.serialization.Serializable
 
 @Serializable
-enum class RefreshIntervalOption(val minutes: Int?, val labelJa: String) {
-    MANUAL(null, "手動のみ"),
-    MIN_5(5, "5分ごと（アプリ表示中）"),
-    MIN_15(15, "15分ごと"),
-    MIN_30(30, "30分ごと"),
-    HOUR_1(60, "60分ごと"),
-    SMART(15, "スマート更新"),
+enum class RefreshIntervalOption(
+    val minutes: Int?,
+    val labelJa: String,
+    @StringRes val labelResId: Int,
+) {
+    MANUAL(null, ProviderStrings.JAPANESE_FALLBACK.get(R.string.settings_option_refresh_manual), R.string.settings_option_refresh_manual),
+    MIN_5(5, ProviderStrings.JAPANESE_FALLBACK.get(R.string.settings_option_refresh_5min), R.string.settings_option_refresh_5min),
+    MIN_15(15, ProviderStrings.JAPANESE_FALLBACK.get(R.string.settings_option_refresh_15min), R.string.settings_option_refresh_15min),
+    MIN_30(30, ProviderStrings.JAPANESE_FALLBACK.get(R.string.settings_option_refresh_30min), R.string.settings_option_refresh_30min),
+    HOUR_1(60, ProviderStrings.JAPANESE_FALLBACK.get(R.string.settings_option_refresh_60min), R.string.settings_option_refresh_60min),
+    SMART(15, ProviderStrings.JAPANESE_FALLBACK.get(R.string.settings_option_refresh_smart), R.string.settings_option_refresh_smart),
 }
 
 @Serializable
-enum class UsageDisplayMode(val labelJa: String) {
-    LEFT("残り表示"),
-    USED("使用済み表示"),
+enum class UsageDisplayMode(val labelJa: String, @StringRes val labelResId: Int) {
+    LEFT(ProviderStrings.JAPANESE_FALLBACK.get(R.string.settings_option_display_left), R.string.settings_option_display_left),
+    USED(ProviderStrings.JAPANESE_FALLBACK.get(R.string.settings_option_display_used), R.string.settings_option_display_used),
 }
 
 @Serializable
-enum class ResetTimerMode(val labelJa: String) {
-    RELATIVE("残り時間"),
-    ABSOLUTE("日時表示"),
+enum class ResetTimerMode(val labelJa: String, @StringRes val labelResId: Int) {
+    RELATIVE(ProviderStrings.JAPANESE_FALLBACK.get(R.string.settings_option_reset_timer_relative), R.string.settings_option_reset_timer_relative),
+    ABSOLUTE(ProviderStrings.JAPANESE_FALLBACK.get(R.string.settings_option_reset_timer_absolute), R.string.settings_option_reset_timer_absolute),
 }
 
 @Serializable
-enum class AppThemeMode(val labelJa: String) {
-    OLED_DARK("OLED ダーク"),
-    LIGHT("ライト"),
-    SYSTEM("端末設定に合わせる"),
+enum class AppThemeMode(val labelJa: String, @StringRes val labelResId: Int) {
+    OLED_DARK(ProviderStrings.JAPANESE_FALLBACK.get(R.string.settings_option_theme_oled_dark), R.string.settings_option_theme_oled_dark),
+    LIGHT(ProviderStrings.JAPANESE_FALLBACK.get(R.string.settings_option_theme_light), R.string.settings_option_theme_light),
+    SYSTEM(ProviderStrings.JAPANESE_FALLBACK.get(R.string.settings_option_theme_system), R.string.settings_option_theme_system),
 }
 
 @Serializable

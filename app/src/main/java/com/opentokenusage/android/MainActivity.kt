@@ -6,9 +6,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -16,7 +16,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import com.opentokenusage.android.ui.theme.LocalOtuColors
+import com.opentokenusage.android.ui.theme.isDarkTheme
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
@@ -74,6 +77,18 @@ class MainActivity : ComponentActivity() {
             val serviceStatuses by repo.serviceStatuses.collectAsStateWithLifecycle()
             val availableUpdate by repo.availableUpdate.collectAsStateWithLifecycle()
 
+            // System bar icon colors follow the forced LIGHT / OLED_DARK / SYSTEM theme so the
+            // icons keep enough contrast even when the device dark mode differs from the app theme.
+            val view = LocalView.current
+            val useDarkSystemBars = settings.themeMode.isDarkTheme(isSystemInDarkTheme())
+            LaunchedEffect(useDarkSystemBars) {
+                WindowCompat.getInsetsController(window, view).apply {
+                    // isAppearanceLight*Bars means "draw dark icons for a light background".
+                    isAppearanceLightStatusBars = !useDarkSystemBars
+                    isAppearanceLightNavigationBars = !useDarkSystemBars
+                }
+            }
+
             LaunchedEffect(Unit) {
                 repo.initialize()
                 // One startup check per process; the policy limits it to once per 24h.
@@ -94,7 +109,6 @@ class MainActivity : ComponentActivity() {
             }
 
             LaunchedEffect(Unit) {
-                repo.initialize()
                 lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                     combine(
                         repo.settings.map { it.refreshInterval }.distinctUntilChanged(),
@@ -127,8 +141,7 @@ class MainActivity : ComponentActivity() {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(colors.background)
-                        .systemBarsPadding(),
+                        .background(colors.background),
                 ) {
                     NavHost(navController = navController, startDestination = "overview") {
                         composable("overview") {
@@ -140,7 +153,7 @@ class MainActivity : ComponentActivity() {
                                 isRefreshing = isRefreshing,
                                 lastSyncMs = lastSyncMs,
                                 availableUpdate = availableUpdate,
-                                onRefreshAll = { repo.refreshAsync(isManual = true) },
+                                onRefreshAll = { repo.refreshAll(isManual = true) },
                                 onDismissUpdate = { version ->
                                     scope.launch { repo.dismissUpdateBanner(version) }
                                 },
@@ -196,7 +209,7 @@ class MainActivity : ComponentActivity() {
                                 antigravityOAuth = antigravityOAuth,
                                 antigravityOAuthSettings = antigravityOAuthSettings,
                                 onSaveAntigravityOAuthSettings = { id, secret ->
-                                    container.antigravityOAuthSettings.save(id, secret)
+                                    container.antigravityOAuthSettings.save(id, secret, container.providerStrings)
                                 },
                                 onTestAndSaveNew = { pid, label, region, host, secret, verify, customBalance ->
                                     repo.addAccountAndProbe(pid, label, region, host, secret, verify, customBalance)
@@ -224,9 +237,7 @@ class MainActivity : ComponentActivity() {
                                 fxRates = fxRates,
                                 isOwnedAccount = ownedAccount != null,
                                 isRefreshing = isRefreshing,
-                                onRefresh = {
-                                    scope.launch { repo.refreshAccount(accountId, isManual = true) }
-                                },
+                                onRefresh = { repo.refreshAccount(accountId, isManual = true) },
                                 onEdit = {
                                     if (ownedAccount != null) {
                                         navController.navigate("add?editAccountId=${ownedAccount.id}")
@@ -293,7 +304,15 @@ class MainActivity : ComponentActivity() {
      * so a configuration change or intent re-delivery cannot navigate twice.
      */
     private fun consumeEditAccountExtra(incoming: Intent?) {
-        val accountId = incoming?.getStringExtra(EXTRA_EDIT_ACCOUNT_ID) ?: return
+        if (incoming == null) return
+        // External deep links (ACTION_VIEW, e.g. opentokenusage://oauth/antigravity...) must never
+        // be able to steer the editor through an injected edit-account extra. Internal intents
+        // (notification PendingIntent / launcher) keep honoring the extra.
+        if (!shouldHonorEditAccountExtra(incoming.action)) {
+            incoming.removeExtra(EXTRA_EDIT_ACCOUNT_ID)
+            return
+        }
+        val accountId = incoming.getStringExtra(EXTRA_EDIT_ACCOUNT_ID) ?: return
         incoming.removeExtra(EXTRA_EDIT_ACCOUNT_ID)
         pendingEditAccountId = accountId
     }
@@ -303,3 +322,10 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_EDIT_ACCOUNT_ID = "edit_account_id"
     }
 }
+
+/**
+ * External `ACTION_VIEW` deep links (e.g. the Antigravity OAuth return URI) are untrusted
+ * entry points and must never honor [MainActivity.EXTRA_EDIT_ACCOUNT_ID]. Internal intents
+ * (notification PendingIntent / launcher) keep the existing edit-account behavior.
+ */
+internal fun shouldHonorEditAccountExtra(action: String?): Boolean = action != Intent.ACTION_VIEW

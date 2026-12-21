@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -42,6 +43,8 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -58,12 +61,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.opentokenusage.android.BuildConfig
+import com.opentokenusage.android.R
 import com.opentokenusage.android.data.update.ApkInstaller
 import com.opentokenusage.android.data.update.AppUpdater
 import com.opentokenusage.android.data.update.AvailableUpdate
@@ -141,6 +151,15 @@ fun SettingsScreen(
     var updateState by remember { mutableStateOf<UpdateUiState>(UpdateUiState.Idle) }
     var installPermissionMissing by remember { mutableStateOf(false) }
     val updaterScope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    fun showFeedback(message: String) {
+        updaterScope.launch {
+            // Replace the current snackbar so repeated actions do not queue stale messages.
+            snackbarHostState.currentSnackbarData?.dismiss()
+            snackbarHostState.showSnackbar(message)
+        }
+    }
 
     var backupBusy by remember { mutableStateOf(false) }
     var backupMessage by remember { mutableStateOf<String?>(null) }
@@ -160,14 +179,21 @@ fun SettingsScreen(
                     context.contentResolver.openOutputStream(uri, "wt")?.use { out ->
                         out.write(jsonText.toByteArray(Charsets.UTF_8))
                         out.flush()
-                    } ?: error("保存先ファイルを開けませんでした")
+                    } ?: error(context.getString(R.string.settings_backup_open_output_failed))
                 }
             }.onSuccess {
                 backupIsError = false
-                backupMessage = "設定をエクスポートしました（認証情報は含まれていません）。"
+                val message = context.getString(R.string.settings_backup_export_success)
+                backupMessage = message
+                showFeedback(message)
             }.onFailure { err ->
                 backupIsError = true
-                backupMessage = "エクスポートに失敗しました: ${err.message ?: "書き込みエラー"}"
+                val message = context.getString(
+                    R.string.settings_backup_export_failed_format,
+                    err.message ?: context.getString(R.string.settings_backup_write_error),
+                )
+                backupMessage = message
+                showFeedback(message)
             }
             backupBusy = false
         }
@@ -184,22 +210,30 @@ fun SettingsScreen(
             runCatching {
                 val rawText = withContext(Dispatchers.IO) {
                     context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
-                        ?: error("ファイルを開けませんでした")
+                        ?: error(context.getString(R.string.settings_backup_open_input_failed))
                 }
                 onImportSettingsJson(rawText).getOrThrow()
             }.onSuccess { summary ->
                 backupIsError = false
                 val accountNote = when {
                     summary.addedAccountCount > 0 ->
-                        "（アカウント追加 ${summary.addedAccountCount} 件・更新 ${summary.updatedAccountCount} 件。追加分は認証情報を再設定してください）"
+                        context.getString(
+                            R.string.settings_backup_import_accounts_added,
+                            summary.addedAccountCount,
+                            summary.updatedAccountCount,
+                        )
                     summary.updatedAccountCount > 0 ->
-                        "（アカウント更新 ${summary.updatedAccountCount} 件）"
+                        context.getString(R.string.settings_backup_import_accounts_updated, summary.updatedAccountCount)
                     else -> ""
                 }
-                backupMessage = "設定をインポートしました$accountNote"
+                val message = context.getString(R.string.settings_backup_import_success_format, accountNote)
+                backupMessage = message
+                showFeedback(message)
             }.onFailure { err ->
                 backupIsError = true
-                backupMessage = err.message ?: "インポートに失敗しました"
+                val message = err.message ?: context.getString(R.string.settings_backup_import_failed)
+                backupMessage = message
+                showFeedback(message)
             }
             backupBusy = false
         }
@@ -216,7 +250,7 @@ fun SettingsScreen(
                     onUpdateCheckCompleted()
                 }
                 .onFailure { error ->
-                    updateState = UpdateUiState.Failed(error.message ?: "更新を確認できませんでした")
+                    updateState = UpdateUiState.Failed(error.message ?: context.getString(R.string.settings_update_check_failed))
                 }
         }
     }
@@ -235,10 +269,10 @@ fun SettingsScreen(
             }.onSuccess { apkFile ->
                 updateState = UpdateUiState.Available(update)
                 if (!ApkInstaller.install(context, apkFile)) {
-                    updateState = UpdateUiState.Failed("インストーラーを起動できませんでした")
+                    updateState = UpdateUiState.Failed(context.getString(R.string.settings_update_installer_failed))
                 }
             }.onFailure { error ->
-                updateState = UpdateUiState.Failed(error.message ?: "ダウンロードに失敗しました")
+                updateState = UpdateUiState.Failed(error.message ?: context.getString(R.string.settings_update_download_failed))
             }
         }
     }
@@ -250,21 +284,26 @@ fun SettingsScreen(
             val awm = context.getSystemService(AppWidgetManager::class.java)
             if (awm != null && awm.isRequestPinAppWidgetSupported) {
                 val ok = awm.requestPinAppWidget(ComponentName(context, receiverClass), null, null)
-                widgetPinMessage = if (ok) "ホーム画面への追加リクエストを送信しました。" else "お使いのホームアプリはピン留めに非対応です。ホーム画面の長押しから追加してください。"
+                widgetPinMessage = if (ok) {
+                    context.getString(R.string.settings_widget_pin_requested)
+                } else {
+                    context.getString(R.string.settings_widget_pin_unsupported)
+                }
             } else {
-                widgetPinMessage = "ホーム画面の空きスペースを長押し →「ウィジェット」から配置してください。"
+                widgetPinMessage = context.getString(R.string.settings_widget_pin_manual)
             }
         }
     }
 
     Scaffold(
         containerColor = colors.background,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
-                title = { Text("設定", color = colors.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) },
+                title = { Text(stringResource(R.string.settings_title), color = colors.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "戻る", tint = colors.textPrimary)
+                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = stringResource(R.string.common_back), tint = colors.textPrimary)
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.background),
@@ -275,13 +314,14 @@ fun SettingsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .imePadding()
                 .verticalScroll(rememberScrollState())
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            SettingsSection("ホーム画面ウィジェット") {
+            SettingsSection(stringResource(R.string.settings_section_widgets)) {
                 Text(
-                    text = "一覧（複数アカウント）、個別（2x1）、ミニ（1x1）、通知バー風（1x3）をホーム画面に設置できます。",
+                    text = stringResource(R.string.settings_widgets_description),
                     color = colors.textSecondary,
                     fontSize = 12.sp,
                 )
@@ -297,7 +337,7 @@ fun SettingsScreen(
                     ) {
                         Icon(Icons.Outlined.Widgets, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(5.dp))
-                        Text("一覧を追加", fontSize = 12.sp)
+                        Text(stringResource(R.string.settings_widget_add_overview), fontSize = 12.sp)
                     }
                     OutlinedButton(
                         modifier = Modifier.weight(1f),
@@ -307,7 +347,7 @@ fun SettingsScreen(
                     ) {
                         Icon(Icons.Outlined.Widgets, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(5.dp))
-                        Text("個別を追加", fontSize = 12.sp)
+                        Text(stringResource(R.string.settings_widget_add_single), fontSize = 12.sp)
                     }
                 }
                 Row(
@@ -322,7 +362,7 @@ fun SettingsScreen(
                     ) {
                         Icon(Icons.Outlined.Widgets, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(5.dp))
-                        Text("ミニ（1x1）を追加", fontSize = 12.sp)
+                        Text(stringResource(R.string.settings_widget_add_mini), fontSize = 12.sp)
                     }
                     OutlinedButton(
                         modifier = Modifier.weight(1f),
@@ -332,7 +372,7 @@ fun SettingsScreen(
                     ) {
                         Icon(Icons.Outlined.Widgets, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(5.dp))
-                        Text("通知バー風（1x3）", fontSize = 12.sp)
+                        Text(stringResource(R.string.settings_widget_add_strip), fontSize = 12.sp)
                     }
                 }
                 if (widgetPinMessage != null) {
@@ -340,103 +380,103 @@ fun SettingsScreen(
                 }
             }
 
-            SettingsSection("更新と表示") {
-                Text("自動更新間隔", color = colors.textSecondary, fontSize = 12.sp)
+            SettingsSection(stringResource(R.string.settings_section_refresh_display)) {
+                Text(stringResource(R.string.settings_refresh_interval_title), color = colors.textSecondary, fontSize = 12.sp)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     RefreshIntervalOption.entries.forEach { opt ->
                         FilterChip(
                             selected = settings.refreshInterval == opt,
                             onClick = { onUpdateSettings { it.copy(refreshInterval = opt) } },
-                            label = { Text(opt.labelJa, fontSize = 11.sp) },
+                            label = { Text(stringResource(opt.labelResId), fontSize = 11.sp) },
                         )
                     }
                 }
                 when (settings.refreshInterval) {
                     RefreshIntervalOption.MIN_5 -> Text(
-                        "アプリ表示中は5分ごとに更新します。バックグラウンド時は Android（WorkManager）の制約により最短15分間隔になります。",
+                        stringResource(R.string.settings_refresh_interval_5min_note),
                         color = colors.textMuted,
                         fontSize = 11.sp,
                     )
                     RefreshIntervalOption.SMART -> Text(
-                        "アプリ表示中はアカウントごとに使用量の変化に応じて2→5→10→15分間隔で自動調整します。バックグラウンド時は最短15分間隔です。",
+                        stringResource(R.string.settings_refresh_interval_smart_note),
                         color = colors.textMuted,
                         fontSize = 11.sp,
                     )
                     else -> Unit
                 }
 
-                Text("使用量の表示基準", color = colors.textSecondary, fontSize = 12.sp)
+                Text(stringResource(R.string.settings_display_mode_title), color = colors.textSecondary, fontSize = 12.sp)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     UsageDisplayMode.entries.forEach { mode ->
                         FilterChip(
                             selected = settings.displayMode == mode,
                             onClick = { onUpdateSettings { it.copy(displayMode = mode) } },
-                            label = { Text(mode.labelJa, fontSize = 11.sp) },
+                            label = { Text(stringResource(mode.labelResId), fontSize = 11.sp) },
                         )
                     }
                 }
 
                 SwitchRow(
-                    title = "ペース目安線を表示",
+                    title = stringResource(R.string.settings_show_pace_markers),
                     checked = settings.showPaceMarkers,
                     onCheckedChange = { v -> onUpdateSettings { it.copy(showPaceMarkers = v) } },
                 )
                 SwitchRow(
-                    title = "週間ペースを平日（月〜金）のみで計算",
+                    title = stringResource(R.string.settings_workdays_only_pace),
                     checked = settings.workdaysOnlyWeeklyPace,
                     onCheckedChange = { v -> onUpdateSettings { it.copy(workdaysOnlyWeeklyPace = v) } },
                 )
                 SwitchRow(
-                    title = "月の使用量を表示",
+                    title = stringResource(R.string.settings_show_monthly_usage),
                     checked = settings.showMonthlyUsage,
                     onCheckedChange = { v -> onUpdateSettings { it.copy(showMonthlyUsage = v) } },
                 )
                 Text(
-                    "通知バー常時表示と通知バー風（1x3）ウィジェットで、月間枠があるプロバイダーの月表示を週の下に追加します。",
+                    stringResource(R.string.settings_show_monthly_usage_note),
                     color = colors.textMuted,
                     fontSize = 11.sp,
                 )
 
-                Text("リセット時刻表示", color = colors.textSecondary, fontSize = 12.sp)
+                Text(stringResource(R.string.settings_reset_timer_mode_title), color = colors.textSecondary, fontSize = 12.sp)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     ResetTimerMode.entries.forEach { mode ->
                         FilterChip(
                             selected = settings.resetTimerMode == mode,
                             onClick = { onUpdateSettings { it.copy(resetTimerMode = mode) } },
-                            label = { Text(mode.labelJa, fontSize = 11.sp) },
+                            label = { Text(stringResource(mode.labelResId), fontSize = 11.sp) },
                         )
                     }
                 }
                 SwitchRow(
-                    title = "24時間表記",
+                    title = stringResource(R.string.settings_clock_24h),
                     checked = settings.clock24h,
                     onCheckedChange = { v -> onUpdateSettings { it.copy(clock24h = v) } },
                 )
                 SwitchRow(
-                    title = "Wi-Fi 接続時のみ自動更新",
+                    title = stringResource(R.string.settings_wifi_only_refresh),
                     checked = settings.wifiOnlyRefresh,
                     onCheckedChange = { v -> onUpdateSettings { it.copy(wifiOnlyRefresh = v) } },
                 )
                 Text(
-                    "モバイル通信中は自動更新・定期更新・起動時の更新確認をスキップします。手動更新はいつでも実行できます。",
+                    stringResource(R.string.settings_wifi_only_refresh_note),
                     color = colors.textMuted,
                     fontSize = 11.sp,
                 )
             }
 
-            SettingsSection("テーマ・通貨") {
-                Text("配色テーマ", color = colors.textSecondary, fontSize = 12.sp)
+            SettingsSection(stringResource(R.string.settings_section_theme_currency)) {
+                Text(stringResource(R.string.settings_theme_title), color = colors.textSecondary, fontSize = 12.sp)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     AppThemeMode.entries.forEach { theme ->
                         FilterChip(
                             selected = settings.themeMode == theme,
                             onClick = { onUpdateSettings { it.copy(themeMode = theme) } },
-                            label = { Text(theme.labelJa, fontSize = 11.sp) },
+                            label = { Text(stringResource(theme.labelResId), fontSize = 11.sp) },
                         )
                     }
                 }
 
-                Text("表示通貨", color = colors.textSecondary, fontSize = 12.sp)
+                Text(stringResource(R.string.settings_display_currency_title), color = colors.textSecondary, fontSize = 12.sp)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     CurrencyFormatter.supportedCurrencies.forEach { cur ->
                         FilterChip(
@@ -461,8 +501,8 @@ fun SettingsScreen(
                                     onUpdateSettings { s -> s.copy(manualUsdRate = update.rate) }
                                 }
                             },
-                            label = { Text("手動 USD→${settings.displayCurrency} レート（任意）") },
-                            placeholder = { Text("空欄で自動レート") },
+                            label = { Text(stringResource(R.string.settings_manual_rate_label, settings.displayCurrency)) },
+                            placeholder = { Text(stringResource(R.string.settings_manual_rate_placeholder)) },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
                         )
@@ -470,29 +510,33 @@ fun SettingsScreen(
                 }
             }
 
-            SettingsSection("アラート通知") {
+            SettingsSection(stringResource(R.string.settings_section_alerts)) {
                 SwitchRow(
-                    title = "使用率しきい値通知",
+                    title = stringResource(R.string.settings_notify_threshold_alerts),
                     checked = settings.notifyThresholdAlerts,
                     onCheckedChange = { v ->
                         if (v) ensureNotificationPermission()
                         onUpdateSettings { it.copy(notifyThresholdAlerts = v) }
                     },
                 )
-                Text("警告ライン1: ${settings.alertThreshold1}%", color = colors.textSecondary, fontSize = 12.sp)
+                val alert1Text = stringResource(R.string.alert_line1_format, settings.alertThreshold1)
+                Text(alert1Text, color = colors.textSecondary, fontSize = 12.sp)
                 Slider(
                     value = settings.alertThreshold1.toFloat(),
+                    modifier = Modifier.semantics { contentDescription = alert1Text },
                     onValueChange = { v -> onUpdateSettings { it.copy(alertThreshold1 = v.roundToInt()) } },
                     valueRange = 20f..95f,
                 )
-                Text("警告ライン2: ${settings.alertThreshold2}%", color = colors.textSecondary, fontSize = 12.sp)
+                val alert2Text = stringResource(R.string.alert_line2_format, settings.alertThreshold2)
+                Text(alert2Text, color = colors.textSecondary, fontSize = 12.sp)
                 Slider(
                     value = settings.alertThreshold2.toFloat(),
+                    modifier = Modifier.semantics { contentDescription = alert2Text },
                     onValueChange = { v -> onUpdateSettings { it.copy(alertThreshold2 = v.roundToInt()) } },
                     valueRange = 30f..99f,
                 )
                 SwitchRow(
-                    title = "超過ペース（枯渇予測）時に通知",
+                    title = stringResource(R.string.settings_notify_pace_alerts),
                     checked = settings.notifyPaceAlerts,
                     onCheckedChange = { v ->
                         if (v) ensureNotificationPermission()
@@ -500,7 +544,7 @@ fun SettingsScreen(
                     },
                 )
                 SwitchRow(
-                    title = "クォータリセット時に通知",
+                    title = stringResource(R.string.settings_notify_reset_alerts),
                     checked = settings.notifyResetAlerts,
                     onCheckedChange = { v ->
                         if (v) ensureNotificationPermission()
@@ -508,7 +552,7 @@ fun SettingsScreen(
                     },
                 )
                 SwitchRow(
-                    title = "リセット期限の通知",
+                    title = stringResource(R.string.settings_notify_reset_expiry_alerts),
                     checked = settings.notifyResetExpiryAlerts,
                     onCheckedChange = { v ->
                         if (v) ensureNotificationPermission()
@@ -516,12 +560,12 @@ fun SettingsScreen(
                     },
                 )
                 Text(
-                    "保有中のリセットクレジットの有効期限が7日前・24時間前になったときに通知します。",
+                    stringResource(R.string.settings_notify_reset_expiry_note),
                     color = colors.textMuted,
                     fontSize = 11.sp,
                 )
                 SwitchRow(
-                    title = "使用量を通知バーに常時表示",
+                    title = stringResource(R.string.settings_persistent_notification),
                     checked = settings.persistentNotificationEnabled,
                     onCheckedChange = { enabled ->
                         if (enabled) {
@@ -534,18 +578,19 @@ fun SettingsScreen(
                     },
                 )
                 Text(
-                    "アプリを閉じても、最後に取得した使用率を通知に残します。更新は自動更新間隔に従います。",
+                    stringResource(R.string.settings_persistent_notification_note),
                     color = colors.textMuted,
                     fontSize = 11.sp,
                 )
             }
 
-            SettingsSection("接続済みアカウント管理 (${accounts.size})") {
+            SettingsSection(stringResource(R.string.settings_section_accounts_format, accounts.size)) {
                 if (accounts.isEmpty()) {
-                    Text("まだプロバイダーが接続されていません。", color = colors.textMuted, fontSize = 12.sp)
+                    Text(stringResource(R.string.settings_accounts_empty), color = colors.textMuted, fontSize = 12.sp)
                 } else {
                     accounts.sortedBy { it.sortOrder }.forEachIndexed { idx, acc ->
                         val pid = ProviderId.fromId(acc.providerId)
+                        val accountTitle = acc.effectiveTitle(pid)
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -560,34 +605,43 @@ fun SettingsScreen(
                             )
                             Spacer(Modifier.width(8.dp))
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(acc.effectiveTitle(pid), color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                                Text(if (acc.enabled) "有効" else "停止中", color = colors.textMuted, fontSize = 11.sp)
+                                Text(accountTitle, color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                                Text(
+                                    if (acc.enabled) {
+                                        stringResource(R.string.settings_account_enabled)
+                                    } else {
+                                        stringResource(R.string.settings_account_disabled)
+                                    },
+                                    color = colors.textMuted,
+                                    fontSize = 11.sp,
+                                )
                             }
                             Switch(
                                 checked = acc.enabled,
+                                modifier = Modifier.semantics { contentDescription = accountTitle },
                                 onCheckedChange = { onToggleAccountEnabled(acc.id, it) },
                             )
                             if (idx > 0) {
                                 IconButton(onClick = { onMoveAccount(acc.id, -1) }) {
-                                    Icon(Icons.Outlined.ArrowUpward, contentDescription = "上へ", tint = colors.textSecondary, modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Outlined.ArrowUpward, contentDescription = stringResource(R.string.settings_move_up_cd), tint = colors.textSecondary, modifier = Modifier.size(16.dp))
                                 }
                             }
                             if (idx < accounts.lastIndex) {
                                 IconButton(onClick = { onMoveAccount(acc.id, 1) }) {
-                                    Icon(Icons.Outlined.ArrowDownward, contentDescription = "下へ", tint = colors.textSecondary, modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Outlined.ArrowDownward, contentDescription = stringResource(R.string.settings_move_down_cd), tint = colors.textSecondary, modifier = Modifier.size(16.dp))
                                 }
                             }
                             IconButton(onClick = { onDeleteAccount(acc.id) }) {
-                                Icon(Icons.Outlined.DeleteOutline, contentDescription = "削除", tint = colors.paceRed, modifier = Modifier.size(17.dp))
+                                Icon(Icons.Outlined.DeleteOutline, contentDescription = stringResource(R.string.common_delete), tint = colors.paceRed, modifier = Modifier.size(17.dp))
                             }
                         }
                     }
                 }
             }
 
-            SettingsSection("設定のバックアップ") {
+            SettingsSection(stringResource(R.string.settings_section_backup)) {
                 Text(
-                    text = "アプリ設定とアカウント一覧（プロバイダー・表示名・有効/並び順・個別しきい値など）を JSON ファイルで保存・復元します。APIキー・トークン・Cookie・OAuth クライアント情報などの認証情報は含まれません。",
+                    text = stringResource(R.string.settings_backup_description),
                     color = colors.textSecondary,
                     fontSize = 12.sp,
                 )
@@ -604,7 +658,7 @@ fun SettingsScreen(
                     ) {
                         Icon(Icons.Outlined.Upload, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(5.dp))
-                        Text("エクスポート", fontSize = 12.sp)
+                        Text(stringResource(R.string.settings_backup_export), fontSize = 12.sp)
                     }
                     OutlinedButton(
                         modifier = Modifier.weight(1f),
@@ -617,7 +671,7 @@ fun SettingsScreen(
                     ) {
                         Icon(Icons.Outlined.Download, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(5.dp))
-                        Text("インポート", fontSize = 12.sp)
+                        Text(stringResource(R.string.settings_backup_import), fontSize = 12.sp)
                     }
                 }
                 if (backupMessage != null) {
@@ -625,29 +679,30 @@ fun SettingsScreen(
                         text = backupMessage!!,
                         color = if (backupIsError) colors.paceRed else colors.textMuted,
                         fontSize = 11.sp,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     )
                 }
             }
 
-            SettingsSection("アプリの更新") {
+            SettingsSection(stringResource(R.string.settings_section_updates)) {
                 Text(
-                    "現在のバージョン v${BuildConfig.VERSION_NAME}",
+                    stringResource(R.string.settings_current_version_format, BuildConfig.VERSION_NAME),
                     color = colors.textSecondary,
                     fontSize = 12.sp,
                 )
                 SwitchRow(
-                    title = "起動時に新バージョンを確認（1日1回）",
+                    title = stringResource(R.string.settings_auto_check_updates),
                     checked = settings.autoCheckAppUpdates,
                     onCheckedChange = { v -> onUpdateSettings { it.copy(autoCheckAppUpdates = v) } },
                 )
                 Text(
-                    "アプリ起動時に GitHub Releases を1日1回だけ確認し、新バージョンがあれば概要画面にバナーで表示します。",
+                    stringResource(R.string.settings_auto_check_updates_note),
                     color = colors.textMuted,
                     fontSize = 11.sp,
                 )
                 when (val state = updateState) {
                     UpdateUiState.Idle -> Text(
-                        "GitHub Releases から最新版を確認できます。",
+                        stringResource(R.string.settings_update_idle),
                         color = colors.textMuted,
                         fontSize = 11.sp,
                     )
@@ -656,19 +711,25 @@ fun SettingsScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
-                        Text("GitHub Releases を確認中…", color = colors.textMuted, fontSize = 11.sp)
+                        val checkingText = stringResource(R.string.settings_update_checking)
+                        CircularProgressIndicator(
+                            modifier = Modifier
+                                .size(14.dp)
+                                .semantics { contentDescription = checkingText },
+                            strokeWidth = 2.dp,
+                        )
+                        Text(checkingText, color = colors.textMuted, fontSize = 11.sp)
                     }
 
                     UpdateUiState.UpToDate -> Text(
-                        "最新版です。",
+                        stringResource(R.string.settings_update_up_to_date),
                         color = colors.textMuted,
                         fontSize = 11.sp,
                     )
 
                     is UpdateUiState.Available -> {
                         Text(
-                            "v${state.update.versionName} が利用可能です",
+                            stringResource(R.string.settings_update_available_format, state.update.versionName),
                             color = colors.textPrimary,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -684,7 +745,7 @@ fun SettingsScreen(
                         }
                         if (installPermissionMissing) {
                             Text(
-                                "「不明なアプリのインストール」を許可してから、もう一度お試しください。",
+                                stringResource(R.string.settings_update_install_permission_needed),
                                 color = colors.paceRed,
                                 fontSize = 11.sp,
                             )
@@ -697,17 +758,23 @@ fun SettingsScreen(
                         ) {
                             Icon(Icons.Outlined.Download, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(5.dp))
-                            Text("ダウンロードしてインストール", fontSize = 12.sp)
+                            Text(stringResource(R.string.settings_update_download_install), fontSize = 12.sp)
                         }
                     }
 
                     is UpdateUiState.Downloading -> {
+                        val downloadingText = stringResource(
+                            R.string.settings_update_downloading_format,
+                            (state.progress * 100).roundToInt(),
+                        )
                         LinearProgressIndicator(
                             progress = { state.progress },
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .semantics { contentDescription = downloadingText },
                         )
                         Text(
-                            "APK をダウンロード中… ${(state.progress * 100).roundToInt()}%",
+                            downloadingText,
                             color = colors.textMuted,
                             fontSize = 11.sp,
                         )
@@ -728,7 +795,14 @@ fun SettingsScreen(
                 ) {
                     Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(5.dp))
-                    Text(if (updateState is UpdateUiState.Failed) "再試行" else "更新を確認", fontSize = 12.sp)
+                    Text(
+                        if (updateState is UpdateUiState.Failed) {
+                            stringResource(R.string.settings_update_retry)
+                        } else {
+                            stringResource(R.string.settings_update_check)
+                        },
+                        fontSize = 12.sp,
+                    )
                 }
             }
         }
@@ -760,7 +834,13 @@ private fun SettingsSection(
             modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text(title, color = colors.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Text(
+                text = title,
+                color = colors.textPrimary,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.semantics { heading() },
+            )
             content()
         }
     }
@@ -779,6 +859,10 @@ private fun SwitchRow(
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Text(title, color = colors.textSecondary, fontSize = 12.sp, modifier = Modifier.weight(1f))
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        Switch(
+            checked = checked,
+            modifier = Modifier.semantics { contentDescription = title },
+            onCheckedChange = onCheckedChange,
+        )
     }
 }

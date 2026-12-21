@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      Dark launch theme: matches OledDarkOtuColors.background (#000000) and removes the
+      white cold-start flash before Compose renders on dark-mode devices.
+    -->
+    <style name="Theme.OpenTokenUsage" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#FF000000</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>

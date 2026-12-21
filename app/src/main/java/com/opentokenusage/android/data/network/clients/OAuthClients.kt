@@ -1,14 +1,17 @@
 package com.opentokenusage.android.data.network.clients
 
+import com.opentokenusage.android.R
 import com.opentokenusage.android.data.auth.AntigravityOAuthClient
 import com.opentokenusage.android.data.auth.AntigravityOAuthConfig
 import com.opentokenusage.android.data.network.ProviderHttpSupport
 import com.opentokenusage.android.data.network.ProviderProbeException
+import com.opentokenusage.android.data.network.ProviderStrings
 import com.opentokenusage.android.data.network.arrOrNull
 import com.opentokenusage.android.data.network.boolOrNull
 import com.opentokenusage.android.data.network.doubleOrNull
 import com.opentokenusage.android.data.network.longOrNull
 import com.opentokenusage.android.data.network.objOrNull
+import com.opentokenusage.android.data.network.runCatchingCancellable
 import com.opentokenusage.android.data.network.strOrNull
 import com.opentokenusage.android.domain.logic.CredentialInputParser
 import com.opentokenusage.android.domain.model.AccountSecret
@@ -16,8 +19,10 @@ import com.opentokenusage.android.domain.model.ConfiguredAccount
 import com.opentokenusage.android.domain.model.MetricFormat
 import com.opentokenusage.android.domain.model.MetricLine
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 import okhttp3.OkHttpClient
 import java.net.URLEncoder
 import kotlin.math.max
@@ -26,13 +31,14 @@ import kotlin.math.round
 class KimiClient(
     private val http: OkHttpClient,
     private val overrides: ProviderEndpointOverrides,
+    private val strings: ProviderStrings = ProviderStrings.JAPANESE_FALLBACK,
 ) : ProviderClient {
     override suspend fun probe(account: ConfiguredAccount, secret: AccountSecret, nowMs: Long): ProbeResult {
         var cur = secret
         var access = cur.accessToken.trim()
         val refresh = cur.refreshToken.trim()
         if (access.isEmpty() && refresh.isEmpty()) {
-            throw ProviderProbeException("Kimi Code の認証トークンが未設定です", isAuthError = true)
+            throw ProviderProbeException(strings.get(R.string.client_error_kimi_code_token_missing), isAuthError = true)
         }
         var updated: AccountSecret? = null
         val exp = cur.expiresAtMs ?: CredentialInputParser.decodeJwtExpiryMs(access)
@@ -42,51 +48,55 @@ class KimiClient(
             access = cur.accessToken
         }
 
-        val base = overrides.resolve("kimi", "https://api.kimi.com")
-        var resp = ProviderHttpSupport.get(
-            http,
-            "$base/coding/v1/usages",
-            mapOf("Authorization" to "Bearer $access", "Accept" to "application/json", "User-Agent" to "OpenTokenUsage"),
-        )
-        if ((resp.statusCode == 401 || resp.statusCode == 403) && cur.refreshToken.isNotBlank() && updated == null) {
-            cur = refreshKimi(cur)
-            updated = cur
-            access = cur.accessToken
-            resp = ProviderHttpSupport.get(
+        return withUpdatedSecretOnFailure({ updated }) {
+            val base = overrides.resolve("kimi", "https://api.kimi.com")
+            var resp = ProviderHttpSupport.get(
                 http,
                 "$base/coding/v1/usages",
                 mapOf("Authorization" to "Bearer $access", "Accept" to "application/json", "User-Agent" to "OpenTokenUsage"),
+                strings = strings,
             )
-        }
-        if (resp.statusCode == 401 || resp.statusCode == 403) {
-            throw ProviderProbeException("Kimi Code のセッションが期限切れです", isAuthError = true)
-        }
-        if (resp.statusCode !in 200..299) {
-            throw ProviderProbeException("Kimi Code の取得に失敗 (HTTP ${resp.statusCode})")
-        }
-        val data = ProviderHttpSupport.tryParseObject(resp.bodyText)
-            ?: throw ProviderProbeException("Kimi Code のレスポンス解析に失敗")
-
-        val lines = mutableListOf<MetricLine>()
-        data.arrOrNull("limits")?.forEachIndexed { idx, el ->
-            val obj = el as? JsonObject ?: return@forEachIndexed
-            val detail = obj.objOrNull("detail") ?: obj
-            val win = obj.objOrNull("window")
-            val periodMs = parseKimiPeriodMs(win)
-            val label = when {
-                periodMs != null && periodMs <= 6L * 3600_000L -> "5時間枠"
-                periodMs != null && periodMs in (28L * 24L * 3600_000L - 12L * 3600_000L)..(31L * 24L * 3600_000L + 12L * 3600_000L) -> "Monthly"
-                periodMs != null && periodMs >= 6L * 24L * 3600_000L -> "Weekly"
-                else -> "利用枠 ${idx + 1}"
+            if (isTokenExpiryResponse(resp) && cur.refreshToken.isNotBlank() && updated == null) {
+                cur = refreshKimi(cur)
+                updated = cur
+                access = cur.accessToken
+                resp = ProviderHttpSupport.get(
+                    http,
+                    "$base/coding/v1/usages",
+                    mapOf("Authorization" to "Bearer $access", "Accept" to "application/json", "User-Agent" to "OpenTokenUsage"),
+                    strings = strings,
+                )
             }
-            parseKimiRow(detail, label, periodMs, idx + 1)?.let { lines += it }
-        }
-        data.objOrNull("usage")?.let { u ->
-            parseKimiRow(u, "月間合計", 30L * 24L * 3600_000L, if (lines.isEmpty()) 1 else null)?.let { lines += it }
-        }
+            if (resp.statusCode == 401 || resp.statusCode == 403) {
+                throw ProviderProbeException(strings.get(R.string.client_error_kimi_code_session_expired), isAuthError = true)
+            }
+            if (resp.statusCode !in 200..299) {
+                throw ProviderProbeException(strings.get(R.string.client_error_fetch_http_format, "Kimi Code", resp.statusCode))
+            }
+            val data = ProviderHttpSupport.tryParseObject(resp.bodyText)
+                ?: throw ProviderProbeException(strings.get(R.string.client_error_kimi_code_parse))
 
-        if (lines.isEmpty()) throw ProviderProbeException("Kimi Code のクォータ情報が見つかりません")
-        return ProbeResult(plan = data.objOrNull("user")?.strOrNull("membership") ?: "Kimi Code", lines = lines, updatedSecret = updated)
+            val lines = mutableListOf<MetricLine>()
+            data.arrOrNull("limits")?.forEachIndexed { idx, el ->
+                val obj = el as? JsonObject ?: return@forEachIndexed
+                val detail = obj.objOrNull("detail") ?: obj
+                val win = obj.objOrNull("window")
+                val periodMs = parseKimiPeriodMs(win)
+                val label = when {
+                    periodMs != null && periodMs <= 6L * 3600_000L -> strings.get(R.string.client_label_five_hour_window)
+                    periodMs != null && periodMs in (28L * 24L * 3600_000L - 12L * 3600_000L)..(31L * 24L * 3600_000L + 12L * 3600_000L) -> "Monthly"
+                    periodMs != null && periodMs >= 6L * 24L * 3600_000L -> "Weekly"
+                    else -> strings.get(R.string.client_label_quota_window_format, idx + 1)
+                }
+                parseKimiRow(detail, label, periodMs, idx + 1)?.let { lines += it }
+            }
+            data.objOrNull("usage")?.let { u ->
+                parseKimiRow(u, strings.get(R.string.client_label_monthly_total), 30L * 24L * 3600_000L, if (lines.isEmpty()) 1 else null)?.let { lines += it }
+            }
+
+            if (lines.isEmpty()) throw ProviderProbeException(strings.get(R.string.client_error_kimi_code_quota_missing))
+            ProbeResult(plan = data.objOrNull("user")?.strOrNull("membership") ?: "Kimi Code", lines = lines, updatedSecret = updated)
+        }
     }
 
     private fun parseKimiRow(row: JsonObject, label: String, periodMs: Long?, order: Int?): MetricLine.Progress? {
@@ -128,13 +138,13 @@ class KimiClient(
     private suspend fun refreshKimi(secret: AccountSecret): AccountSecret {
         val authBase = overrides.resolve("kimi-oauth", "https://auth.kimi.com")
         val form = "grant_type=refresh_token&client_id=17e5f671-d194-4dfb-9706-5516cb48c098&refresh_token=${URLEncoder.encode(secret.refreshToken, "UTF-8")}"
-        val resp = ProviderHttpSupport.postForm(http, "$authBase/api/oauth/token", form)
+        val resp = ProviderHttpSupport.postForm(http, "$authBase/api/oauth/token", form, strings = strings)
         if (resp.statusCode == 400 || resp.statusCode == 401 || resp.statusCode == 403) {
-            throw ProviderProbeException("Kimi Code のセッションが期限切れです", isAuthError = true)
+            throw ProviderProbeException(strings.get(R.string.client_error_kimi_code_session_expired), isAuthError = true)
         }
-        if (resp.statusCode !in 200..299) throw ProviderProbeException("Kimi 更新エラー (HTTP ${resp.statusCode})")
-        val obj = ProviderHttpSupport.tryParseObject(resp.bodyText) ?: throw ProviderProbeException("Kimi 更新レスポンスが不正です")
-        val access = obj.strOrNull("access_token") ?: throw ProviderProbeException("Kimi access_token 欠落")
+        if (resp.statusCode !in 200..299) throw ProviderProbeException(strings.get(R.string.client_error_kimi_refresh_http_format, resp.statusCode))
+        val obj = ProviderHttpSupport.tryParseObject(resp.bodyText) ?: throw ProviderProbeException(strings.get(R.string.client_error_kimi_refresh_invalid))
+        val access = obj.strOrNull("access_token") ?: throw ProviderProbeException(strings.get(R.string.client_error_kimi_refresh_no_access_token))
         val refresh = obj.strOrNull("refresh_token") ?: secret.refreshToken
         val exp = obj.doubleOrNull("expires_in")?.toLong()?.let { System.currentTimeMillis() + it * 1000L }
             ?: CredentialInputParser.decodeJwtExpiryMs(access)
@@ -145,6 +155,7 @@ class KimiClient(
 class GrokClient(
     private val http: OkHttpClient,
     private val overrides: ProviderEndpointOverrides,
+    private val strings: ProviderStrings = ProviderStrings.JAPANESE_FALLBACK,
 ) : ProviderClient {
     override suspend fun probe(account: ConfiguredAccount, secret: AccountSecret, nowMs: Long): ProbeResult {
         val cursorApiKey = secret.apiKey.trim().takeIf { it.startsWith("crsr_") }
@@ -154,7 +165,7 @@ class GrokClient(
         var access = cur.accessToken.trim()
         val refresh = cur.refreshToken.trim()
         if (access.isEmpty() && refresh.isEmpty()) {
-            throw ProviderProbeException("Grok (xAI) の認証トークンが未設定です", isAuthError = true)
+            throw ProviderProbeException(strings.get(R.string.client_error_grok_token_missing), isAuthError = true)
         }
         var updated: AccountSecret? = null
         val exp = cur.expiresAtMs ?: CredentialInputParser.decodeJwtExpiryMs(access)
@@ -164,69 +175,72 @@ class GrokClient(
             access = cur.accessToken
         }
 
-        val base = overrides.resolve("grok", "https://cli-chat-proxy.grok.com")
-        val headers = mapOf(
-            "Authorization" to "Bearer $access",
-            "X-XAI-Token-Auth" to "xai-grok-cli",
-            "Accept" to "application/json",
-        )
-        var resp = ProviderHttpSupport.get(http, "$base/v1/billing?format=credits", headers)
-        if ((resp.statusCode == 401 || resp.statusCode == 403) && cur.refreshToken.isNotBlank() && updated == null) {
-            cur = refreshGrok(cur)
-            updated = cur
-            access = cur.accessToken
-            resp = ProviderHttpSupport.get(
-                http,
-                "$base/v1/billing?format=credits",
-                headers + ("Authorization" to "Bearer $access"),
+        return withUpdatedSecretOnFailure({ updated }) {
+            val base = overrides.resolve("grok", "https://cli-chat-proxy.grok.com")
+            val headers = mapOf(
+                "Authorization" to "Bearer $access",
+                "X-XAI-Token-Auth" to "xai-grok-cli",
+                "Accept" to "application/json",
             )
-        }
-        if (resp.statusCode == 401 || resp.statusCode == 403) {
-            throw ProviderProbeException(
-                "Grok (xAI) の認証またはセッションが期限切れです",
-                isAuthError = true,
-                statusCode = resp.statusCode,
-            )
-        }
-        if (resp.statusCode !in 200..299) {
-            throw ProviderProbeException(
-                "Grok (xAI) の利用状況取得に失敗しました (HTTP ${resp.statusCode})",
-                statusCode = resp.statusCode,
-            )
-        }
-        val data = ProviderHttpSupport.tryParseObject(resp.bodyText)
-            ?: throw ProviderProbeException("Grok (xAI) のレスポンス解析に失敗しました")
+            var resp = ProviderHttpSupport.get(http, "$base/v1/billing?format=credits", headers, strings = strings)
+            if (isTokenExpiryResponse(resp) && cur.refreshToken.isNotBlank() && updated == null) {
+                cur = refreshGrok(cur)
+                updated = cur
+                access = cur.accessToken
+                resp = ProviderHttpSupport.get(
+                    http,
+                    "$base/v1/billing?format=credits",
+                    headers + ("Authorization" to "Bearer $access"),
+                    strings = strings,
+                )
+            }
+            if (resp.statusCode == 401 || resp.statusCode == 403) {
+                throw ProviderProbeException(
+                    strings.get(R.string.client_error_grok_auth_expired),
+                    isAuthError = true,
+                    statusCode = resp.statusCode,
+                )
+            }
+            if (resp.statusCode !in 200..299) {
+                throw ProviderProbeException(
+                    strings.get(R.string.client_error_grok_usage_http_format, resp.statusCode),
+                    statusCode = resp.statusCode,
+                )
+            }
+            val data = ProviderHttpSupport.tryParseObject(resp.bodyText)
+                ?: throw ProviderProbeException(strings.get(R.string.client_error_grok_parse))
 
-        val lines = mutableListOf<MetricLine>()
-        val rem = data.doubleOrNull("remaining_credits") ?: data.doubleOrNull("remainingCredits")
-        val total = data.doubleOrNull("total_credits") ?: data.doubleOrNull("totalCredits")
-        if (total != null && total > 0.0 && rem != null) {
-            lines += MetricLine.Progress(
-                label = "クレジット",
-                used = max(0.0, total - rem),
-                limit = total,
-                format = MetricFormat.Dollars,
-                resetsAtMs = ProviderHttpSupport.parseDateMs(data["reset_at"] ?: data["resets_at"]),
-                primaryOrder = 1,
-            )
-        } else {
-            val pct = data.doubleOrNull("percent_used") ?: data.doubleOrNull("used_percent")
-            if (pct != null) {
+            val lines = mutableListOf<MetricLine>()
+            val rem = data.doubleOrNull("remaining_credits") ?: data.doubleOrNull("remainingCredits")
+            val total = data.doubleOrNull("total_credits") ?: data.doubleOrNull("totalCredits")
+            if (total != null && total > 0.0 && rem != null) {
                 lines += MetricLine.Progress(
-                    label = "利用枠",
-                    used = pct.coerceIn(0.0, 100.0),
-                    limit = 100.0,
-                    format = MetricFormat.Percent,
+                    label = strings.get(R.string.client_label_credits),
+                    used = max(0.0, total - rem),
+                    limit = total,
+                    format = MetricFormat.Dollars,
                     resetsAtMs = ProviderHttpSupport.parseDateMs(data["reset_at"] ?: data["resets_at"]),
                     primaryOrder = 1,
                 )
-            } else if (rem != null) {
-                lines += MetricLine.Text("残クレジット", String.format(java.util.Locale.US, "$%.2f", rem))
+            } else {
+                val pct = data.doubleOrNull("percent_used") ?: data.doubleOrNull("used_percent")
+                if (pct != null) {
+                    lines += MetricLine.Progress(
+                        label = strings.get(R.string.client_label_quota),
+                        used = pct.coerceIn(0.0, 100.0),
+                        limit = 100.0,
+                        format = MetricFormat.Percent,
+                        resetsAtMs = ProviderHttpSupport.parseDateMs(data["reset_at"] ?: data["resets_at"]),
+                        primaryOrder = 1,
+                    )
+                } else if (rem != null) {
+                    lines += MetricLine.Text(strings.get(R.string.client_label_remaining_credits), String.format(java.util.Locale.US, "$%.2f", rem))
+                }
             }
+            val plan = data.strOrNull("tier") ?: data.strOrNull("plan")
+            if (lines.isEmpty()) throw ProviderProbeException(strings.get(R.string.client_error_grok_usage_missing))
+            ProbeResult(plan = plan, lines = lines, updatedSecret = updated)
         }
-        val plan = data.strOrNull("tier") ?: data.strOrNull("plan")
-        if (lines.isEmpty()) throw ProviderProbeException("Grok (xAI) の利用情報が見つかりません")
-        return ProbeResult(plan = plan, lines = lines, updatedSecret = updated)
     }
 
     private suspend fun probeCursorGrokBot(
@@ -245,92 +259,97 @@ class GrokClient(
                 base,
                 currentSecret,
                 cursorApiKey,
+                strings,
             )
             updatedSecret = currentSecret
             accessToken = currentSecret.accessToken
         }
 
-        suspend fun fetchGrokBotUsage(token: String) = ProviderHttpSupport.postJson(
-            http,
-            "$base/aiserver.v1.DashboardService/GetSandUsageStatus",
-            "{}",
-            mapOf("Authorization" to "Bearer $token", "Connect-Protocol-Version" to "1", "Accept" to "application/json"),
-        )
-
-        var response = fetchGrokBotUsage(accessToken)
-        if ((response.statusCode == 401 || response.statusCode == 403) && updatedSecret == null) {
-            currentSecret = exchangeCursorCredential(
-                http,
-                base,
-                currentSecret,
-                cursorApiKey,
+        return withUpdatedSecretOnFailure({ updatedSecret }) {
+            var response = fetchGrokBotUsage(base, accessToken)
+            if (isTokenExpiryResponse(response) && updatedSecret == null) {
+                currentSecret = exchangeCursorCredential(
+                    http,
+                    base,
+                    currentSecret,
+                    cursorApiKey,
+                    strings,
+                )
+                updatedSecret = currentSecret
+                accessToken = currentSecret.accessToken
+                response = fetchGrokBotUsage(base, accessToken)
+            }
+            if (response.statusCode == 401 || response.statusCode == 403) {
+                throw ProviderProbeException(
+                    strings.get(R.string.client_error_cursor_grok_bot_unavailable_http_format, response.statusCode),
+                    isAuthError = false,
+                    statusCode = response.statusCode,
+                )
+            }
+            if (response.statusCode !in 200..299) {
+                throw ProviderProbeException(
+                    strings.get(R.string.client_error_cursor_grok_bot_http_format, response.statusCode),
+                    statusCode = response.statusCode,
+                )
+            }
+            val usage = ProviderHttpSupport.tryParseObject(response.bodyText)
+                ?: throw ProviderProbeException(strings.get(R.string.client_error_cursor_grok_bot_parse))
+            if (usage.boolOrNull("usesPooledEnterpriseAllowance") == true ||
+                usage.boolOrNull("hasNonZeroIncludedLimit") == false
+            ) {
+                throw ProviderProbeException(
+                    strings.get(R.string.client_error_cursor_grok_bot_no_quota),
+                    isAuthError = false,
+                )
+            }
+            val percent = usage.doubleOrNull("usagePercent")?.takeIf { it >= 0.0 }
+                ?: throw ProviderProbeException(
+                    strings.get(R.string.client_error_cursor_grok_bot_not_found),
+                    isAuthError = false,
+                )
+            val line = MetricLine.Progress(
+                label = "Grok Bot",
+                used = percent.coerceIn(0.0, 100.0),
+                limit = 100.0,
+                format = MetricFormat.Percent,
+                resetsAtMs = ProviderHttpSupport.parseDateMs(usage["nextResetTimestampUtc"]),
+                periodDurationMs = 7L * 24L * 3600_000L,
+                primaryOrder = 1,
+                period = "weekly",
             )
-            updatedSecret = currentSecret
-            accessToken = currentSecret.accessToken
-            response = fetchGrokBotUsage(accessToken)
+            ProbeResult(plan = "Grok Bot", lines = listOf(line), updatedSecret = updatedSecret)
         }
-        if (response.statusCode == 401 || response.statusCode == 403) {
-            throw ProviderProbeException(
-                "Cursor Grok Bot の利用枠を取得できませんでした (HTTP ${response.statusCode})。この Cursor プランに独立した Grok Bot 枠がない可能性があります（Cursor の共有週次プールをご確認ください）。",
-                isAuthError = false,
-                statusCode = response.statusCode,
-            )
-        }
-        if (response.statusCode !in 200..299) {
-            throw ProviderProbeException(
-                "Cursor Grok Bot 利用枠の取得に失敗しました (HTTP ${response.statusCode})",
-                statusCode = response.statusCode,
-            )
-        }
-        val usage = ProviderHttpSupport.tryParseObject(response.bodyText)
-            ?: throw ProviderProbeException("Cursor Grok Bot 利用枠のレスポンス解析に失敗しました")
-        if (usage.boolOrNull("usesPooledEnterpriseAllowance") == true ||
-            usage.boolOrNull("hasNonZeroIncludedLimit") == false
-        ) {
-            throw ProviderProbeException(
-                "この Cursor プランに独立した Cursor Grok Bot の利用枠はありません。Cursor の共有週次プールをご確認ください。",
-                isAuthError = false,
-            )
-        }
-        val percent = usage.doubleOrNull("usagePercent")?.takeIf { it >= 0.0 }
-            ?: throw ProviderProbeException(
-                "Cursor Grok Bot の利用枠が見つかりませんでした。この Cursor プランに独立した Grok Bot 枠がない可能性があります（Cursor の共有週次プールをご確認ください）。",
-                isAuthError = false,
-            )
-        val line = MetricLine.Progress(
-            label = "Grok Bot",
-            used = percent.coerceIn(0.0, 100.0),
-            limit = 100.0,
-            format = MetricFormat.Percent,
-            resetsAtMs = ProviderHttpSupport.parseDateMs(usage["nextResetTimestampUtc"]),
-            periodDurationMs = 7L * 24L * 3600_000L,
-            primaryOrder = 1,
-            period = "weekly",
-        )
-        return ProbeResult(plan = "Grok Bot", lines = listOf(line), updatedSecret = updatedSecret)
     }
+
+    private suspend fun fetchGrokBotUsage(base: String, token: String) = ProviderHttpSupport.postJson(
+        http,
+        "$base/aiserver.v1.DashboardService/GetSandUsageStatus",
+        "{}",
+        mapOf("Authorization" to "Bearer $token", "Connect-Protocol-Version" to "1", "Accept" to "application/json"),
+        strings = strings,
+    )
 
     private suspend fun refreshGrok(secret: AccountSecret): AccountSecret {
         val authBase = overrides.resolve("grok-oauth", "https://auth.x.ai")
         val form = "grant_type=refresh_token&client_id=b1a00492-073a-47ea-816f-4c329264a828&refresh_token=${URLEncoder.encode(secret.refreshToken, "UTF-8")}"
-        val resp = ProviderHttpSupport.postForm(http, "$authBase/oauth2/token", form)
+        val resp = ProviderHttpSupport.postForm(http, "$authBase/oauth2/token", form, strings = strings)
         if (resp.statusCode == 400 || resp.statusCode == 401 || resp.statusCode == 403) {
             throw ProviderProbeException(
-                "Grok (xAI) のセッション更新（認証）に失敗しました",
+                strings.get(R.string.client_error_grok_refresh_auth),
                 isAuthError = true,
                 statusCode = resp.statusCode,
             )
         }
         if (resp.statusCode !in 200..299) {
             throw ProviderProbeException(
-                "Grok (xAI) のセッション更新に失敗しました (HTTP ${resp.statusCode})",
+                strings.get(R.string.client_error_grok_refresh_http_format, resp.statusCode),
                 statusCode = resp.statusCode,
             )
         }
         val obj = ProviderHttpSupport.tryParseObject(resp.bodyText)
-            ?: throw ProviderProbeException("Grok (xAI) の更新レスポンスが不正です")
+            ?: throw ProviderProbeException(strings.get(R.string.client_error_grok_refresh_invalid))
         val access = obj.strOrNull("access_token")
-            ?: throw ProviderProbeException("Grok (xAI) の更新レスポンスに access_token がありません")
+            ?: throw ProviderProbeException(strings.get(R.string.client_error_grok_refresh_no_access_token))
         val refresh = obj.strOrNull("refresh_token") ?: secret.refreshToken
         val exp = obj.doubleOrNull("expires_in")?.toLong()?.let { System.currentTimeMillis() + it * 1000L }
             ?: CredentialInputParser.decodeJwtExpiryMs(access)
@@ -341,11 +360,12 @@ class GrokClient(
 class MuseClient(
     private val http: OkHttpClient,
     private val overrides: ProviderEndpointOverrides,
+    private val strings: ProviderStrings = ProviderStrings.JAPANESE_FALLBACK,
 ) : ProviderClient {
     override suspend fun probe(account: ConfiguredAccount, secret: AccountSecret, nowMs: Long): ProbeResult {
         val token = secret.accessToken.ifBlank { secret.apiKey }.trim()
             .takeIf { it.isNotEmpty() }
-            ?: throw ProviderProbeException("Muse Code のトークンが未設定です", isAuthError = true)
+            ?: throw ProviderProbeException(strings.get(R.string.client_error_muse_token_missing), isAuthError = true)
 
         val base = overrides.resolve("muse", "https://api.meta.ai")
         val resp = ProviderHttpSupport.postJson(
@@ -353,19 +373,20 @@ class MuseClient(
             "$base/muse-code/key",
             """{"onboard":false}""",
             mapOf("Authorization" to "Bearer $token", "x-api-version" to "1.0.0", "Accept" to "application/json"),
+            strings = strings,
         )
         if (resp.statusCode == 401 || resp.statusCode == 403) {
-            throw ProviderProbeException("Muse Code の認証に失敗しました", isAuthError = true)
+            throw ProviderProbeException(strings.get(R.string.client_error_muse_auth_failed), isAuthError = true)
         }
         if (resp.statusCode == 429) {
             throw ProviderProbeException(
-                "Muse Code がレート制限中 (HTTP 429)",
+                strings.get(R.string.client_error_muse_rate_limited),
                 retryAfterMs = ProviderHttpSupport.parseRetryAfterMs(resp.firstHeader("Retry-After")),
                 statusCode = 429,
             )
         }
-        if (resp.statusCode !in 200..299) throw ProviderProbeException("Muse Code 取得失敗 (HTTP ${resp.statusCode})")
-        val data = ProviderHttpSupport.tryParseObject(resp.bodyText) ?: throw ProviderProbeException("Muse Code レスポンス解析失敗")
+        if (resp.statusCode !in 200..299) throw ProviderProbeException(strings.get(R.string.client_error_muse_fetch_http_format, resp.statusCode))
+        val data = ProviderHttpSupport.tryParseObject(resp.bodyText) ?: throw ProviderProbeException(strings.get(R.string.client_error_muse_parse))
         val subs = data.objOrNull("subs_usage") ?: data
 
         val lines = mutableListOf<MetricLine>()
@@ -391,7 +412,7 @@ class MuseClient(
         }
         addMuseWindow("window", "Session", 5L * 3600_000L, 1, false)
         addMuseWindow("weekly", "Weekly", 7L * 24L * 3600_000L, 2, true)
-        if (lines.isEmpty()) throw ProviderProbeException("Muse Code のクォータ情報が見つかりません")
+        if (lines.isEmpty()) throw ProviderProbeException(strings.get(R.string.client_error_muse_quota_missing))
         return ProbeResult(lines = lines)
     }
 }
@@ -399,13 +420,14 @@ class MuseClient(
 class FactoryClient(
     private val http: OkHttpClient,
     private val overrides: ProviderEndpointOverrides,
+    private val strings: ProviderStrings = ProviderStrings.JAPANESE_FALLBACK,
 ) : ProviderClient {
     override suspend fun probe(account: ConfiguredAccount, secret: AccountSecret, nowMs: Long): ProbeResult {
         var cur = secret
         var access = cur.accessToken.trim()
         val refresh = cur.refreshToken.trim()
         if (access.isEmpty() && refresh.isEmpty()) {
-            throw ProviderProbeException("Factory のトークンが未設定です", isAuthError = true)
+            throw ProviderProbeException(strings.get(R.string.client_error_factory_token_missing), isAuthError = true)
         }
         var updated: AccountSecret? = null
         val exp = cur.expiresAtMs ?: CredentialInputParser.decodeJwtExpiryMs(access)
@@ -415,73 +437,78 @@ class FactoryClient(
             access = cur.accessToken
         }
 
-        val base = overrides.resolve("factory", "https://api.factory.ai")
-        var resp = ProviderHttpSupport.postJson(
-            http,
-            "$base/api/organization/subscription/usage",
-            """{"useCache":true}""",
-            mapOf("Authorization" to "Bearer $access", "Accept" to "application/json"),
-        )
-        if (resp.statusCode == 405) {
-            resp = ProviderHttpSupport.get(
-                http,
-                "$base/api/organization/subscription/usage",
-                mapOf("Authorization" to "Bearer $access", "Accept" to "application/json"),
-            )
-        }
-        if ((resp.statusCode == 401 || resp.statusCode == 403) && cur.refreshToken.isNotBlank() && updated == null) {
-            cur = refreshFactory(cur)
-            updated = cur
-            access = cur.accessToken
-            resp = ProviderHttpSupport.postJson(
+        return withUpdatedSecretOnFailure({ updated }) {
+            val base = overrides.resolve("factory", "https://api.factory.ai")
+            var resp = ProviderHttpSupport.postJson(
                 http,
                 "$base/api/organization/subscription/usage",
                 """{"useCache":true}""",
                 mapOf("Authorization" to "Bearer $access", "Accept" to "application/json"),
+                strings = strings,
             )
-        }
-        if (resp.statusCode == 401 || resp.statusCode == 403) {
-            throw ProviderProbeException("Factory のセッションが期限切れです", isAuthError = true)
-        }
-        if (resp.statusCode !in 200..299) throw ProviderProbeException("Factory 取得失敗 (HTTP ${resp.statusCode})")
-        val usage = ProviderHttpSupport.tryParseObject(resp.bodyText)?.objOrNull("usage")
-            ?: throw ProviderProbeException("Factory の利用情報が見つかりません")
-
-        val startMs = ProviderHttpSupport.parseDateMs(usage["startDate"])
-        val endMs = ProviderHttpSupport.parseDateMs(usage["endDate"])
-        val periodMs = if (startMs != null && endMs != null && endMs > startMs) endMs - startMs else 30L * 24L * 3600_000L
-
-        val lines = mutableListOf<MetricLine>()
-        usage.objOrNull("standard")?.let { std ->
-            val used = std.doubleOrNull("orgTotalTokensUsed") ?: 0.0
-            val allow = std.doubleOrNull("totalAllowance") ?: std.doubleOrNull("basicAllowance") ?: 0.0
-            if (allow > 0.0) {
-                val pct = ((used / allow) * 100.0).coerceIn(0.0, 100.0)
-                lines += MetricLine.Progress("Standard", pct, 100.0, MetricFormat.Percent, endMs, periodMs, primaryOrder = 1)
+            if (resp.statusCode == 405) {
+                resp = ProviderHttpSupport.get(
+                    http,
+                    "$base/api/organization/subscription/usage",
+                    mapOf("Authorization" to "Bearer $access", "Accept" to "application/json"),
+                    strings = strings,
+                )
             }
-        }
-        usage.objOrNull("premium")?.let { prem ->
-            val used = prem.doubleOrNull("orgTotalTokensUsed") ?: 0.0
-            val allow = prem.doubleOrNull("totalAllowance") ?: prem.doubleOrNull("basicAllowance") ?: 0.0
-            if (allow > 0.0) {
-                val pct = ((used / allow) * 100.0).coerceIn(0.0, 100.0)
-                lines += MetricLine.Progress("Premium", pct, 100.0, MetricFormat.Percent, endMs, periodMs, primaryOrder = 2)
+            if (isTokenExpiryResponse(resp) && cur.refreshToken.isNotBlank() && updated == null) {
+                cur = refreshFactory(cur)
+                updated = cur
+                access = cur.accessToken
+                resp = ProviderHttpSupport.postJson(
+                    http,
+                    "$base/api/organization/subscription/usage",
+                    """{"useCache":true}""",
+                    mapOf("Authorization" to "Bearer $access", "Accept" to "application/json"),
+                    strings = strings,
+                )
             }
+            if (resp.statusCode == 401 || resp.statusCode == 403) {
+                throw ProviderProbeException(strings.get(R.string.client_error_factory_session_expired), isAuthError = true)
+            }
+            if (resp.statusCode !in 200..299) throw ProviderProbeException(strings.get(R.string.client_error_factory_fetch_http_format, resp.statusCode))
+            val usage = ProviderHttpSupport.tryParseObject(resp.bodyText)?.objOrNull("usage")
+                ?: throw ProviderProbeException(strings.get(R.string.client_error_factory_usage_missing))
+
+            val startMs = ProviderHttpSupport.parseDateMs(usage["startDate"])
+            val endMs = ProviderHttpSupport.parseDateMs(usage["endDate"])
+            val periodMs = if (startMs != null && endMs != null && endMs > startMs) endMs - startMs else 30L * 24L * 3600_000L
+
+            val lines = mutableListOf<MetricLine>()
+            usage.objOrNull("standard")?.let { std ->
+                val used = std.doubleOrNull("orgTotalTokensUsed") ?: 0.0
+                val allow = std.doubleOrNull("totalAllowance") ?: std.doubleOrNull("basicAllowance") ?: 0.0
+                if (allow > 0.0) {
+                    val pct = ((used / allow) * 100.0).coerceIn(0.0, 100.0)
+                    lines += MetricLine.Progress("Standard", pct, 100.0, MetricFormat.Percent, endMs, periodMs, primaryOrder = 1)
+                }
+            }
+            usage.objOrNull("premium")?.let { prem ->
+                val used = prem.doubleOrNull("orgTotalTokensUsed") ?: 0.0
+                val allow = prem.doubleOrNull("totalAllowance") ?: prem.doubleOrNull("basicAllowance") ?: 0.0
+                if (allow > 0.0) {
+                    val pct = ((used / allow) * 100.0).coerceIn(0.0, 100.0)
+                    lines += MetricLine.Progress("Premium", pct, 100.0, MetricFormat.Percent, endMs, periodMs, primaryOrder = 2)
+                }
+            }
+            if (lines.isEmpty()) lines += MetricLine.Badge(strings.get(R.string.client_label_status), strings.get(R.string.client_value_no_usage_data))
+            ProbeResult(lines = lines, updatedSecret = updated)
         }
-        if (lines.isEmpty()) lines += MetricLine.Badge("ステータス", "利用データなし")
-        return ProbeResult(lines = lines, updatedSecret = updated)
     }
 
     private suspend fun refreshFactory(secret: AccountSecret): AccountSecret {
         val workosBase = overrides.resolve("factory-oauth", "https://api.workos.com")
         val form = "grant_type=refresh_token&refresh_token=${URLEncoder.encode(secret.refreshToken, "UTF-8")}&client_id=client_01HNM792M5G5G1A2THWPXKFMXB"
-        val resp = ProviderHttpSupport.postForm(http, "$workosBase/user_management/authenticate", form)
+        val resp = ProviderHttpSupport.postForm(http, "$workosBase/user_management/authenticate", form, strings = strings)
         if (resp.statusCode == 400 || resp.statusCode == 401) {
-            throw ProviderProbeException("Factory セッション期限切れ。再度認証情報を貼り付けてください。", isAuthError = true)
+            throw ProviderProbeException(strings.get(R.string.client_error_factory_refresh_expired), isAuthError = true)
         }
-        if (resp.statusCode !in 200..299) throw ProviderProbeException("Factory 更新失敗 (HTTP ${resp.statusCode})")
-        val obj = ProviderHttpSupport.tryParseObject(resp.bodyText) ?: throw ProviderProbeException("Factory 更新レスポンス不正")
-        val access = obj.strOrNull("access_token") ?: throw ProviderProbeException("Factory access_token 欠落")
+        if (resp.statusCode !in 200..299) throw ProviderProbeException(strings.get(R.string.client_error_factory_refresh_http_format, resp.statusCode))
+        val obj = ProviderHttpSupport.tryParseObject(resp.bodyText) ?: throw ProviderProbeException(strings.get(R.string.client_error_factory_refresh_invalid))
+        val access = obj.strOrNull("access_token") ?: throw ProviderProbeException(strings.get(R.string.client_error_factory_refresh_no_access_token))
         val refresh = obj.strOrNull("refresh_token") ?: secret.refreshToken
         return secret.copy(accessToken = access, refreshToken = refresh, expiresAtMs = CredentialInputParser.decodeJwtExpiryMs(access))
     }
@@ -490,13 +517,14 @@ class FactoryClient(
 class KiroClient(
     private val http: OkHttpClient,
     private val overrides: ProviderEndpointOverrides,
+    private val strings: ProviderStrings = ProviderStrings.JAPANESE_FALLBACK,
 ) : ProviderClient {
     override suspend fun probe(account: ConfiguredAccount, secret: AccountSecret, nowMs: Long): ProbeResult {
         var cur = secret
         var access = cur.accessToken.trim()
         val refresh = cur.refreshToken.trim()
         if (access.isEmpty() && refresh.isEmpty()) {
-            throw ProviderProbeException("Kiro のトークンが未設定です", isAuthError = true)
+            throw ProviderProbeException(strings.get(R.string.client_error_kiro_token_missing), isAuthError = true)
         }
         var updated: AccountSecret? = null
         val exp = cur.expiresAtMs ?: CredentialInputParser.decodeJwtExpiryMs(access)
@@ -506,78 +534,82 @@ class KiroClient(
             access = cur.accessToken
         }
 
-        val arn = cur.profileArn.trim()
-        val region = arn.split(':').getOrNull(3)?.takeIf { it.isNotBlank() }
-            ?: cur.awsRegion.ifBlank { "us-east-1" }
-        val base = overrides.resolve("kiro", "https://q.$region.amazonaws.com")
-        val query = buildString {
-            append("$base/getUsageLimits?origin=${URLEncoder.encode("AI_EDITOR", "UTF-8")}")
-            if (arn.isNotBlank()) append("&profileArn=${URLEncoder.encode(arn, "UTF-8")}")
-            append("&resourceType=${URLEncoder.encode("AGENTIC_REQUEST", "UTF-8")}")
-        }
+        return withUpdatedSecretOnFailure({ updated }) {
+            val arn = cur.profileArn.trim()
+            val region = arn.split(':').getOrNull(3)?.takeIf { it.isNotBlank() }
+                ?: cur.awsRegion.ifBlank { "us-east-1" }
+            val base = overrides.resolve("kiro", "https://q.$region.amazonaws.com")
+            val query = buildString {
+                append("$base/getUsageLimits?origin=${URLEncoder.encode("AI_EDITOR", "UTF-8")}")
+                if (arn.isNotBlank()) append("&profileArn=${URLEncoder.encode(arn, "UTF-8")}")
+                append("&resourceType=${URLEncoder.encode("AGENTIC_REQUEST", "UTF-8")}")
+            }
 
-        var resp = ProviderHttpSupport.get(http, query, mapOf("Authorization" to "Bearer $access", "Accept" to "application/json"))
-        if ((resp.statusCode == 401 || resp.statusCode == 403) && cur.refreshToken.isNotBlank() && updated == null) {
-            cur = refreshKiro(cur)
-            updated = cur
-            access = cur.accessToken
-            resp = ProviderHttpSupport.get(http, query, mapOf("Authorization" to "Bearer $access", "Accept" to "application/json"))
-        }
-        if (resp.statusCode == 401 || resp.statusCode == 403) {
-            throw ProviderProbeException("Kiro のセッションが期限切れです", isAuthError = true)
-        }
-        if (resp.statusCode !in 200..299) throw ProviderProbeException("Kiro 取得失敗 (HTTP ${resp.statusCode})")
-        val data = ProviderHttpSupport.tryParseObject(resp.bodyText) ?: throw ProviderProbeException("Kiro レスポンス解析失敗")
+            var resp = ProviderHttpSupport.get(http, query, mapOf("Authorization" to "Bearer $access", "Accept" to "application/json"), strings = strings)
+            if (isTokenExpiryResponse(resp) && cur.refreshToken.isNotBlank() && updated == null) {
+                cur = refreshKiro(cur)
+                updated = cur
+                access = cur.accessToken
+                resp = ProviderHttpSupport.get(http, query, mapOf("Authorization" to "Bearer $access", "Accept" to "application/json"), strings = strings)
+            }
+            if (resp.statusCode == 401 || resp.statusCode == 403) {
+                throw ProviderProbeException(strings.get(R.string.client_error_kiro_session_expired), isAuthError = true)
+            }
+            if (resp.statusCode !in 200..299) throw ProviderProbeException(strings.get(R.string.client_error_kiro_fetch_http_format, resp.statusCode))
+            val data = ProviderHttpSupport.tryParseObject(resp.bodyText) ?: throw ProviderProbeException(strings.get(R.string.client_error_kiro_parse))
 
-        val lines = mutableListOf<MetricLine>()
-        val breakdowns = data.arrOrNull("usageBreakdownList")
-        breakdowns?.forEachIndexed { idx, el ->
-            val raw = el as? JsonObject ?: return@forEachIndexed
-            val used = raw.doubleOrNull("currentUsageWithPrecision") ?: raw.doubleOrNull("currentUsage") ?: return@forEachIndexed
-            val limit = raw.doubleOrNull("usageLimitWithPrecision") ?: raw.doubleOrNull("usageLimit") ?: return@forEachIndexed
-            if (limit <= 0.0) return@forEachIndexed
-            val label = raw.strOrNull("displayName") ?: raw.strOrNull("resourceType")?.lowercase()?.replace('_', ' ') ?: "Credits"
-            lines += MetricLine.Progress(
-                label = label,
-                used = used.coerceAtLeast(0.0),
-                limit = limit,
-                format = MetricFormat.Count("cr"),
-                resetsAtMs = ProviderHttpSupport.parseDateMs(raw["nextDateReset"] ?: raw["resetDate"]),
-                periodDurationMs = 30L * 24L * 3600_000L,
-                primaryOrder = if (idx == 0) 1 else null,
-            )
-            raw.objOrNull("freeTrialInfo")?.let { trial ->
-                if (trial.strOrNull("freeTrialStatus") == "ACTIVE") {
-                    val tUsed = trial.doubleOrNull("currentUsageWithPrecision") ?: trial.doubleOrNull("currentUsage")
-                    val tLim = trial.doubleOrNull("usageLimitWithPrecision") ?: trial.doubleOrNull("usageLimit")
-                    if (tUsed != null && tLim != null && tLim > 0.0) {
-                        lines += MetricLine.Progress(
-                            label = "Free Trial",
-                            used = tUsed,
-                            limit = tLim,
-                            format = MetricFormat.Count("cr"),
-                            resetsAtMs = ProviderHttpSupport.parseDateMs(trial["freeTrialExpiry"]),
-                            scope = "detail",
-                        )
+            val lines = mutableListOf<MetricLine>()
+            val breakdowns = data.arrOrNull("usageBreakdownList")
+            breakdowns?.forEachIndexed { idx, el ->
+                val raw = el as? JsonObject ?: return@forEachIndexed
+                val used = raw.doubleOrNull("currentUsageWithPrecision") ?: raw.doubleOrNull("currentUsage") ?: return@forEachIndexed
+                val limit = raw.doubleOrNull("usageLimitWithPrecision") ?: raw.doubleOrNull("usageLimit") ?: return@forEachIndexed
+                if (limit <= 0.0) return@forEachIndexed
+                val label = raw.strOrNull("displayName") ?: raw.strOrNull("resourceType")?.lowercase()?.replace('_', ' ') ?: "Credits"
+                lines += MetricLine.Progress(
+                    label = label,
+                    used = used.coerceAtLeast(0.0),
+                    limit = limit,
+                    format = MetricFormat.Count("cr"),
+                    resetsAtMs = ProviderHttpSupport.parseDateMs(raw["nextDateReset"] ?: raw["resetDate"]),
+                    periodDurationMs = 30L * 24L * 3600_000L,
+                    primaryOrder = if (idx == 0) 1 else null,
+                )
+                raw.objOrNull("freeTrialInfo")?.let { trial ->
+                    if (trial.strOrNull("freeTrialStatus") == "ACTIVE") {
+                        val tUsed = trial.doubleOrNull("currentUsageWithPrecision") ?: trial.doubleOrNull("currentUsage")
+                        val tLim = trial.doubleOrNull("usageLimitWithPrecision") ?: trial.doubleOrNull("usageLimit")
+                        if (tUsed != null && tLim != null && tLim > 0.0) {
+                            lines += MetricLine.Progress(
+                                label = "Free Trial",
+                                used = tUsed,
+                                limit = tLim,
+                                format = MetricFormat.Count("cr"),
+                                resetsAtMs = ProviderHttpSupport.parseDateMs(trial["freeTrialExpiry"]),
+                                scope = "detail",
+                            )
+                        }
                     }
                 }
             }
+            val plan = data.objOrNull("subscriptionInfo")?.strOrNull("subscriptionTitle")
+            if (lines.isEmpty()) throw ProviderProbeException(strings.get(R.string.client_error_kiro_quota_missing))
+            ProbeResult(plan = plan, lines = lines, updatedSecret = updated)
         }
-        val plan = data.objOrNull("subscriptionInfo")?.strOrNull("subscriptionTitle")
-        if (lines.isEmpty()) throw ProviderProbeException("Kiro クォータ情報が取得できませんでした")
-        return ProbeResult(plan = plan, lines = lines, updatedSecret = updated)
     }
 
     private suspend fun refreshKiro(secret: AccountSecret): AccountSecret {
         val refreshUrl = overrides.resolve("kiro-oauth", "https://prod.us-east-1.auth.desktop.kiro.dev") + "/refreshToken"
-        val body = """{"refreshToken":"${secret.refreshToken}"}"""
-        val resp = ProviderHttpSupport.postJson(http, refreshUrl, body)
+        val body = buildJsonObject {
+            put("refreshToken", secret.refreshToken)
+        }.toString()
+        val resp = ProviderHttpSupport.postJson(http, refreshUrl, body, strings = strings)
         if (resp.statusCode == 400 || resp.statusCode == 401 || resp.statusCode == 403) {
-            throw ProviderProbeException("Kiro セッション更新に失敗", isAuthError = true)
+            throw ProviderProbeException(strings.get(R.string.client_error_kiro_refresh_failed), isAuthError = true)
         }
-        if (resp.statusCode !in 200..299) throw ProviderProbeException("Kiro 更新エラー (HTTP ${resp.statusCode})")
-        val obj = ProviderHttpSupport.tryParseObject(resp.bodyText) ?: throw ProviderProbeException("Kiro 更新レスポンス不正")
-        val access = obj.strOrNull("accessToken") ?: throw ProviderProbeException("Kiro accessToken 欠落")
+        if (resp.statusCode !in 200..299) throw ProviderProbeException(strings.get(R.string.client_error_kiro_refresh_http_format, resp.statusCode))
+        val obj = ProviderHttpSupport.tryParseObject(resp.bodyText) ?: throw ProviderProbeException(strings.get(R.string.client_error_kiro_refresh_invalid))
+        val access = obj.strOrNull("accessToken") ?: throw ProviderProbeException(strings.get(R.string.client_error_kiro_refresh_no_access_token))
         val refresh = obj.strOrNull("refreshToken") ?: secret.refreshToken
         val exp = obj.doubleOrNull("expiresIn")?.toLong()?.let { System.currentTimeMillis() + it * 1000L }
             ?: CredentialInputParser.decodeJwtExpiryMs(access)
@@ -590,13 +622,14 @@ class AntigravityClient(
     private val overrides: ProviderEndpointOverrides,
     private val oauthClientIdProvider: () -> String = AntigravityOAuthConfig::resolveClientId,
     private val oauthClientSecretProvider: () -> String = AntigravityOAuthConfig::resolveClientSecret,
+    private val strings: ProviderStrings = ProviderStrings.JAPANESE_FALLBACK,
 ) : ProviderClient {
     override suspend fun probe(account: ConfiguredAccount, secret: AccountSecret, nowMs: Long): ProbeResult {
         var cur = secret
         var access = cur.accessToken.trim()
         val refresh = cur.refreshToken.trim()
         if (access.isEmpty() && refresh.isEmpty()) {
-            throw ProviderProbeException("Antigravity の OAuth アクセストークンまたはリフレッシュトークンが未設定です", isAuthError = true)
+            throw ProviderProbeException(strings.get(R.string.client_error_antigravity_token_missing), isAuthError = true)
         }
         var updated: AccountSecret? = null
         val exp = cur.expiresAtMs
@@ -606,127 +639,139 @@ class AntigravityClient(
             access = cur.accessToken
         }
 
-        val dailyHost = overrides.resolve("antigravity-daily", AntigravityOAuthConfig.DEFAULT_DAILY_ENDPOINT)
-        val prodHost = overrides.resolve("antigravity", AntigravityOAuthConfig.DEFAULT_PROD_ENDPOINT)
-        val hosts = listOf(dailyHost, prodHost).distinct()
-        val modelHosts = listOf(prodHost, dailyHost).distinct()
+        return withUpdatedSecretOnFailure({ updated }) {
+            val dailyHost = overrides.resolve("antigravity-daily", AntigravityOAuthConfig.DEFAULT_DAILY_ENDPOINT)
+            val prodHost = overrides.resolve("antigravity", AntigravityOAuthConfig.DEFAULT_PROD_ENDPOINT)
+            val hosts = listOf(dailyHost, prodHost).distinct()
+            val modelHosts = listOf(prodHost, dailyHost).distinct()
 
-        val headers = mapOf(
-            "Authorization" to "Bearer $access",
-            "Accept" to "application/json",
-            "User-Agent" to AntigravityOAuthConfig.ANTIGRAVITY_USER_AGENT,
-        )
-        val loadCodeAssistBody = "{}"
+            val headers = mapOf(
+                "Authorization" to "Bearer $access",
+                "Accept" to "application/json",
+                "User-Agent" to AntigravityOAuthConfig.ANTIGRAVITY_USER_AGENT,
+            )
+            val loadCodeAssistBody = "{}"
 
-        var assistResp = runCatching {
-            ProviderHttpSupport.postJson(http, "$prodHost/v1internal:loadCodeAssist", loadCodeAssistBody, headers)
-        }.getOrNull()
-        if (assistResp != null && (assistResp.statusCode == 401 || assistResp.statusCode == 403) && refresh.isNotEmpty() && updated == null) {
-            cur = refreshGoogleToken(cur)
-            updated = cur
-            access = cur.accessToken
-            assistResp = runCatching {
-                ProviderHttpSupport.postJson(http, "$prodHost/v1internal:loadCodeAssist", loadCodeAssistBody, headers + ("Authorization" to "Bearer $access"))
+            var assistResp = runCatchingCancellable {
+                ProviderHttpSupport.postJson(http, "$prodHost/v1internal:loadCodeAssist", loadCodeAssistBody, headers, strings = strings)
             }.getOrNull()
-        }
-
-        val assistJson = assistResp?.takeIf { it.statusCode in 200..299 }?.let { ProviderHttpSupport.tryParseObject(it.bodyText) }
-        var projectId = AntigravityOAuthClient.extractProjectId(assistJson)
-        var plan = readPlanName(assistJson)
-        if (dailyHost != prodHost && (projectId == null || plan == null)) {
-            val dailyAssistResp = runCatching {
-                ProviderHttpSupport.postJson(
-                    http,
-                    "$dailyHost/v1internal:loadCodeAssist",
-                    loadCodeAssistBody,
-                    headers + ("Authorization" to "Bearer $access"),
-                )
-            }.getOrNull()
-            val dailyJson = dailyAssistResp?.takeIf { it.statusCode in 200..299 }?.let { ProviderHttpSupport.tryParseObject(it.bodyText) }
-            projectId = projectId ?: AntigravityOAuthClient.extractProjectId(dailyJson)
-            plan = plan ?: readPlanName(dailyJson)
-        }
-        if (projectId == null) {
-            projectId = cur.accountId.substringBefore('|').trim().takeIf { it.isNotEmpty() }
-        }
-
-        val authHeaders = headers + ("Authorization" to "Bearer $access")
-        val reqBody = if (projectId != null) """{"project":"$projectId"}""" else "{}"
-
-        fun summaryAuthErrorDetail(body: String): String? =
-            ProviderHttpSupport.tryParseObject(body)
-                ?.let { it.objOrNull("error")?.strOrNull("message") ?: it.strOrNull("message") }
-
-        val summaryBodies = mutableListOf<JsonObject>()
-        var authErrors = mutableListOf<Pair<Int, String?>>()
-        val refusedHosts = mutableListOf<String>()
-        for (h in hosts) {
-            val r = runCatching { ProviderHttpSupport.postJson(http, "$h/v1internal:retrieveUserQuotaSummary", reqBody, authHeaders) }.getOrNull() ?: continue
-            if (r.statusCode == 401 || r.statusCode == 403) {
-                authErrors += r.statusCode to summaryAuthErrorDetail(r.bodyText)
-                refusedHosts += h
-                continue
+            if (assistResp != null && isTokenExpiryResponse(assistResp) && refresh.isNotEmpty() && updated == null) {
+                cur = refreshGoogleToken(cur)
+                updated = cur
+                access = cur.accessToken
+                assistResp = runCatchingCancellable {
+                    ProviderHttpSupport.postJson(http, "$prodHost/v1internal:loadCodeAssist", loadCodeAssistBody, headers + ("Authorization" to "Bearer $access"), strings = strings)
+                }.getOrNull()
             }
-            if (r.statusCode in 200..299) {
-                ProviderHttpSupport.tryParseObject(r.bodyText)?.let { summaryBodies += it }
+
+            val assistJson = assistResp?.takeIf { it.statusCode in 200..299 }?.let { ProviderHttpSupport.tryParseObject(it.bodyText) }
+            var projectId = AntigravityOAuthClient.extractProjectId(assistJson)
+            var plan = readPlanName(assistJson)
+            if (dailyHost != prodHost && (projectId == null || plan == null)) {
+                val dailyAssistResp = runCatchingCancellable {
+                    ProviderHttpSupport.postJson(
+                        http,
+                        "$dailyHost/v1internal:loadCodeAssist",
+                        loadCodeAssistBody,
+                        headers + ("Authorization" to "Bearer $access"),
+                        strings = strings,
+                    )
+                }.getOrNull()
+                val dailyJson = dailyAssistResp?.takeIf { it.statusCode in 200..299 }?.let { ProviderHttpSupport.tryParseObject(it.bodyText) }
+                projectId = projectId ?: AntigravityOAuthClient.extractProjectId(dailyJson)
+                plan = plan ?: readPlanName(dailyJson)
             }
-        }
-        // The project can be what the host rejects: ask the refused hosts once more without it.
-        if (summaryBodies.isEmpty() && refusedHosts.isNotEmpty() && reqBody != "{}") {
-            authErrors = mutableListOf()
-            for (h in refusedHosts) {
-                val r = runCatching { ProviderHttpSupport.postJson(http, "$h/v1internal:retrieveUserQuotaSummary", "{}", authHeaders) }.getOrNull() ?: continue
+            if (projectId == null) {
+                projectId = cur.accountId.substringBefore('|').trim().takeIf { it.isNotEmpty() }
+            }
+
+            val authHeaders = headers + ("Authorization" to "Bearer $access")
+            val resolvedProjectId = projectId
+            val reqBody = if (resolvedProjectId != null) {
+                buildJsonObject { put("project", resolvedProjectId) }.toString()
+            } else {
+                "{}"
+            }
+
+            fun summaryAuthErrorDetail(body: String): String? =
+                ProviderHttpSupport.tryParseObject(body)
+                    ?.let { it.objOrNull("error")?.strOrNull("message") ?: it.strOrNull("message") }
+
+            val summaryBodies = mutableListOf<JsonObject>()
+            var authErrors = mutableListOf<Pair<Int, String?>>()
+            val refusedHosts = mutableListOf<String>()
+            for (h in hosts) {
+                val r = runCatchingCancellable { ProviderHttpSupport.postJson(http, "$h/v1internal:retrieveUserQuotaSummary", reqBody, authHeaders, strings = strings) }.getOrNull() ?: continue
                 if (r.statusCode == 401 || r.statusCode == 403) {
                     authErrors += r.statusCode to summaryAuthErrorDetail(r.bodyText)
+                    refusedHosts += h
                     continue
                 }
                 if (r.statusCode in 200..299) {
                     ProviderHttpSupport.tryParseObject(r.bodyText)?.let { summaryBodies += it }
                 }
             }
-        }
-        if (summaryBodies.isEmpty() && authErrors.isNotEmpty()) {
-            val statuses = authErrors.map { it.first }
-            if (statuses.all { it == 401 }) {
-                throw ProviderProbeException("Antigravity の Google OAuth セッションが期限切れです", isAuthError = true, statusCode = 401)
-            }
-            val detail = authErrors.firstNotNullOfOrNull { it.second }
-                ?.take(160)
-                ?.takeIf { it.isNotBlank() }
-                ?.let { " $it" }
-                .orEmpty()
-            throw ProviderProbeException(
-                "Antigravity の利用枠を取得できません (HTTP ${statuses.distinct().joinToString("/")})。$detail".trimEnd(),
-                isAuthError = true,
-                statusCode = statuses.first(),
-            )
-        }
-
-        val groups = collectSummaryGroups(summaryBodies)
-        val summaryLines = parseSummaryBuckets(groups)
-        val hasGeminiSummary = hasGeminiBuckets(groups)
-        val lines = summaryLines.toMutableList()
-        val modelsObj = if (lines.isEmpty() || !hasGeminiSummary) {
-            fetchAvailableModels(authHeaders, modelHosts)
-        } else {
-            null
-        }
-        if (lines.isEmpty()) {
-            // Fallback to legacy fetchAvailableModels
-            modelsObj?.let { models ->
-                lines += parseLegacyModels(models)
-            }
-        } else if (!hasGeminiSummary) {
-            // A summary that reports other pools but no Gemini bucket at all gets its Session
-            // (Gemini 5h) from the per-model quotas; Gemini's weekly window stays unknown.
-            modelsObj?.let { models ->
-                parseLegacyModels(models).firstOrNull { it.label == "Weekly Session" }?.let {
-                    lines.add(0, it)
+            // The project can be what the host rejects: ask the refused hosts once more without it.
+            if (summaryBodies.isEmpty() && refusedHosts.isNotEmpty() && reqBody != "{}") {
+                authErrors = mutableListOf()
+                for (h in refusedHosts) {
+                    val r = runCatchingCancellable { ProviderHttpSupport.postJson(http, "$h/v1internal:retrieveUserQuotaSummary", "{}", authHeaders, strings = strings) }.getOrNull() ?: continue
+                    if (r.statusCode == 401 || r.statusCode == 403) {
+                        authErrors += r.statusCode to summaryAuthErrorDetail(r.bodyText)
+                        continue
+                    }
+                    if (r.statusCode in 200..299) {
+                        ProviderHttpSupport.tryParseObject(r.bodyText)?.let { summaryBodies += it }
+                    }
                 }
             }
+            if (summaryBodies.isEmpty() && authErrors.isNotEmpty()) {
+                val statuses = authErrors.map { it.first }
+                if (statuses.all { it == 401 }) {
+                    throw ProviderProbeException(strings.get(R.string.client_error_antigravity_session_expired), isAuthError = true, statusCode = 401)
+                }
+                val detail = authErrors.firstNotNullOfOrNull { it.second }
+                    ?.take(160)
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { " $it" }
+                    .orEmpty()
+                throw ProviderProbeException(
+                    strings.get(
+                        R.string.client_error_antigravity_quota_http_format,
+                        statuses.distinct().joinToString("/"),
+                        detail,
+                    ).trimEnd(),
+                    isAuthError = true,
+                    statusCode = statuses.first(),
+                )
+            }
+
+            val groups = collectSummaryGroups(summaryBodies)
+            val summaryLines = parseSummaryBuckets(groups)
+            val hasGeminiSummary = hasGeminiBuckets(groups)
+            val lines = summaryLines.toMutableList()
+            val modelsObj = if (lines.isEmpty() || !hasGeminiSummary) {
+                fetchAvailableModels(authHeaders, modelHosts)
+            } else {
+                null
+            }
+            if (lines.isEmpty()) {
+                // Fallback to legacy fetchAvailableModels
+                modelsObj?.let { models ->
+                    lines += parseLegacyModels(models)
+                }
+            } else if (!hasGeminiSummary) {
+                // A summary that reports other pools but no Gemini bucket at all gets its Session
+                // (Gemini 5h) from the per-model quotas; Gemini's weekly window stays unknown.
+                modelsObj?.let { models ->
+                    parseLegacyModels(models).firstOrNull { it.label == "Weekly Session" }?.let {
+                        lines.add(0, it)
+                    }
+                }
+            }
+            if (lines.isEmpty()) throw ProviderProbeException(strings.get(R.string.client_error_antigravity_quota_missing))
+            ProbeResult(plan = plan, lines = lines, updatedSecret = updated)
         }
-        if (lines.isEmpty()) throw ProviderProbeException("Antigravity のクォータ情報が取得できませんでした")
-        return ProbeResult(plan = plan, lines = lines, updatedSecret = updated)
     }
 
     private suspend fun fetchAvailableModels(
@@ -734,7 +779,7 @@ class AntigravityClient(
         hosts: List<String>,
     ): JsonObject? {
         for (h in hosts) {
-            val r = runCatching { ProviderHttpSupport.postJson(http, "$h/v1internal:fetchAvailableModels", "{}", headers) }.getOrNull() ?: continue
+            val r = runCatchingCancellable { ProviderHttpSupport.postJson(http, "$h/v1internal:fetchAvailableModels", "{}", headers, strings = strings) }.getOrNull() ?: continue
             if (r.statusCode in 200..299) {
                 val modelsObj = ProviderHttpSupport.tryParseObject(r.bodyText)?.objOrNull("models")
                 if (modelsObj != null) return modelsObj
@@ -929,7 +974,7 @@ class AntigravityClient(
         val clientSecret = oauthClientSecretProvider().trim()
         if (clientId.isBlank() || clientSecret.isBlank()) {
             throw ProviderProbeException(
-                "Antigravity の OAuth 設定が未構成です。Antigravity の設定画面で Client ID と Client Secret を保存してください。",
+                strings.get(R.string.client_error_antigravity_oauth_unconfigured),
                 isAuthError = true,
             )
         }
@@ -942,13 +987,13 @@ class AntigravityClient(
             "&client_secret=${URLEncoder.encode(clientSecret, "UTF-8")}" +
             "&refresh_token=${URLEncoder.encode(cleanRefresh, "UTF-8")}" +
             "&grant_type=refresh_token"
-        val resp = ProviderHttpSupport.postForm(http, oauthUrl, form)
+        val resp = ProviderHttpSupport.postForm(http, oauthUrl, form, strings = strings)
         if (resp.statusCode == 400 || resp.statusCode == 401 || resp.statusCode == 403) {
-            throw ProviderProbeException("Google OAuth リフレッシュトークンが無効または失効しています", isAuthError = true)
+            throw ProviderProbeException(strings.get(R.string.client_error_google_refresh_token_invalid), isAuthError = true)
         }
-        if (resp.statusCode !in 200..299) throw ProviderProbeException("Google トークン更新失敗 (HTTP ${resp.statusCode})")
-        val obj = ProviderHttpSupport.tryParseObject(resp.bodyText) ?: throw ProviderProbeException("Google トークン更新レスポンス不正")
-        val access = obj.strOrNull("access_token") ?: throw ProviderProbeException("Google access_token 欠落")
+        if (resp.statusCode !in 200..299) throw ProviderProbeException(strings.get(R.string.client_error_google_token_refresh_http_format, resp.statusCode))
+        val obj = ProviderHttpSupport.tryParseObject(resp.bodyText) ?: throw ProviderProbeException(strings.get(R.string.client_error_google_token_refresh_invalid))
+        val access = obj.strOrNull("access_token") ?: throw ProviderProbeException(strings.get(R.string.client_error_google_token_refresh_no_access_token))
         val rotatedRefresh = obj.strOrNull("refresh_token") ?: cleanRefresh
         val exp = (obj.longOrNull("expires_in") ?: 3600L) * 1000L + System.currentTimeMillis()
         return secret.copy(

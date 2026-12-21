@@ -1,8 +1,10 @@
 package com.opentokenusage.android.data.network.clients
 
+import com.opentokenusage.android.R
 import com.opentokenusage.android.data.network.HttpResponseData
 import com.opentokenusage.android.data.network.ProviderHttpSupport
 import com.opentokenusage.android.data.network.ProviderProbeException
+import com.opentokenusage.android.data.network.ProviderStrings
 import com.opentokenusage.android.data.network.doubleOrNull
 import com.opentokenusage.android.data.network.objOrNull
 import com.opentokenusage.android.data.network.strOrNull
@@ -18,6 +20,7 @@ import kotlin.math.max
 class CommandCodeClient(
     private val http: OkHttpClient,
     private val overrides: ProviderEndpointOverrides,
+    private val strings: ProviderStrings = ProviderStrings.JAPANESE_FALLBACK,
 ) : ProviderClient {
 
     override suspend fun probe(
@@ -29,7 +32,7 @@ class CommandCodeClient(
         val sessionCookie = secret.sessionCookie.trim()
         if (apiKey.isEmpty() && sessionCookie.isEmpty()) {
             throw ProviderProbeException(
-                "Command Code の API Key または Session Cookie が未設定です",
+                strings.get(R.string.client_error_command_code_credentials_missing),
                 isAuthError = true,
             )
         }
@@ -37,14 +40,14 @@ class CommandCodeClient(
         val base = overrides.resolve("commandcode", DEFAULT_BASE_URL)
         val response = fetchCreditsResponse(base, apiKey, sessionCookie)
         val parsed = ProviderHttpSupport.tryParseObject(response.bodyText)
-            ?: throw ProviderProbeException("Command Code のレスポンス解析に失敗")
+            ?: throw ProviderProbeException(strings.get(R.string.client_error_command_code_parse))
         val root = parsed.objOrNull("data") ?: parsed
 
         val lines = mutableListOf<MetricLine>()
         val windowLimits = root.objOrNull("windowLimits")
         parseWindowLimit(
             obj = windowLimits?.objOrNull("fiveHour"),
-            label = "5時間枠 (5h)",
+            label = strings.get(R.string.client_label_5h_5h),
             periodDurationMs = FIVE_HOURS_MS,
             primaryOrder = 1,
             period = null,
@@ -52,7 +55,7 @@ class CommandCodeClient(
 
         parseWindowLimit(
             obj = windowLimits?.objOrNull("weekly"),
-            label = "週間枠 (7d)",
+            label = strings.get(R.string.client_label_weekly_7d),
             periodDurationMs = SEVEN_DAYS_MS,
             primaryOrder = 2,
             period = "weekly",
@@ -61,28 +64,28 @@ class CommandCodeClient(
         val credits = root.objOrNull("credits")
         credits?.doubleOrNull("premiumMonthlyCredits")?.let { value ->
             lines += MetricLine.Text(
-                label = "プレミアム月間残高",
+                label = strings.get(R.string.client_label_premium_monthly_balance),
                 value = String.format(Locale.US, "$%.2f", value),
                 scope = "detail",
             )
         }
         credits?.doubleOrNull("openSourceMonthlyCredits")?.let { value ->
             lines += MetricLine.Text(
-                label = "OSS 月間残高",
+                label = strings.get(R.string.client_label_oss_monthly_balance),
                 value = String.format(Locale.US, "$%.2f", value),
                 scope = "detail",
             )
         }
         credits?.doubleOrNull("purchasedCredits")?.let { value ->
             lines += MetricLine.Text(
-                label = "追加購入クレジット",
+                label = strings.get(R.string.client_label_purchased_credits),
                 value = String.format(Locale.US, "$%.2f", value),
                 scope = "detail",
             )
         }
 
         if (lines.isEmpty()) {
-            lines += MetricLine.Text(label = "ステータス", value = "利用可能")
+            lines += MetricLine.Text(label = strings.get(R.string.client_label_status), value = strings.get(R.string.client_value_available))
         }
 
         val plan = root.strOrNull("plan")
@@ -103,6 +106,7 @@ class CommandCodeClient(
                 http,
                 "$base/alpha/billing/credits",
                 mapOf("Authorization" to "Bearer $apiKey", "Accept" to "application/json"),
+                strings = strings,
             )
             if (alphaResp.statusCode in 200..299) {
                 return alphaResp
@@ -112,7 +116,7 @@ class CommandCodeClient(
             }
             if (alphaResp.statusCode !in setOf(401, 403, 404)) {
                 throw ProviderProbeException(
-                    "Command Code の取得に失敗 (HTTP ${alphaResp.statusCode})",
+                    strings.get(R.string.client_error_fetch_http_format, "Command Code", alphaResp.statusCode),
                     statusCode = alphaResp.statusCode,
                 )
             }
@@ -130,6 +134,7 @@ class CommandCodeClient(
             http,
             "$base/internal/billing/credits",
             internalHeaders,
+            strings = strings,
         )
         checkHttpStatus(internalResp)
         return internalResp
@@ -162,7 +167,7 @@ class CommandCodeClient(
     private fun checkHttpStatus(resp: HttpResponseData) {
         if (resp.statusCode == 401 || resp.statusCode == 403) {
             throw ProviderProbeException(
-                "Command Code の認証に失敗しました (HTTP ${resp.statusCode})",
+                strings.get(R.string.client_error_auth_http_format, "Command Code", resp.statusCode),
                 isAuthError = true,
                 statusCode = resp.statusCode,
             )
@@ -172,7 +177,7 @@ class CommandCodeClient(
         }
         if (resp.statusCode !in 200..299) {
             throw ProviderProbeException(
-                "Command Code の取得に失敗 (HTTP ${resp.statusCode})",
+                strings.get(R.string.client_error_fetch_http_format, "Command Code", resp.statusCode),
                 statusCode = resp.statusCode,
             )
         }
@@ -180,7 +185,7 @@ class CommandCodeClient(
 
     private fun throwRateLimit(resp: HttpResponseData): Nothing {
         throw ProviderProbeException(
-            message = "Command Code がレート制限中 (HTTP 429)",
+            message = strings.get(R.string.client_error_rate_limited_format, "Command Code"),
             isAuthError = false,
             retryAfterMs = ProviderHttpSupport.parseRetryAfterMs(resp.firstHeader("Retry-After")),
             statusCode = 429,

@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.Intent
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.ColorFilter
@@ -29,26 +28,32 @@ import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.padding
 import androidx.glance.layout.size
 import androidx.glance.layout.width
+import androidx.glance.semantics.contentDescription
+import androidx.glance.semantics.semantics
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import com.opentokenusage.android.MainActivity
 import com.opentokenusage.android.OpenTokenUsageApp
+import com.opentokenusage.android.R
+import com.opentokenusage.android.domain.logic.PaceTier
 import com.opentokenusage.android.domain.logic.UsageDisplayFormatter
 import com.opentokenusage.android.domain.model.AppSettings
-import com.opentokenusage.android.domain.model.AppThemeMode
 import com.opentokenusage.android.ui.theme.ProviderVisuals
-import com.opentokenusage.android.util.UsageStatusEntry
+import com.opentokenusage.android.util.UsageStatusSlot
 import com.opentokenusage.android.util.formatMonthlyStatusText
 import com.opentokenusage.android.util.statusStripTextSizesSp
-import com.opentokenusage.android.util.usageStatusEntries
+import com.opentokenusage.android.util.statusStripWarningMarker
 import com.opentokenusage.android.util.usageStatusIconColor
+import com.opentokenusage.android.util.usageStatusSlots
 import com.opentokenusage.android.util.usageStatusTextColor
 
 /**
- * 3x1 home-screen mirror of the persistent notification strip: one cell per provider
- * with the provider icon and the primary / weekly percentages.
+ * Resizable home-screen mirror of the persistent notification strip: one cell per provider
+ * with the provider icon and the primary / weekly percentages. Defaults to 3x1 and can be
+ * widened horizontally to 4x1 for up to four providers; failed or stale providers keep a
+ * visible warning marker in their slot.
  */
 class UsageStatusStripWidget : GlanceAppWidget() {
     override val sizeMode: SizeMode = SizeMode.Exact
@@ -59,7 +64,7 @@ class UsageStatusStripWidget : GlanceAppWidget() {
         repo?.initialize()
 
         val settings = repo?.settings?.value ?: AppSettings()
-        val entries = usageStatusEntries(
+        val slots = usageStatusSlots(
             snapshots = repo?.orderedDisplaySnapshots().orEmpty(),
             includeMonthly = settings.showMonthlyUsage,
             displayMode = settings.displayMode,
@@ -69,7 +74,7 @@ class UsageStatusStripWidget : GlanceAppWidget() {
         provideContent {
             StatusStripContent(
                 context = context,
-                entries = entries,
+                slots = slots,
                 settings = settings,
                 isDark = isDark,
             )
@@ -80,7 +85,7 @@ class UsageStatusStripWidget : GlanceAppWidget() {
 @Composable
 private fun StatusStripContent(
     context: Context,
-    entries: List<UsageStatusEntry>,
+    slots: List<UsageStatusSlot>,
     settings: AppSettings,
     isDark: Boolean,
 ) {
@@ -89,9 +94,9 @@ private fun StatusStripContent(
     }
     val themeMode = settings.themeMode
     val mutedColor = WidgetPalette.textMuted(themeMode)
-    val backgroundArgb = statusStripBackground(themeMode, isDark)
-    val baseTextColor = if (isDark) Color(0xFFFFFFFF).toArgb() else Color(0xFF1A1A1A).toArgb()
-    val compactFour = entries.size >= 4
+    val backgroundArgb = WidgetPalette.backgroundArgb(themeMode, isDark)
+    val baseTextColor = WidgetPalette.baseTextColor(isDark)
+    val compactFour = slots.size >= 4
 
     Row(
         modifier = GlanceModifier
@@ -102,34 +107,113 @@ private fun StatusStripContent(
             .padding(horizontal = if (compactFour) 6.dp else 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (entries.isEmpty()) {
+        if (slots.isEmpty()) {
+            val emptyLabel = context.getString(R.string.widget_empty_no_providers)
             Box(
-                modifier = GlanceModifier.fillMaxSize(),
+                modifier = GlanceModifier
+                    .fillMaxSize()
+                    .semantics { contentDescription = emptyLabel },
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = "プロバイダー未接続",
+                    text = emptyLabel,
                     style = TextStyle(color = mutedColor, fontSize = 12.sp),
                     maxLines = 1,
                 )
             }
         } else {
-            entries.forEach { entry ->
+            slots.forEach { slot ->
+                val snapshot = slot.snapshot
+                val entry = slot.entry
+                val marker = statusStripWarningMarker(snapshot)
+                val markerIsError = !snapshot.errorMessage.isNullOrBlank() || snapshot.isStale
+                val markerColor = ColorProvider(
+                    WidgetPalette.paceColor(
+                        if (markerIsError) PaceTier.BEHIND else PaceTier.ON_TRACK,
+                        isDark,
+                    ),
+                )
+                val slotDescription = buildString {
+                    append(snapshot.displayName)
+                    if (entry == null) {
+                        append(", ")
+                        append(context.getString(R.string.widget_error_label))
+                    } else {
+                        append(", ")
+                        append(
+                            UsageDisplayFormatter.formatPercentShort(
+                                entry.primary.used,
+                                entry.primary.limit,
+                                settings.displayMode,
+                            ),
+                        )
+                        entry.weekly?.let { weekly ->
+                            append(", ")
+                            append(
+                                UsageDisplayFormatter.formatPercentShort(
+                                    weekly.used,
+                                    weekly.limit,
+                                    settings.displayMode,
+                                ),
+                            )
+                        }
+                        entry.monthly?.let { monthly ->
+                            append(", ")
+                            append(formatMonthlyStatusText(monthly, settings.displayMode))
+                        }
+                        entry.secondaryText?.let { secondary ->
+                            append(", ")
+                            append(secondary)
+                        }
+                        if (entry.hasError) {
+                            append(", ")
+                            append(
+                                context.getString(
+                                    if (entry.isStale) R.string.a11y_stale_data else R.string.a11y_error_state,
+                                ),
+                            )
+                        } else if (entry.isStale) {
+                            append(", ")
+                            append(context.getString(R.string.a11y_stale_data))
+                        }
+                        if (entry.isOutage) {
+                            append(", ")
+                            append(context.getString(R.string.components_service_outage_badge))
+                        }
+                    }
+                }
                 Row(
-                    modifier = GlanceModifier.defaultWeight(),
+                    modifier = GlanceModifier
+                        .defaultWeight()
+                        .semantics { contentDescription = slotDescription },
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Image(
-                        provider = ImageProvider(ProviderVisuals.iconRes(entry.snapshot.providerId)),
-                        contentDescription = entry.snapshot.displayName,
+                        provider = ImageProvider(ProviderVisuals.iconRes(snapshot.providerId)),
+                        contentDescription = null,
                         colorFilter = ColorFilter.tint(
-                            ColorProvider(Color(usageStatusIconColor(entry.snapshot.providerId, isDark))),
+                            ColorProvider(Color(usageStatusIconColor(snapshot.providerId, isDark))),
                         ),
                         modifier = GlanceModifier.size(if (compactFour) 19.dp else 22.dp),
                     )
                     Spacer(GlanceModifier.width(if (compactFour) 4.dp else 6.dp))
-                    Column {
+                    if (entry == null) {
+                        val errorSizes = statusStripTextSizesSp(
+                            hasWeekly = false,
+                            hasMonthly = false,
+                            providerCount = slots.size,
+                        )
+                        Text(
+                            text = "!",
+                            style = TextStyle(
+                                color = markerColor,
+                                fontSize = errorSizes.primarySp.sp,
+                                fontWeight = FontWeight.Bold,
+                            ),
+                            maxLines = 1,
+                        )
+                    } else {
                         val secondaryText = entry.secondaryText
                         val weeklyLine = entry.weekly
                         val monthlyLine = entry.monthly
@@ -138,75 +222,89 @@ private fun StatusStripContent(
                         val sizes = statusStripTextSizesSp(
                             hasWeekly = hasSecond,
                             hasMonthly = hasThird,
-                            providerCount = entries.size,
+                            providerCount = slots.size,
                         )
-                        Text(
-                            text = UsageDisplayFormatter.formatPercentShort(
-                                entry.primary.used,
-                                entry.primary.limit,
-                                settings.displayMode,
-                            ),
-                            style = TextStyle(
-                                color = ColorProvider(
-                                    Color(usageStatusTextColor(entry.primary.usedFraction, baseTextColor, backgroundArgb)),
+                        if (marker != null) {
+                            Text(
+                                text = marker,
+                                style = TextStyle(
+                                    color = markerColor,
+                                    fontSize = if (compactFour) 8.sp else 9.sp,
+                                    fontWeight = FontWeight.Bold,
                                 ),
-                                fontSize = sizes.primarySp.sp,
-                                fontWeight = FontWeight.Bold,
-                            ),
-                            maxLines = 1,
-                        )
-                        when {
-                            weeklyLine != null -> {
-                                Text(
-                                    text = UsageDisplayFormatter.formatPercentShort(
-                                        weeklyLine.used,
-                                        weeklyLine.limit,
-                                        settings.displayMode,
-                                    ),
-                                    style = TextStyle(
-                                        color = ColorProvider(
-                                            Color(usageStatusTextColor(weeklyLine.usedFraction, baseTextColor, backgroundArgb)),
-                                        ),
-                                        fontSize = sizes.weeklySp.sp,
-                                        fontWeight = FontWeight.Bold,
-                                    ),
-                                    maxLines = 1,
-                                )
-                            }
-                            secondaryText != null -> {
-                                Text(
-                                    text = secondaryText,
-                                    style = TextStyle(
-                                        color = mutedColor,
-                                        fontSize = sizes.monthlySp.sp,
-                                    ),
-                                    maxLines = 1,
-                                )
-                            }
+                                maxLines = 1,
+                            )
+                            Spacer(GlanceModifier.width(1.dp))
                         }
-                        when {
-                            monthlyLine != null -> {
-                                Text(
-                                    text = formatMonthlyStatusText(monthlyLine, settings.displayMode),
-                                    style = TextStyle(
-                                        color = ColorProvider(
-                                            Color(usageStatusTextColor(monthlyLine.usedFraction, baseTextColor, backgroundArgb)),
+                        Column {
+                            Text(
+                                text = UsageDisplayFormatter.formatPercentShort(
+                                    entry.primary.used,
+                                    entry.primary.limit,
+                                    settings.displayMode,
+                                ),
+                                style = TextStyle(
+                                    color = ColorProvider(
+                                        Color(usageStatusTextColor(entry.primary.usedFraction, baseTextColor, backgroundArgb)),
+                                    ),
+                                    fontSize = sizes.primarySp.sp,
+                                    fontWeight = FontWeight.Bold,
+                                ),
+                                maxLines = 1,
+                            )
+                            when {
+                                weeklyLine != null -> {
+                                    Text(
+                                        text = UsageDisplayFormatter.formatPercentShort(
+                                            weeklyLine.used,
+                                            weeklyLine.limit,
+                                            settings.displayMode,
                                         ),
-                                        fontSize = sizes.monthlySp.sp,
-                                        fontWeight = FontWeight.Bold,
-                                    ),
-                                    maxLines = 1,
-                                )
+                                        style = TextStyle(
+                                            color = ColorProvider(
+                                                Color(usageStatusTextColor(weeklyLine.usedFraction, baseTextColor, backgroundArgb)),
+                                            ),
+                                            fontSize = sizes.weeklySp.sp,
+                                            fontWeight = FontWeight.Bold,
+                                        ),
+                                        maxLines = 1,
+                                    )
+                                }
+                                secondaryText != null -> {
+                                    Text(
+                                        text = secondaryText,
+                                        style = TextStyle(
+                                            color = mutedColor,
+                                            fontSize = sizes.monthlySp.sp,
+                                        ),
+                                        maxLines = 1,
+                                    )
+                                }
                             }
-                            secondaryText != null && weeklyLine != null -> {
-                                Text(
-                                    text = secondaryText,
-                                    style = TextStyle(
-                                        color = mutedColor,
-                                        fontSize = sizes.monthlySp.sp,
-                                    ),
-                                    maxLines = 1,
-                                )
+                            when {
+                                monthlyLine != null -> {
+                                    Text(
+                                        text = formatMonthlyStatusText(monthlyLine, settings.displayMode),
+                                        style = TextStyle(
+                                            color = ColorProvider(
+                                                Color(usageStatusTextColor(monthlyLine.usedFraction, baseTextColor, backgroundArgb)),
+                                            ),
+                                            fontSize = sizes.monthlySp.sp,
+                                            fontWeight = FontWeight.Bold,
+                                        ),
+                                        maxLines = 1,
+                                    )
+                                }
+                                secondaryText != null && weeklyLine != null -> {
+                                    Text(
+                                        text = secondaryText,
+                                        style = TextStyle(
+                                            color = mutedColor,
+                                            fontSize = sizes.monthlySp.sp,
+                                        ),
+                                        maxLines = 1,
+                                    )
+                                }
                             }
                         }
                     }
@@ -214,12 +312,6 @@ private fun StatusStripContent(
             }
         }
     }
-}
-
-private fun statusStripBackground(mode: AppThemeMode, isDark: Boolean): Int = when (mode) {
-    AppThemeMode.OLED_DARK -> Color(0xFF000000).toArgb()
-    AppThemeMode.LIGHT -> Color(0xFFFAFAFA).toArgb()
-    AppThemeMode.SYSTEM -> if (isDark) Color(0xFF000000).toArgb() else Color(0xFFFAFAFA).toArgb()
 }
 
 class UsageStatusStripWidgetReceiver : GlanceAppWidgetReceiver() {

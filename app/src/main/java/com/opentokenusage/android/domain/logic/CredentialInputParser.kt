@@ -1,5 +1,8 @@
 package com.opentokenusage.android.domain.logic
 
+import androidx.annotation.StringRes
+import com.opentokenusage.android.R
+import com.opentokenusage.android.data.network.ProviderStrings
 import com.opentokenusage.android.domain.model.AccountSecret
 import com.opentokenusage.android.domain.model.ProviderId
 import kotlinx.serialization.json.Json
@@ -16,6 +19,7 @@ import java.util.Base64
 data class ParsedCredentialInput(
     val secret: AccountSecret,
     val detectedNote: String? = null,
+    @StringRes val detectedNoteResId: Int? = null,
 )
 
 /**
@@ -53,7 +57,8 @@ object CredentialInputParser {
                         apiKey = apiKeyMatch.groupValues[1].trim(),
                         apiServerUrl = urlMatch?.groupValues?.getOrNull(1)?.trim().orEmpty(),
                     ),
-                    detectedNote = "TOML から Devin credentials を抽出しました",
+                    detectedNote = note(R.string.credential_note_devin_toml),
+                    detectedNoteResId = R.string.credential_note_devin_toml,
                 )
             }
         }
@@ -69,14 +74,16 @@ object CredentialInputParser {
                     sessionCookie = cleanCookie,
                     expiresAtMs = decodeJwtExpiryMs(access),
                 ),
-                detectedNote = "Cursor Session Token を認識しました",
+                detectedNote = note(R.string.credential_note_cursor_session_token),
+                detectedNoteResId = R.string.credential_note_cursor_session_token,
             )
         }
 
         if (providerId in setOf(ProviderId.CURSOR, ProviderId.GROK) && raw.startsWith("crsr_")) {
             return ParsedCredentialInput(
                 secret = AccountSecret(apiKey = raw),
-                detectedNote = "Cursor API キーを認識しました",
+                detectedNote = note(R.string.credential_note_cursor_api_key),
+                detectedNoteResId = R.string.credential_note_cursor_api_key,
             )
         }
 
@@ -90,13 +97,15 @@ object CredentialInputParser {
             if (looksLikeCookie) {
                 return ParsedCredentialInput(
                     secret = AccountSecret(sessionCookie = cleanedCookie),
-                    detectedNote = "Command Code Session Cookie を認識しました",
+                    detectedNote = note(R.string.credential_note_command_code_session_cookie),
+                    detectedNoteResId = R.string.credential_note_command_code_session_cookie,
                 )
             }
             val isPrefixedKey = raw.startsWith("user_") || raw.startsWith("cmd_") || raw.startsWith("cc_")
             return ParsedCredentialInput(
                 secret = AccountSecret(apiKey = raw),
-                detectedNote = if (isPrefixedKey) "Command Code API キーを認識しました" else null,
+                detectedNote = if (isPrefixedKey) note(R.string.credential_note_command_code_api_key) else null,
+                detectedNoteResId = if (isPrefixedKey) R.string.credential_note_command_code_api_key else null,
             )
         }
 
@@ -127,7 +136,8 @@ object CredentialInputParser {
                     refreshToken = cleanRefresh,
                     accountId = project,
                 ),
-                detectedNote = "Google Refresh Token を認識しました",
+                detectedNote = note(R.string.credential_note_google_refresh_token),
+                detectedNoteResId = R.string.credential_note_google_refresh_token,
             )
         }
 
@@ -165,7 +175,8 @@ object CredentialInputParser {
                 val exp = oauth.timestampMs("expiresAt") ?: decodeJwtExpiryMs(access)
                 ParsedCredentialInput(
                     secret = AccountSecret(accessToken = access, refreshToken = refresh, expiresAtMs = exp),
-                    detectedNote = "Claude 認証 JSON を読み込みました",
+                    detectedNote = note(R.string.credential_note_claude_json),
+                    detectedNoteResId = R.string.credential_note_claude_json,
                 )
             }
             ProviderId.CODEX -> {
@@ -183,7 +194,8 @@ object CredentialInputParser {
                         accountId = accId,
                         expiresAtMs = exp,
                     ),
-                    detectedNote = "Codex auth.json を読み込みました",
+                    detectedNote = note(R.string.credential_note_codex_json),
+                    detectedNoteResId = R.string.credential_note_codex_json,
                 )
             }
             ProviderId.KIRO -> {
@@ -202,7 +214,8 @@ object CredentialInputParser {
                         awsRegion = region,
                         expiresAtMs = exp,
                     ),
-                    detectedNote = "Kiro トークン JSON を読み込みました",
+                    detectedNote = note(R.string.credential_note_kiro_json),
+                    detectedNoteResId = R.string.credential_note_kiro_json,
                 )
             }
             ProviderId.ANTIGRAVITY -> {
@@ -234,7 +247,8 @@ object CredentialInputParser {
                         expiresAtMs = exp,
                         accountId = projectId,
                     ),
-                    detectedNote = "Antigravity 認証 JSON を読み込みました",
+                    detectedNote = note(R.string.credential_note_antigravity_json),
+                    detectedNoteResId = R.string.credential_note_antigravity_json,
                 )
             }
             ProviderId.KILO -> {
@@ -248,7 +262,8 @@ object CredentialInputParser {
                     ).orEmpty()
                 ParsedCredentialInput(
                     secret = AccountSecret(apiKey = token),
-                    detectedNote = "Kilo 認証 JSON を読み込みました",
+                    detectedNote = note(R.string.credential_note_kilo_json),
+                    detectedNoteResId = R.string.credential_note_kilo_json,
                 )
             }
             ProviderId.CODEBUFF -> {
@@ -262,7 +277,8 @@ object CredentialInputParser {
                     ).orEmpty()
                 ParsedCredentialInput(
                     secret = AccountSecret(apiKey = token),
-                    detectedNote = "Codebuff 認証 JSON を読み込みました",
+                    detectedNote = note(R.string.credential_note_codebuff_json),
+                    detectedNoteResId = R.string.credential_note_codebuff_json,
                 )
             }
             ProviderId.COMMAND_CODE -> {
@@ -293,7 +309,8 @@ object CredentialInputParser {
                         expiresAtMs = exp,
                         accountId = extraId,
                     ),
-                    detectedNote = "Command Code auth.json を読み込みました",
+                    detectedNote = note(R.string.credential_note_command_code_json),
+                    detectedNoteResId = R.string.credential_note_command_code_json,
                 )
             }
             else -> {
@@ -312,7 +329,8 @@ object CredentialInputParser {
                         expiresAtMs = exp,
                         accountId = extraId,
                     ),
-                    detectedNote = "JSON から認証情報を抽出しました",
+                    detectedNote = note(R.string.credential_note_generic_json),
+                    detectedNoteResId = R.string.credential_note_generic_json,
                 )
             }
         }
@@ -340,6 +358,8 @@ object CredentialInputParser {
             (sub as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
         }.getOrNull()
     }
+
+    private fun note(@StringRes resId: Int): String = ProviderStrings.JAPANESE_FALLBACK.get(resId)
 
     private fun padBase64(segment: String): String {
         val mod = segment.length % 4

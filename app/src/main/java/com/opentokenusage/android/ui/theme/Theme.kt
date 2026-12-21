@@ -43,7 +43,7 @@ data class OtuColors(
     }
 }
 
-private val OledDarkOtuColors = OtuColors(
+internal val OledDarkOtuColors = OtuColors(
     isDark = true,
     background = Color(0xFF000000),
     card = Color(0xFF0A0A0A),
@@ -61,7 +61,7 @@ private val OledDarkOtuColors = OtuColors(
     warningBorder = Color(0x55FF99A4),
 )
 
-private val LightOtuColors = OtuColors(
+internal val LightOtuColors = OtuColors(
     isDark = false,
     background = Color(0xFFF3F3F3),
     card = Color(0xFFFFFFFF),
@@ -80,6 +80,19 @@ private val LightOtuColors = OtuColors(
 )
 
 val LocalOtuColors = staticCompositionLocalOf { OledDarkOtuColors }
+
+/**
+ * Resolves whether [AppThemeMode] renders with the dark palette for the current system setting.
+ * Shared by the Compose theme, edge-to-edge system bar appearance and home-screen widgets.
+ */
+internal fun AppThemeMode.isDarkTheme(systemInDark: Boolean): Boolean = when (this) {
+    AppThemeMode.OLED_DARK -> true
+    AppThemeMode.LIGHT -> false
+    AppThemeMode.SYSTEM -> systemInDark
+}
+
+/** Returns the shared palette for the given dark/light state so non-Compose widgets reuse it. */
+internal fun otuColorsFor(isDark: Boolean): OtuColors = if (isDark) OledDarkOtuColors else LightOtuColors
 
 private val OtuTypography = Typography(
     titleMedium = TextStyle(
@@ -113,12 +126,8 @@ fun OpenTokenUsageTheme(
     themeMode: AppThemeMode,
     content: @Composable () -> Unit,
 ) {
-    val useDark = when (themeMode) {
-        AppThemeMode.OLED_DARK -> true
-        AppThemeMode.LIGHT -> false
-        AppThemeMode.SYSTEM -> isSystemInDarkTheme()
-    }
-    val otuColors = if (useDark) OledDarkOtuColors else LightOtuColors
+    val useDark = themeMode.isDarkTheme(isSystemInDarkTheme())
+    val otuColors = otuColorsFor(useDark)
     val m3Scheme = if (useDark) {
         darkColorScheme(
             primary = otuColors.accent,

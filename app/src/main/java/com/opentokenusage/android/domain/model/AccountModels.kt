@@ -1,36 +1,71 @@
 package com.opentokenusage.android.domain.model
 
+import androidx.annotation.StringRes
+import com.opentokenusage.android.R
+import com.opentokenusage.android.data.network.ProviderStrings
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerialName
 
 @Serializable
-enum class MiniMaxRegion(val label: String, val baseUrl: String) {
-    GLOBAL("Global (minimax.io)", "https://www.minimax.io/v1/token_plan/remains"),
-    CN("China (minimaxi.com)", "https://api.minimaxi.com/v1/token_plan/remains"),
+enum class MiniMaxRegion(val label: String, val baseUrl: String, @StringRes val labelResId: Int) {
+    GLOBAL(
+        ProviderStrings.JAPANESE_FALLBACK.get(R.string.account_option_region_global),
+        "https://www.minimax.io/v1/token_plan/remains",
+        R.string.account_option_region_global,
+    ),
+    CN(
+        ProviderStrings.JAPANESE_FALLBACK.get(R.string.account_option_region_cn),
+        "https://api.minimaxi.com/v1/token_plan/remains",
+        R.string.account_option_region_cn,
+    ),
 }
 
 @Serializable
-enum class CustomBalancePreset(val id: String, val label: String) {
+enum class CustomBalancePreset(val id: String, val label: String, @StringRes val labelResId: Int) {
     @SerialName("newapi")
-    NEW_API("newapi", "New API / One API"),
+    NEW_API(
+        "newapi",
+        ProviderStrings.JAPANESE_FALLBACK.get(R.string.account_option_preset_new_api),
+        R.string.account_option_preset_new_api,
+    ),
 
     @SerialName("newapi-token")
-    NEW_API_TOKEN("newapi-token", "New API (APIキー)"),
+    NEW_API_TOKEN(
+        "newapi-token",
+        ProviderStrings.JAPANESE_FALLBACK.get(R.string.account_option_preset_new_api_token),
+        R.string.account_option_preset_new_api_token,
+    ),
 
     @SerialName("sub2api")
-    SUB2API("sub2api", "Sub2API"),
+    SUB2API(
+        "sub2api",
+        ProviderStrings.JAPANESE_FALLBACK.get(R.string.account_option_preset_sub2api),
+        R.string.account_option_preset_sub2api,
+    ),
 
     @SerialName("custom")
-    CUSTOM("custom", "独自エンドポイント"),
+    CUSTOM(
+        "custom",
+        ProviderStrings.JAPANESE_FALLBACK.get(R.string.account_option_preset_custom),
+        R.string.account_option_preset_custom,
+    ),
 }
 
 @Serializable
-enum class CustomBalanceAuthHeader(val id: String, val label: String) {
+enum class CustomBalanceAuthHeader(val id: String, val label: String, @StringRes val labelResId: Int) {
     @SerialName("bearer")
-    BEARER("bearer", "Authorization: Bearer"),
+    BEARER(
+        "bearer",
+        ProviderStrings.JAPANESE_FALLBACK.get(R.string.account_option_auth_bearer),
+        R.string.account_option_auth_bearer,
+    ),
 
     @SerialName("x-api-key")
-    X_API_KEY("x-api-key", "x-api-key"),
+    X_API_KEY(
+        "x-api-key",
+        ProviderStrings.JAPANESE_FALLBACK.get(R.string.account_option_auth_x_api_key),
+        R.string.account_option_auth_x_api_key,
+    ),
 }
 
 @Serializable

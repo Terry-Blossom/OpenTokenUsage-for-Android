@@ -42,6 +42,7 @@ class AccountAlertThresholdsTest {
             current = snapshot("acc1", "Claude", 70.0),
             settings = settings,
             dedupeMap = emptyMap(),
+            texts = japaneseAlertNotificationTexts,
             nowMs = 1_780_000_000_000L,
         )
         assertTrue(below.notifications.isEmpty())
@@ -51,6 +52,7 @@ class AccountAlertThresholdsTest {
             current = snapshot("acc1", "Claude", 76.0),
             settings = settings,
             dedupeMap = emptyMap(),
+            texts = japaneseAlertNotificationTexts,
             nowMs = 1_780_000_000_000L,
         )
         assertEquals(1, hit.notifications.size)
@@ -77,6 +79,7 @@ class AccountAlertThresholdsTest {
             current = snapshot("acc_custom", "Claude", 55.0),
             settings = settings,
             dedupeMap = emptyMap(),
+            texts = japaneseAlertNotificationTexts,
             nowMs = 1_780_000_000_000L,
         )
         assertEquals(1, customLow.notifications.size)
@@ -87,6 +90,7 @@ class AccountAlertThresholdsTest {
             current = snapshot("acc_default", "Codex", 55.0),
             settings = settings,
             dedupeMap = emptyMap(),
+            texts = japaneseAlertNotificationTexts,
             nowMs = 1_780_000_000_000L,
         )
         assertTrue(defaultLow.notifications.isEmpty())
@@ -97,6 +101,7 @@ class AccountAlertThresholdsTest {
             current = snapshot("acc_custom", "Claude", 82.0),
             settings = settings,
             dedupeMap = customLow.updatedDedupeMap,
+            texts = japaneseAlertNotificationTexts,
             nowMs = 1_780_000_100_000L,
         )
         assertEquals(1, customHigh.notifications.size)
@@ -107,6 +112,7 @@ class AccountAlertThresholdsTest {
             current = snapshot("acc_default", "Codex", 82.0),
             settings = settings,
             dedupeMap = emptyMap(),
+            texts = japaneseAlertNotificationTexts,
             nowMs = 1_780_000_100_000L,
         )
         assertEquals(1, defaultMid.notifications.size)
@@ -126,6 +132,7 @@ class AccountAlertThresholdsTest {
             current = snapshot("acc1", "Claude", 45.0),
             settings = reversed,
             dedupeMap = emptyMap(),
+            texts = japaneseAlertNotificationTexts,
             nowMs = 1_780_000_000_000L,
         )
         assertEquals(1, res.notifications.size)
@@ -152,6 +159,7 @@ class AccountAlertThresholdsTest {
             current = snapshot("acc1", "Claude", 92.0),
             settings = settings,
             dedupeMap = emptyMap(),
+            texts = japaneseAlertNotificationTexts,
             nowMs = 1_780_000_000_000L,
         )
         assertEquals(1, first.notifications.size)
@@ -165,6 +173,7 @@ class AccountAlertThresholdsTest {
             current = snapshot("acc1", "Claude", 92.0),
             settings = settings,
             dedupeMap = first.updatedDedupeMap,
+            texts = japaneseAlertNotificationTexts,
             nowMs = 1_780_000_060_000L,
         )
         assertTrue(second.notifications.isEmpty())
@@ -175,6 +184,7 @@ class AccountAlertThresholdsTest {
             current = snapshot("acc1", "Claude", 85.0),
             settings = settings,
             dedupeMap = second.updatedDedupeMap,
+            texts = japaneseAlertNotificationTexts,
             nowMs = 1_780_000_120_000L,
         )
         assertTrue(third.notifications.isEmpty())
@@ -226,6 +236,7 @@ class AccountAlertThresholdsTest {
             current = codexSnapshot(80.0, baseResetMs - 350L),
             settings = settings,
             dedupeMap = emptyMap(),
+            texts = japaneseAlertNotificationTexts,
             nowMs = nowMs,
         )
         assertEquals(2, first.notifications.size) // 75% threshold + pace alert
@@ -236,6 +247,7 @@ class AccountAlertThresholdsTest {
             current = codexSnapshot(82.0, baseResetMs + 1_250L),
             settings = settings,
             dedupeMap = first.updatedDedupeMap,
+            texts = japaneseAlertNotificationTexts,
             nowMs = nowMs + 120_000L,
         )
         assertTrue(jittered.notifications.isEmpty())
@@ -247,6 +259,7 @@ class AccountAlertThresholdsTest {
             current = codexSnapshot(2.0, newWindowReset - 400L),
             settings = settings,
             dedupeMap = jittered.updatedDedupeMap,
+            texts = japaneseAlertNotificationTexts,
             nowMs = baseResetMs + 60_000L,
         )
         assertEquals(1, resetFirst.notifications.size)
@@ -257,6 +270,7 @@ class AccountAlertThresholdsTest {
             current = codexSnapshot(3.0, newWindowReset + 700L),
             settings = settings,
             dedupeMap = resetFirst.updatedDedupeMap,
+            texts = japaneseAlertNotificationTexts,
             nowMs = baseResetMs + 180_000L,
         )
         assertTrue(resetJittered.notifications.isEmpty())

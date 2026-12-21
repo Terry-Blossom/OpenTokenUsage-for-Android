@@ -1,8 +1,10 @@
 package com.opentokenusage.android.data.auth
 
 import com.opentokenusage.android.BuildConfig
+import com.opentokenusage.android.R
 import com.opentokenusage.android.data.network.ProviderHttpSupport
 import com.opentokenusage.android.data.network.ProviderProbeException
+import com.opentokenusage.android.data.network.ProviderStrings
 import com.opentokenusage.android.data.network.arrOrNull
 import com.opentokenusage.android.data.network.boolOrNull
 import com.opentokenusage.android.data.network.clients.ProviderEndpointOverrides
@@ -10,8 +12,11 @@ import com.opentokenusage.android.data.network.longOrNull
 import com.opentokenusage.android.data.network.objOrNull
 import com.opentokenusage.android.data.network.strOrNull
 import com.opentokenusage.android.domain.model.AccountSecret
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import okhttp3.OkHttpClient
 import java.net.URI
 import java.net.URLDecoder
@@ -190,6 +195,7 @@ class AntigravityOAuthClient(
     private val overrides: ProviderEndpointOverrides = ProviderEndpointOverrides(),
     private val clientIdProvider: () -> String = AntigravityOAuthConfig::resolveClientId,
     private val clientSecretProvider: () -> String = AntigravityOAuthConfig::resolveClientSecret,
+    private val strings: ProviderStrings = ProviderStrings.JAPANESE_FALLBACK,
 ) {
     fun isConfigured(): Boolean =
         clientIdProvider().isNotBlank() && clientSecretProvider().isNotBlank()
@@ -200,7 +206,7 @@ class AntigravityOAuthClient(
         val clientId = clientIdProvider().trim()
         if (clientId.isEmpty() || clientSecretProvider().isBlank()) {
             throw ProviderProbeException(
-                "Antigravity の Google OAuth クライアント設定が未構成です。ビルド時に antigravityOAuthClientId / antigravityOAuthClientSecret を設定してください。",
+                strings.get(R.string.auth_error_google_oauth_config_missing_build),
                 isAuthError = true,
             )
         }
@@ -216,7 +222,7 @@ class AntigravityOAuthClient(
         val clientId = clientIdProvider().trim()
         val clientSecret = clientSecretProvider().trim()
         if (clientId.isBlank() || clientSecret.isBlank()) {
-            throw ProviderProbeException("Antigravity の OAuth クライアント設定が未構成です", isAuthError = true)
+            throw ProviderProbeException(strings.get(R.string.auth_error_oauth_client_unconfigured), isAuthError = true)
         }
 
         val oauthBase = overrides.resolve("google-oauth", AntigravityOAuthConfig.DEFAULT_OAUTH_BASE_URL)
@@ -239,21 +245,22 @@ class AntigravityOAuthClient(
                 "Accept" to "*/*",
                 "User-Agent" to AntigravityOAuthConfig.GEMINI_CLI_USER_AGENT,
             ),
+            strings = strings,
         )
         if (tokenResp.statusCode !in 200..299) {
             val errObj = ProviderHttpSupport.tryParseObject(tokenResp.bodyText)
             val errMsg = errObj?.strOrNull("error_description")
                 ?: errObj?.strOrNull("error")
                 ?: "HTTP ${tokenResp.statusCode}"
-            throw ProviderProbeException("Google トークン交換に失敗しました ($errMsg)", isAuthError = true)
+            throw ProviderProbeException(strings.get(R.string.auth_error_google_token_exchange_format, errMsg), isAuthError = true)
         }
 
         val tokenJson = ProviderHttpSupport.tryParseObject(tokenResp.bodyText)
-            ?: throw ProviderProbeException("Google トークンレスポンスが不正です")
+            ?: throw ProviderProbeException(strings.get(R.string.auth_error_google_token_response_invalid))
         val accessToken = tokenJson.strOrNull("access_token")
-            ?: throw ProviderProbeException("Google access_token が取得できませんでした")
+            ?: throw ProviderProbeException(strings.get(R.string.auth_error_google_no_access_token))
         val refreshToken = tokenJson.strOrNull("refresh_token")
-            ?: throw ProviderProbeException("Google refresh_token が取得できませんでした。権限の同意画面をやり直してください。", isAuthError = true)
+            ?: throw ProviderProbeException(strings.get(R.string.auth_error_google_no_refresh_token), isAuthError = true)
         val expiresIn = tokenJson.longOrNull("expires_in")?.takeIf { it > 0L } ?: 3600L
         val expiresAtMs = nowMs + expiresIn * 1000L
 
@@ -272,9 +279,22 @@ class AntigravityOAuthClient(
         )
     }
 
+    /**
+     * Like [runCatching], but never swallows [CancellationException]: cancellation must propagate
+     * so a cancelled OAuth flow does not look like an ordinary network failure.
+     */
+    private suspend fun <T> runCatchingCancellable(block: suspend () -> T): T? =
+        try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+
     private suspend fun fetchUserEmail(accessToken: String): String? {
         val userInfoBase = overrides.resolve("google-userinfo", AntigravityOAuthConfig.DEFAULT_USERINFO_BASE_URL)
-        val resp = runCatching {
+        val resp = runCatchingCancellable {
             ProviderHttpSupport.get(
                 http,
                 "$userInfoBase/oauth2/v1/userinfo?alt=json",
@@ -282,8 +302,9 @@ class AntigravityOAuthClient(
                     "Authorization" to "Bearer $accessToken",
                     "User-Agent" to AntigravityOAuthConfig.GEMINI_CLI_USER_AGENT,
                 ),
+                strings = strings,
             )
-        }.getOrNull() ?: return null
+        } ?: return null
         if (resp.statusCode !in 200..299) return null
         return ProviderHttpSupport.tryParseObject(resp.bodyText)?.strOrNull("email")
     }
@@ -295,14 +316,23 @@ class AntigravityOAuthClient(
             "Content-Type" to "application/json",
             "User-Agent" to AntigravityOAuthConfig.ANTIGRAVITY_USER_AGENT,
         )
-        val loadResp = runCatching {
+        val loadCodeAssistBody = buildJsonObject {
+            put(
+                "metadata",
+                buildJsonObject {
+                    put("ideType", "ANTIGRAVITY")
+                },
+            )
+        }.toString()
+        val loadResp = runCatchingCancellable {
             ProviderHttpSupport.postJson(
                 http,
                 "$dailyBase/v1internal:loadCodeAssist",
-                """{"metadata":{"ideType":"ANTIGRAVITY"}}""",
+                loadCodeAssistBody,
                 headers,
+                strings = strings,
             )
-        }.getOrNull()
+        }
 
         val loadJson = loadResp?.takeIf { it.statusCode in 200..299 }
             ?.let { ProviderHttpSupport.tryParseObject(it.bodyText) }
@@ -310,7 +340,17 @@ class AntigravityOAuthClient(
 
         // Provision a managed project for accounts not yet onboarded to Antigravity.
         val tierId = pickDefaultTierId(loadJson)
-        val onboardBody = """{"tier_id":"$tierId","metadata":{"ide_type":"ANTIGRAVITY","ide_version":"${AntigravityOAuthConfig.ANTIGRAVITY_IDE_VERSION}","ide_name":"antigravity"}}"""
+        val onboardBody = buildJsonObject {
+            put("tier_id", tierId)
+            put(
+                "metadata",
+                buildJsonObject {
+                    put("ide_type", "ANTIGRAVITY")
+                    put("ide_version", AntigravityOAuthConfig.ANTIGRAVITY_IDE_VERSION)
+                    put("ide_name", "antigravity")
+                },
+            )
+        }.toString()
         val onboardHeaders = mapOf(
             "Accept" to "*/*",
             "Authorization" to "Bearer $accessToken",
@@ -320,9 +360,9 @@ class AntigravityOAuthClient(
         )
 
         repeat(3) { attempt ->
-            val onboardResp = runCatching {
-                ProviderHttpSupport.postJson(http, "$dailyBase/v1internal:onboardUser", onboardBody, onboardHeaders)
-            }.getOrNull() ?: return null
+            val onboardResp = runCatchingCancellable {
+                ProviderHttpSupport.postJson(http, "$dailyBase/v1internal:onboardUser", onboardBody, onboardHeaders, strings = strings)
+            } ?: return null
             if (onboardResp.statusCode !in 200..299) return null
             val onboardJson = ProviderHttpSupport.tryParseObject(onboardResp.bodyText) ?: return null
             if (onboardJson.boolOrNull("done") == true) {

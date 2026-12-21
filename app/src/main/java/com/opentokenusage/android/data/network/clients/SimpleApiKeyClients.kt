@@ -1,13 +1,16 @@
 package com.opentokenusage.android.data.network.clients
 
+import com.opentokenusage.android.R
 import com.opentokenusage.android.data.network.HttpResponseData
 import com.opentokenusage.android.data.network.ProviderHttpSupport
 import com.opentokenusage.android.data.network.ProviderProbeException
+import com.opentokenusage.android.data.network.ProviderStrings
 import com.opentokenusage.android.data.network.arrOrNull
 import com.opentokenusage.android.data.network.boolOrNull
 import com.opentokenusage.android.data.network.doubleOrNull
 import com.opentokenusage.android.data.network.longOrNull
 import com.opentokenusage.android.data.network.objOrNull
+import com.opentokenusage.android.data.network.runCatchingCancellable
 import com.opentokenusage.android.data.network.strOrNull
 import com.opentokenusage.android.domain.model.AccountSecret
 import com.opentokenusage.android.domain.model.ConfiguredAccount
@@ -30,40 +33,60 @@ import java.util.Locale
 import kotlin.math.max
 import kotlin.math.round
 
-private fun requireApiKey(secret: AccountSecret, name: String): String =
+private fun requireApiKey(
+    secret: AccountSecret,
+    name: String,
+    strings: ProviderStrings = ProviderStrings.JAPANESE_FALLBACK,
+): String =
     secret.apiKey.ifBlank { secret.accessToken }.trim().takeIf { it.isNotEmpty() }
-        ?: throw ProviderProbeException("$name の API Key が未設定です", isAuthError = true)
+        ?: throw ProviderProbeException(
+            strings.get(R.string.client_api_key_missing_format, name),
+            isAuthError = true,
+        )
 
-private fun checkHttpErrors(status: Int, providerName: String, retryAfterHeader: String? = null) {
+private fun checkHttpErrors(
+    status: Int,
+    providerName: String,
+    retryAfterHeader: String? = null,
+    strings: ProviderStrings = ProviderStrings.JAPANESE_FALLBACK,
+) {
     if (status == 401 || status == 403) {
-        throw ProviderProbeException("$providerName の認証に失敗しました (HTTP $status)", isAuthError = true, statusCode = status)
+        throw ProviderProbeException(
+            strings.get(R.string.client_error_auth_http_format, providerName, status),
+            isAuthError = true,
+            statusCode = status,
+        )
     }
     if (status == 429) {
         throw ProviderProbeException(
-            message = "$providerName がレート制限中 (HTTP 429)",
+            message = strings.get(R.string.client_error_rate_limited_format, providerName),
             isAuthError = false,
             retryAfterMs = ProviderHttpSupport.parseRetryAfterMs(retryAfterHeader),
             statusCode = 429,
         )
     }
     if (status !in 200..299) {
-        throw ProviderProbeException("$providerName の取得に失敗 (HTTP $status)", statusCode = status)
+        throw ProviderProbeException(
+            strings.get(R.string.client_error_fetch_http_format, providerName, status),
+            statusCode = status,
+        )
     }
 }
 
 class OpenRouterClient(
     private val http: OkHttpClient,
     private val overrides: ProviderEndpointOverrides,
+    private val strings: ProviderStrings = ProviderStrings.JAPANESE_FALLBACK,
 ) : ProviderClient {
     override suspend fun probe(account: ConfiguredAccount, secret: AccountSecret, nowMs: Long): ProbeResult {
-        val key = requireApiKey(secret, "OpenRouter")
+        val key = requireApiKey(secret, "OpenRouter", strings)
         val base = overrides.resolve("openrouter", "https://openrouter.ai")
         val headers = mapOf("Authorization" to "Bearer $key", "Accept" to "application/json")
 
-        val keyResp = ProviderHttpSupport.get(http, "$base/api/v1/key", headers)
-        checkHttpErrors(keyResp.statusCode, "OpenRouter", keyResp.firstHeader("Retry-After"))
+        val keyResp = ProviderHttpSupport.get(http, "$base/api/v1/key", headers, strings = strings)
+        checkHttpErrors(keyResp.statusCode, "OpenRouter", keyResp.firstHeader("Retry-After"), strings)
         val keyObj = ProviderHttpSupport.tryParseObject(keyResp.bodyText)?.objOrNull("data")
-            ?: throw ProviderProbeException("OpenRouter のレスポンス解析に失敗")
+            ?: throw ProviderProbeException(strings.get(R.string.client_error_openrouter_parse))
 
         val lines = mutableListOf<MetricLine>()
         val limit = keyObj.doubleOrNull("limit")
@@ -73,7 +96,7 @@ class OpenRouterClient(
 
         if (limit != null && limit > 0.0 && limitRemaining != null) {
             lines += MetricLine.Progress(
-                label = "API Key 上限",
+                label = strings.get(R.string.client_label_openrouter_limit),
                 used = max(0.0, limit - limitRemaining),
                 limit = limit,
                 format = MetricFormat.Dollars,
@@ -88,7 +111,9 @@ class OpenRouterClient(
             )
         }
 
-        val creditsResp = runCatching { ProviderHttpSupport.get(http, "$base/api/v1/credits", headers) }.getOrNull()
+        val creditsResp = runCatchingCancellable {
+            ProviderHttpSupport.get(http, "$base/api/v1/credits", headers, strings = strings)
+        }.getOrNull()
         val creditsObj = if (creditsResp != null && creditsResp.statusCode in 200..299) {
             ProviderHttpSupport.tryParseObject(creditsResp.bodyText)?.objOrNull("data")
         } else {
@@ -99,7 +124,7 @@ class OpenRouterClient(
         val totalUsage = creditsObj?.doubleOrNull("total_usage")
         if (totalCredits != null && totalCredits > 0.0 && totalUsage != null) {
             lines += MetricLine.Progress(
-                label = "クレジット残高",
+                label = strings.get(R.string.client_label_credit_balance),
                 used = max(0.0, totalUsage),
                 limit = totalCredits,
                 format = MetricFormat.Dollars,
@@ -109,14 +134,14 @@ class OpenRouterClient(
 
         keyObj.doubleOrNull("usage_daily")?.let { daily ->
             lines += MetricLine.Text(
-                label = "本日の利用額",
+                label = strings.get(R.string.client_label_usage_today),
                 value = String.format(Locale.US, "$%.3f", daily),
                 scope = if (lines.isEmpty()) "overview" else "detail",
             )
         }
         keyObj.doubleOrNull("usage_monthly")?.let { monthly ->
             lines += MetricLine.Text(
-                label = "今月の利用額",
+                label = strings.get(R.string.client_label_usage_this_month),
                 value = String.format(Locale.US, "$%.2f", monthly),
                 scope = "detail",
             )
@@ -124,7 +149,7 @@ class OpenRouterClient(
 
         val tier = if (keyObj.boolOrNull("is_free_tier") == true) "Free" else "Paid"
         if (lines.isEmpty()) {
-            lines += MetricLine.Text(label = "ステータス", value = "利用可能 (上限なし)")
+            lines += MetricLine.Text(label = strings.get(R.string.client_label_status), value = strings.get(R.string.client_value_available_no_limit))
         }
         return ProbeResult(plan = tier, lines = lines)
     }
@@ -154,18 +179,20 @@ class OpenRouterClient(
 class DeepSeekClient(
     private val http: OkHttpClient,
     private val overrides: ProviderEndpointOverrides,
+    private val strings: ProviderStrings = ProviderStrings.JAPANESE_FALLBACK,
 ) : ProviderClient {
     override suspend fun probe(account: ConfiguredAccount, secret: AccountSecret, nowMs: Long): ProbeResult {
-        val key = requireApiKey(secret, "DeepSeek")
+        val key = requireApiKey(secret, "DeepSeek", strings)
         val base = overrides.resolve("deepseek", "https://api.deepseek.com")
         val resp = ProviderHttpSupport.get(
             http,
             "$base/user/balance",
             mapOf("Authorization" to "Bearer $key", "Accept" to "application/json"),
+            strings = strings,
         )
-        checkHttpErrors(resp.statusCode, "DeepSeek", resp.firstHeader("Retry-After"))
+        checkHttpErrors(resp.statusCode, "DeepSeek", resp.firstHeader("Retry-After"), strings)
         val root = ProviderHttpSupport.tryParseObject(resp.bodyText)
-            ?: throw ProviderProbeException("DeepSeek のレスポンス解析に失敗")
+            ?: throw ProviderProbeException(strings.get(R.string.client_error_deepseek_parse))
 
         val isAvailable = root.boolOrNull("is_available") ?: false
         val infos = root.arrOrNull("balance_infos") ?: JsonArray(emptyList())
@@ -182,23 +209,23 @@ class DeepSeekClient(
 
         val lines = mutableListOf<MetricLine>(
             MetricLine.Text(
-                label = "残高 ($currency)",
+                label = strings.get(R.string.client_label_balance_currency_format, currency),
                 value = String.format(Locale.US, "%s%.2f", sym, total),
-                subtitle = if (isAvailable) "利用可能" else "残高不足",
+                subtitle = if (isAvailable) strings.get(R.string.client_value_available) else strings.get(R.string.client_value_insufficient_balance),
                 scope = "overview",
             ),
             MetricLine.Badge(
-                label = "ステータス",
-                text = if (isAvailable) "有効" else "停止中",
+                label = strings.get(R.string.client_label_status),
+                text = if (isAvailable) strings.get(R.string.client_value_active) else strings.get(R.string.client_value_suspended),
                 colorHex = if (isAvailable) "#22C55E" else "#EF4444",
                 scope = "overview",
             ),
         )
         if (toppedUp != null) {
-            lines += MetricLine.Text("チャージ残高", String.format(Locale.US, "%s%.2f", sym, toppedUp), scope = "detail")
+            lines += MetricLine.Text(strings.get(R.string.client_label_topped_up_balance), String.format(Locale.US, "%s%.2f", sym, toppedUp), scope = "detail")
         }
         if (granted != null && granted > 0.0) {
-            lines += MetricLine.Text("付与クレジット", String.format(Locale.US, "%s%.2f", sym, granted), scope = "detail")
+            lines += MetricLine.Text(strings.get(R.string.client_label_granted_credits), String.format(Locale.US, "%s%.2f", sym, granted), scope = "detail")
         }
         return ProbeResult(plan = currency, lines = lines)
     }
@@ -207,13 +234,16 @@ class DeepSeekClient(
 class ZaiClient(
     private val http: OkHttpClient,
     private val overrides: ProviderEndpointOverrides,
+    private val strings: ProviderStrings = ProviderStrings.JAPANESE_FALLBACK,
 ) : ProviderClient {
     override suspend fun probe(account: ConfiguredAccount, secret: AccountSecret, nowMs: Long): ProbeResult {
-        val key = requireApiKey(secret, "Z.ai")
+        val key = requireApiKey(secret, "Z.ai", strings)
         val base = overrides.resolve("zai", "https://api.z.ai")
         val headers = mapOf("Authorization" to "Bearer $key", "Accept" to "application/json")
 
-        val subResp = runCatching { ProviderHttpSupport.get(http, "$base/api/biz/subscription/list", headers) }.getOrNull()
+        val subResp = runCatchingCancellable {
+            ProviderHttpSupport.get(http, "$base/api/biz/subscription/list", headers, strings = strings)
+        }.getOrNull()
         val planName = if (subResp != null && subResp.statusCode in 200..299) {
             val arr = ProviderHttpSupport.tryParseObject(subResp.bodyText)?.arrOrNull("data")
             (arr?.firstOrNull() as? JsonObject)?.strOrNull("productName")
@@ -221,17 +251,17 @@ class ZaiClient(
             null
         }
 
-        val quotaResp = ProviderHttpSupport.get(http, "$base/api/monitor/usage/quota/limit", headers)
-        checkHttpErrors(quotaResp.statusCode, "Z.ai", quotaResp.firstHeader("Retry-After"))
+        val quotaResp = ProviderHttpSupport.get(http, "$base/api/monitor/usage/quota/limit", headers, strings = strings)
+        checkHttpErrors(quotaResp.statusCode, "Z.ai", quotaResp.firstHeader("Retry-After"), strings)
         val root = ProviderHttpSupport.tryParseObject(quotaResp.bodyText)
-            ?: throw ProviderProbeException("Z.ai のレスポンス解析に失敗")
+            ?: throw ProviderProbeException(strings.get(R.string.client_error_zai_parse))
 
         if (root.boolOrNull("success") == false) {
-            val msg = root.strOrNull("msg") ?: "Z.ai クォータ取得エラー"
+            val msg = root.strOrNull("msg") ?: strings.get(R.string.client_error_zai_quota)
             throw ProviderProbeException(msg)
         }
         val dataObj = root.objOrNull("data") ?: root
-        val limits = dataObj.arrOrNull("limits") ?: throw ProviderProbeException("Z.ai クォータ情報が見つかりません")
+        val limits = dataObj.arrOrNull("limits") ?: throw ProviderProbeException(strings.get(R.string.client_error_zai_quota_missing))
 
         val lines = mutableListOf<MetricLine>()
         for (item in limits) {
@@ -270,10 +300,10 @@ class ZaiClient(
                     val limit = obj.doubleOrNull("usage") ?: continue
                     if (limit > 0.0) {
                         lines += MetricLine.Progress(
-                            label = "Web検索",
+                            label = strings.get(R.string.client_label_web_search),
                             used = used.coerceAtLeast(0.0),
                             limit = limit,
-                            format = MetricFormat.Count("回"),
+                            format = MetricFormat.Count(strings.get(R.string.client_unit_times)),
                             resetsAtMs = resetMs,
                             scope = "overview",
                         )
@@ -281,7 +311,7 @@ class ZaiClient(
                 }
             }
         }
-        if (lines.isEmpty()) throw ProviderProbeException("有効なクォータ枠が見つかりません")
+        if (lines.isEmpty()) throw ProviderProbeException(strings.get(R.string.client_error_no_valid_quota))
         return ProbeResult(plan = planName, lines = lines)
     }
 }
@@ -289,9 +319,10 @@ class ZaiClient(
 class MiniMaxClient(
     private val http: OkHttpClient,
     private val overrides: ProviderEndpointOverrides,
+    private val strings: ProviderStrings = ProviderStrings.JAPANESE_FALLBACK,
 ) : ProviderClient {
     override suspend fun probe(account: ConfiguredAccount, secret: AccountSecret, nowMs: Long): ProbeResult {
-        val key = requireApiKey(secret, "MiniMax")
+        val key = requireApiKey(secret, "MiniMax", strings)
         val url = overrides.resolve("minimax", account.region.baseUrl)
         val resp = ProviderHttpSupport.get(
             http,
@@ -301,18 +332,19 @@ class MiniMaxClient(
                 "Content-Type" to "application/json",
                 "Accept" to "application/json",
             ),
+            strings = strings,
         )
-        checkHttpErrors(resp.statusCode, "MiniMax", resp.firstHeader("Retry-After"))
+        checkHttpErrors(resp.statusCode, "MiniMax", resp.firstHeader("Retry-After"), strings)
         val root = ProviderHttpSupport.tryParseObject(resp.bodyText)
-            ?: throw ProviderProbeException("MiniMax のレスポンス解析に失敗")
+            ?: throw ProviderProbeException(strings.get(R.string.client_error_minimax_parse))
 
         val data = root.objOrNull("data") ?: root
         val baseResp = data.objOrNull("base_resp") ?: root.objOrNull("base_resp")
         val statusCode = baseResp?.longOrNull("status_code")
         if (statusCode != null && statusCode != 0L) {
-            val msg = baseResp.strOrNull("status_msg") ?: "エラー ($statusCode)"
+            val msg = baseResp.strOrNull("status_msg") ?: strings.get(R.string.client_error_status_code_format, statusCode ?: 0L)
             val isAuth = statusCode == 1004L || msg.contains("login", ignoreCase = true) || msg.contains("cookie", ignoreCase = true)
-            throw ProviderProbeException("MiniMax エラー: $msg", isAuthError = isAuth)
+            throw ProviderProbeException(strings.get(R.string.client_error_minimax_format, msg), isAuthError = isAuth)
         }
 
         val remainsArr = data.arrOrNull("model_remains") ?: root.arrOrNull("model_remains")
@@ -343,7 +375,7 @@ class MiniMaxClient(
                 label = "Session (5h)",
                 used = max(0.0, limit - remaining),
                 limit = limit,
-                format = MetricFormat.Count("回"),
+                format = MetricFormat.Count(strings.get(R.string.client_unit_times)),
                 resetsAtMs = resetsAtMs,
                 periodDurationMs = periodMs,
                 primaryOrder = 1,
@@ -360,7 +392,7 @@ class MiniMaxClient(
             )
         }
 
-        if (lines.isEmpty()) throw ProviderProbeException("MiniMax の利用枠データが空です")
+        if (lines.isEmpty()) throw ProviderProbeException(strings.get(R.string.client_error_minimax_empty))
         return ProbeResult(plan = if (isCn) "CN" else "Global", lines = lines)
     }
 }
@@ -368,18 +400,20 @@ class MiniMaxClient(
 class SyntheticClient(
     private val http: OkHttpClient,
     private val overrides: ProviderEndpointOverrides,
+    private val strings: ProviderStrings = ProviderStrings.JAPANESE_FALLBACK,
 ) : ProviderClient {
     override suspend fun probe(account: ConfiguredAccount, secret: AccountSecret, nowMs: Long): ProbeResult {
-        val key = requireApiKey(secret, "Synthetic")
+        val key = requireApiKey(secret, "Synthetic", strings)
         val base = overrides.resolve("synthetic", "https://api.synthetic.new")
         val resp = ProviderHttpSupport.get(
             http,
             "$base/v2/quotas",
             mapOf("Authorization" to "Bearer $key", "Accept" to "application/json"),
+            strings = strings,
         )
-        checkHttpErrors(resp.statusCode, "Synthetic", resp.firstHeader("Retry-After"))
+        checkHttpErrors(resp.statusCode, "Synthetic", resp.firstHeader("Retry-After"), strings)
         val root = ProviderHttpSupport.tryParseObject(resp.bodyText)
-            ?: throw ProviderProbeException("Synthetic のレスポンス解析に失敗")
+            ?: throw ProviderProbeException(strings.get(R.string.client_error_synthetic_parse))
 
         val lines = mutableListOf<MetricLine>()
         root.objOrNull("rollingFiveHourLimit")?.let { rolling ->
@@ -387,7 +421,7 @@ class SyntheticClient(
             val remVal = rolling.doubleOrNull("remaining")
             if (maxVal != null && maxVal > 0.0 && remVal != null) {
                 lines += MetricLine.Progress(
-                    label = "5時間枠",
+                    label = strings.get(R.string.client_label_five_hour_window),
                     used = max(0.0, maxVal - remVal),
                     limit = maxVal,
                     format = MetricFormat.Count("req"),
@@ -401,7 +435,7 @@ class SyntheticClient(
             val remPct = weekly.doubleOrNull("percentRemaining")
             if (remPct != null) {
                 lines += MetricLine.Progress(
-                    label = "週間トークン",
+                    label = strings.get(R.string.client_label_weekly_tokens),
                     used = (100.0 - remPct).coerceIn(0.0, 100.0),
                     limit = 100.0,
                     format = MetricFormat.Percent,
@@ -417,7 +451,7 @@ class SyntheticClient(
             val limit = sub.doubleOrNull("limit")
             if (requests != null && limit != null && limit > 0.0) {
                 lines += MetricLine.Progress(
-                    label = "サブスク枠",
+                    label = strings.get(R.string.client_label_subscription_window),
                     used = requests,
                     limit = limit,
                     format = MetricFormat.Count("req"),
@@ -431,10 +465,10 @@ class SyntheticClient(
             val limit = search.doubleOrNull("limit")
             if (requests != null && limit != null && limit > 0.0) {
                 lines += MetricLine.Progress(
-                    label = "検索 (1h)",
+                    label = strings.get(R.string.client_label_search_hourly),
                     used = requests,
                     limit = limit,
-                    format = MetricFormat.Count("回"),
+                    format = MetricFormat.Count(strings.get(R.string.client_unit_times)),
                     resetsAtMs = ProviderHttpSupport.parseDateMs(search["renewsAt"]),
                     periodDurationMs = 3600_000L,
                     scope = "detail",
@@ -442,7 +476,7 @@ class SyntheticClient(
             }
         }
 
-        if (lines.isEmpty()) throw ProviderProbeException("Synthetic クォータ情報が取得できませんでした")
+        if (lines.isEmpty()) throw ProviderProbeException(strings.get(R.string.client_error_synthetic_quota_missing))
         return ProbeResult(lines = lines)
     }
 }
@@ -450,16 +484,17 @@ class SyntheticClient(
 class OpenCodeGoClient(
     private val http: OkHttpClient,
     private val overrides: ProviderEndpointOverrides,
+    private val strings: ProviderStrings = ProviderStrings.JAPANESE_FALLBACK,
 ) : ProviderClient {
     override suspend fun probe(account: ConfiguredAccount, secret: AccountSecret, nowMs: Long): ProbeResult {
-        val key = requireApiKey(secret, "OpenCode")
+        val key = requireApiKey(secret, "OpenCode", strings)
         val base = overrides.resolve("opencode-go", "https://opencode.ai")
         val headers = mapOf("Authorization" to "Bearer $key", "Accept" to "application/json")
-        val resp = ProviderHttpSupport.get(http, "$base/zen/go/v1/usage", headers)
+        val resp = ProviderHttpSupport.get(http, "$base/zen/go/v1/usage", headers, strings = strings)
 
         if (resp.statusCode in 200..299) {
             val root = ProviderHttpSupport.tryParseObject(resp.bodyText)
-                ?: throw ProviderProbeException("OpenCode のレスポンス解析に失敗")
+                ?: throw ProviderProbeException(strings.get(R.string.client_error_opencode_parse))
 
             val usage = root.objOrNull("usage") ?: root
             val lines = mutableListOf<MetricLine>()
@@ -491,15 +526,15 @@ class OpenCodeGoClient(
             addWindow("weekly", "Weekly", 7L * 24L * 3600_000L, 2, period = "weekly")
             addWindow("monthly", "Monthly", 30L * 24L * 3600_000L, null, scope = "detail", period = "monthly")
 
-            if (lines.isEmpty()) throw ProviderProbeException("OpenCode の利用枠が見つかりません")
+            if (lines.isEmpty()) throw ProviderProbeException(strings.get(R.string.client_error_opencode_quota_missing))
             return ProbeResult(plan = "Go", lines = lines)
         }
 
         // OpenCode Zen API keys are rejected by the Go usage endpoint (403/404); when the
         // account turns out to be a Zen key that exposes a balance, show it instead.
         if (resp.statusCode == 403 || resp.statusCode == 404) {
-            val billingResp = runCatching {
-                ProviderHttpSupport.get(http, "$base/console/api/billing/status", headers)
+            val billingResp = runCatchingCancellable {
+                ProviderHttpSupport.get(http, "$base/console/api/billing/status", headers, strings = strings)
             }.getOrNull()
             if (billingResp != null && billingResp.statusCode in 200..299) {
                 val billingRoot = ProviderHttpSupport.tryParseObject(billingResp.bodyText)
@@ -513,7 +548,7 @@ class OpenCodeGoClient(
                         plan = "Zen",
                         lines = listOf(
                             MetricLine.Text(
-                                label = "残高",
+                                label = strings.get(R.string.client_label_balance),
                                 value = String.format(Locale.US, "$%.2f", balanceUsd),
                             ),
                         ),
@@ -522,8 +557,8 @@ class OpenCodeGoClient(
             }
         }
 
-        checkHttpErrors(resp.statusCode, "OpenCode", resp.firstHeader("Retry-After"))
-        throw ProviderProbeException("OpenCode の取得に失敗 (HTTP ${resp.statusCode})", statusCode = resp.statusCode)
+        checkHttpErrors(resp.statusCode, "OpenCode", resp.firstHeader("Retry-After"), strings)
+        throw ProviderProbeException(strings.get(R.string.client_error_fetch_http_format, "OpenCode", resp.statusCode), statusCode = resp.statusCode)
     }
 }
 
@@ -554,9 +589,10 @@ class OpenKodoClient(
     private val http: OkHttpClient,
     private val overrides: ProviderEndpointOverrides,
     private val defaultHosts: List<String> = OPENKODO_DEFAULT_HOSTS,
+    private val strings: ProviderStrings = ProviderStrings.JAPANESE_FALLBACK,
 ) : ProviderClient {
     override suspend fun probe(account: ConfiguredAccount, secret: AccountSecret, nowMs: Long): ProbeResult {
-        val key = requireApiKey(secret, "OpenKodo")
+        val key = requireApiKey(secret, "OpenKodo", strings)
         val headers = mapOf("Authorization" to "Bearer $key", "Accept" to "application/json")
         val hosts = openKodoHosts(account.customHost, overrides, defaultHosts)
 
@@ -565,8 +601,8 @@ class OpenKodoClient(
         var connectionError: ProviderProbeException? = null
         for ((index, rawHost) in hosts.withIndex()) {
             val host = rawHost.trimEnd('/')
-            val attempt = runCatching {
-                ProviderHttpSupport.get(http, "$host/api/plugin/usage", headers)
+            val attempt = runCatchingCancellable {
+                ProviderHttpSupport.get(http, "$host/api/plugin/usage", headers, strings = strings)
             }
             val got = attempt.getOrNull()
             if (got != null) {
@@ -577,22 +613,22 @@ class OpenKodoClient(
             }
             val failure = attempt.exceptionOrNull()
             val probeError = failure as? ProviderProbeException
-                ?: ProviderProbeException("通信エラー: ${failure?.message ?: "接続できません"}")
+                ?: ProviderProbeException(strings.get(R.string.http_error_network_format, failure?.message ?: strings.get(R.string.http_error_cannot_connect)))
             connectionError = probeError
             if (index == hosts.lastIndex) throw probeError
         }
-        val resp = response ?: throw (connectionError ?: ProviderProbeException("OpenKodo の取得に失敗"))
+        val resp = response ?: throw (connectionError ?: ProviderProbeException(strings.get(R.string.client_error_openkodo_fetch)))
 
-        checkHttpErrors(resp.statusCode, "OpenKodo", resp.firstHeader("Retry-After"))
+        checkHttpErrors(resp.statusCode, "OpenKodo", resp.firstHeader("Retry-After"), strings)
         val parsed = ProviderHttpSupport.tryParseObject(resp.bodyText)
-            ?: throw ProviderProbeException("OpenKodo のレスポンス解析に失敗")
+            ?: throw ProviderProbeException(strings.get(R.string.client_error_openkodo_parse))
         val root = parsed.objOrNull("data") ?: parsed
         val plan = root.strOrNull("plan") ?: root.strOrNull("plan_code")
         val lines = mutableListOf<MetricLine>()
 
         root.doubleOrNull("window_5h_used_pct")?.let { rawPct ->
             lines += MetricLine.Progress(
-                label = "5時間枠 (5h)",
+                label = strings.get(R.string.client_label_5h_5h),
                 used = rawPct.coerceIn(0.0, 100.0),
                 limit = 100.0,
                 format = MetricFormat.Percent,
@@ -603,7 +639,7 @@ class OpenKodoClient(
         }
         root.doubleOrNull("window_7d_used_pct")?.let { rawPct ->
             lines += MetricLine.Progress(
-                label = "週間枠 (7d)",
+                label = strings.get(R.string.client_label_weekly_7d),
                 used = rawPct.coerceIn(0.0, 100.0),
                 limit = 100.0,
                 format = MetricFormat.Percent,
@@ -615,7 +651,7 @@ class OpenKodoClient(
         }
         root.doubleOrNull("plan_used_pct")?.let { rawPct ->
             lines += MetricLine.Progress(
-                label = "月間プラン (30d)",
+                label = strings.get(R.string.client_label_monthly_plan_30d),
                 used = rawPct.coerceIn(0.0, 100.0),
                 limit = 100.0,
                 format = MetricFormat.Percent,
@@ -626,7 +662,7 @@ class OpenKodoClient(
             )
         }
 
-        if (lines.isEmpty()) throw ProviderProbeException("OpenKodo の利用枠が見つかりません")
+        if (lines.isEmpty()) throw ProviderProbeException(strings.get(R.string.client_error_openkodo_quota_missing))
         return ProbeResult(plan = plan, lines = lines)
     }
 }
@@ -634,22 +670,24 @@ class OpenKodoClient(
 class AmpClient(
     private val http: OkHttpClient,
     private val overrides: ProviderEndpointOverrides,
+    private val strings: ProviderStrings = ProviderStrings.JAPANESE_FALLBACK,
 ) : ProviderClient {
     override suspend fun probe(account: ConfiguredAccount, secret: AccountSecret, nowMs: Long): ProbeResult {
-        val key = requireApiKey(secret, "Amp")
+        val key = requireApiKey(secret, "Amp", strings)
         val base = overrides.resolve("amp", "https://ampcode.com")
         val resp = ProviderHttpSupport.postJson(
             http,
             "$base/api/internal",
             """{"method":"userDisplayBalanceInfo","params":{}}""",
             mapOf("Authorization" to "Bearer $key", "Accept" to "application/json"),
+            strings = strings,
         )
-        checkHttpErrors(resp.statusCode, "Amp", resp.firstHeader("Retry-After"))
+        checkHttpErrors(resp.statusCode, "Amp", resp.firstHeader("Retry-After"), strings)
         val root = ProviderHttpSupport.tryParseObject(resp.bodyText)
-            ?: throw ProviderProbeException("Amp のレスポンス解析に失敗")
+            ?: throw ProviderProbeException(strings.get(R.string.client_error_amp_parse))
 
         val displayText = root.objOrNull("result")?.strOrNull("displayText")
-            ?: throw ProviderProbeException("Amp 残高表示が見つかりません")
+            ?: throw ProviderProbeException(strings.get(R.string.client_error_amp_balance_missing))
 
         val lines = mutableListOf<MetricLine>()
         val remMatch = Regex("""\$([\d.]+)/\$([\d.]+)\s*remaining""", RegexOption.IGNORE_CASE).find(displayText)
@@ -658,14 +696,15 @@ class AmpClient(
         val indMatch = Regex("""Individual credits:\s*\$([\d.]+)\s*remaining""", RegexOption.IGNORE_CASE).find(displayText)
 
         if (remMatch != null) {
-            val remaining = remMatch.groupValues[1].toDoubleOrNull() ?: 0.0
-            val total = remMatch.groupValues[2].toDoubleOrNull() ?: 0.0
-            val ratePerHour = rateMatch?.groupValues?.getOrNull(1)?.toDoubleOrNull()
-            val etaMs = if (ratePerHour != null && ratePerHour > 0.0 && total > remaining) {
-                nowMs + (((total - remaining) / ratePerHour) * 3600_000.0).toLong()
+            val remaining = remMatch.groupValues[1].toDoubleOrNull()?.takeIf { it.isFinite() } ?: 0.0
+            val total = remMatch.groupValues[2].toDoubleOrNull()?.takeIf { it.isFinite() } ?: 0.0
+            val ratePerHour = rateMatch?.groupValues?.getOrNull(1)?.toDoubleOrNull()?.takeIf { it.isFinite() }
+            val etaDeltaMs = if (ratePerHour != null && ratePerHour > 0.0 && total > remaining) {
+                ((total - remaining) / ratePerHour) * 3600_000.0
             } else {
                 null
             }
+            val etaMs = etaDeltaMs?.takeIf { it.isFinite() }?.let { nowMs + it.toLong() }
             if (total > 0.0) {
                 lines += MetricLine.Progress(
                     label = "Amp Free",
@@ -679,20 +718,20 @@ class AmpClient(
         }
         if (indMatch != null) {
             lines += MetricLine.Text(
-                label = "個別クレジット",
-                value = "$${indMatch.groupValues[1]} 残り",
+                label = strings.get(R.string.client_label_individual_credits),
+                value = strings.get(R.string.client_value_amp_individual_remaining_format, indMatch.groupValues[1]),
                 scope = if (lines.isEmpty()) "overview" else "detail",
             )
         }
         if (bonusMatch != null) {
             lines += MetricLine.Badge(
-                label = "ボーナス",
-                text = "+${bonusMatch.groupValues[1]}% (あと${bonusMatch.groupValues[2]}日)",
+                label = strings.get(R.string.client_label_bonus),
+                text = strings.get(R.string.client_value_percent_days_left_format, bonusMatch.groupValues[1], bonusMatch.groupValues[2]),
                 scope = "detail",
             )
         }
         if (lines.isEmpty()) {
-            lines += MetricLine.Text(label = "残高情報", value = displayText.lines().firstOrNull().orEmpty())
+            lines += MetricLine.Text(label = strings.get(R.string.client_label_balance_info), value = displayText.lines().firstOrNull().orEmpty())
         }
         return ProbeResult(plan = if (indMatch != null) "Paid" else "Free", lines = lines)
     }
@@ -701,9 +740,10 @@ class AmpClient(
 class DevinClient(
     private val http: OkHttpClient,
     private val overrides: ProviderEndpointOverrides,
+    private val strings: ProviderStrings = ProviderStrings.JAPANESE_FALLBACK,
 ) : ProviderClient {
     override suspend fun probe(account: ConfiguredAccount, secret: AccountSecret, nowMs: Long): ProbeResult {
-        val key = requireApiKey(secret, "Devin")
+        val key = requireApiKey(secret, "Devin", strings)
         val base = overrides.resolve(
             "devin",
             account.customHost.takeIf { it.startsWith("http") }
@@ -728,10 +768,11 @@ class DevinClient(
             "$base/exa.seat_management_pb.SeatManagementService/GetUserStatus",
             payload,
             mapOf("Connect-Protocol-Version" to "1", "Accept" to "application/json"),
+            strings = strings,
         )
-        checkHttpErrors(resp.statusCode, "Devin", resp.firstHeader("Retry-After"))
+        checkHttpErrors(resp.statusCode, "Devin", resp.firstHeader("Retry-After"), strings)
         val root = ProviderHttpSupport.tryParseObject(resp.bodyText)
-            ?: throw ProviderProbeException("Devin のレスポンス解析に失敗")
+            ?: throw ProviderProbeException(strings.get(R.string.client_error_devin_parse))
 
         val planStatus = root.objOrNull("planStatus") ?: root
         val planInfo = planStatus.objOrNull("planInfo")
@@ -761,10 +802,10 @@ class DevinClient(
                 period = "weekly",
             )
         }
-        planStatus.doubleOrNull("availablePromptCredits")?.let { credits ->
-            lines += MetricLine.Text("プロンプトクレジット", credits.toLong().toString(), scope = "detail")
+        planStatus.doubleOrNull("availablePromptCredits")?.takeIf { it.isFinite() }?.let { credits ->
+            lines += MetricLine.Text(strings.get(R.string.client_label_prompt_credits), credits.toLong().toString(), scope = "detail")
         }
-        if (lines.isEmpty()) throw ProviderProbeException("Devin クォータ情報が取得できませんでした")
+        if (lines.isEmpty()) throw ProviderProbeException(strings.get(R.string.client_error_devin_quota_missing))
         return ProbeResult(plan = planName, lines = lines)
     }
 }

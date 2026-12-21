@@ -3,38 +3,26 @@ package com.opentokenusage.android.util
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import com.opentokenusage.android.OpenTokenUsageApp
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
+import com.opentokenusage.android.worker.UsageRefreshScheduler
 
 internal fun isRefreshNowAction(action: String?): Boolean =
     action == NotificationRefreshReceiver.ACTION_REFRESH_NOW
 
-internal suspend fun handleNotificationRefreshAction(
+internal fun handleNotificationRefreshAction(
     action: String?,
-    refresh: suspend () -> Unit,
+    enqueueRefresh: () -> Unit,
 ): Boolean {
     if (!isRefreshNowAction(action)) return false
-    refresh()
+    enqueueRefresh()
     return true
 }
 
 class NotificationRefreshReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
-        if (!isRefreshNowAction(intent?.action)) return
-        val app = context.applicationContext as? OpenTokenUsageApp ?: return
-        val pendingResult = goAsync()
-        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
-            try {
-                handleNotificationRefreshAction(intent?.action) {
-                    app.container.repository.initialize()
-                    app.container.repository.refreshAll(isManual = true)
-                }
-            } finally {
-                pendingResult.finish()
-            }
+        handleNotificationRefreshAction(intent?.action) {
+            // Enqueueing the expedited worker returns immediately; the refresh itself must not
+            // run inside the broadcast callback (goAsync() has a ~10s ANR/ANR-like limit).
+            UsageRefreshScheduler.enqueueManualRefresh(context)
         }
     }
 

@@ -37,6 +37,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -47,6 +49,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,10 +57,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.opentokenusage.android.R
 import com.opentokenusage.android.domain.logic.PaceCalculator
 import com.opentokenusage.android.domain.logic.UsageDisplayFormatter
 import com.opentokenusage.android.domain.model.AccountAlertThresholds
@@ -72,9 +79,12 @@ import com.opentokenusage.android.ui.components.ServiceOutageBadge
 import com.opentokenusage.android.ui.components.UsageProgressBar
 import com.opentokenusage.android.ui.components.UsageSparklineChart
 import com.opentokenusage.android.ui.components.parseLineColorOrNull
+import com.opentokenusage.android.ui.rememberProviderStrings
 import com.opentokenusage.android.ui.theme.LocalOtuColors
 import com.opentokenusage.android.ui.theme.ProviderVisuals
 import com.opentokenusage.android.widget.UsageSingleWidgetReceiver
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -86,7 +96,7 @@ fun ProviderDetailScreen(
     fxRates: Map<String, Double>,
     isOwnedAccount: Boolean,
     isRefreshing: Boolean,
-    onRefresh: () -> Unit,
+    onRefresh: suspend () -> Boolean,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     onToggleResetMode: () -> Unit,
@@ -95,8 +105,29 @@ fun ProviderDetailScreen(
 ) {
     val colors = LocalOtuColors.current
     val context = LocalContext.current
+    val formatterStrings = rememberProviderStrings()
     val uriHandler = LocalUriHandler.current
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val refreshFailedMessage = stringResource(R.string.detail_refresh_failed)
+    val refreshingDescription = stringResource(R.string.a11y_refreshing)
     var showDeleteConfirm by remember { mutableStateOf(false) }
+
+    fun triggerRefresh() {
+        scope.launch {
+            val ok = try {
+                onRefresh()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                false
+            }
+            if (!ok) {
+                snackbarHostState.currentSnackbarData?.dismiss()
+                snackbarHostState.showSnackbar(refreshFailedMessage)
+            }
+        }
+    }
 
     if (snapshot == null) {
         LaunchedEffectOnMissing(onBack)
@@ -112,8 +143,8 @@ fun ProviderDetailScreen(
     if (showDeleteConfirm) {
         AlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
-            title = { Text("${snapshot.displayName} を削除") },
-            text = { Text("保存されているAPIキー・トークン・キャッシュデータを端末から削除します。") },
+            title = { Text(stringResource(R.string.detail_delete_dialog_title, snapshot.displayName)) },
+            text = { Text(stringResource(R.string.detail_delete_dialog_body)) },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -122,17 +153,18 @@ fun ProviderDetailScreen(
                         onBack()
                     },
                 ) {
-                    Text("削除", color = colors.paceRed)
+                    Text(stringResource(R.string.common_delete), color = colors.paceRed)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showDeleteConfirm = false }) { Text("キャンセル") }
+                TextButton(onClick = { showDeleteConfirm = false }) { Text(stringResource(R.string.common_cancel)) }
             },
         )
     }
 
     Scaffold(
         containerColor = colors.background,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = {
@@ -148,23 +180,29 @@ fun ProviderDetailScreen(
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "戻る", tint = colors.textPrimary)
+                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = stringResource(R.string.common_back), tint = colors.textPrimary)
                     }
                 },
                 actions = {
                     if (isOwnedAccount) {
-                        IconButton(onClick = onRefresh, enabled = !isRefreshing) {
+                        IconButton(onClick = { triggerRefresh() }, enabled = !isRefreshing) {
                             if (isRefreshing) {
-                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = colors.accent)
+                                CircularProgressIndicator(
+                                    modifier = Modifier
+                                        .size(16.dp)
+                                        .semantics { contentDescription = refreshingDescription },
+                                    strokeWidth = 2.dp,
+                                    color = colors.accent,
+                                )
                             } else {
-                                Icon(Icons.Outlined.Refresh, contentDescription = "更新", tint = colors.textPrimary)
+                                Icon(Icons.Outlined.Refresh, contentDescription = stringResource(R.string.common_refresh), tint = colors.textPrimary)
                             }
                         }
                         IconButton(onClick = onEdit) {
-                            Icon(Icons.Outlined.Edit, contentDescription = "編集", tint = colors.textPrimary)
+                            Icon(Icons.Outlined.Edit, contentDescription = stringResource(R.string.detail_edit_cd), tint = colors.textPrimary)
                         }
                         IconButton(onClick = { showDeleteConfirm = true }) {
-                            Icon(Icons.Outlined.DeleteOutline, contentDescription = "削除", tint = colors.paceRed)
+                            Icon(Icons.Outlined.DeleteOutline, contentDescription = stringResource(R.string.common_delete), tint = colors.paceRed)
                         }
                     }
                 },
@@ -209,7 +247,7 @@ fun ProviderDetailScreen(
                                     horizontalArrangement = Arrangement.spacedBy(3.dp),
                                 ) {
                                     Text(
-                                        text = "ステータスページ",
+                                        text = stringResource(R.string.detail_status_page),
                                         color = colors.accent,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Medium,
@@ -254,14 +292,21 @@ fun ProviderDetailScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(
-                            text = snapshot.plan ?: "プラン情報なし",
+                            text = snapshot.plan ?: stringResource(R.string.detail_no_plan),
                             color = colors.textSecondary,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,
                         )
                         if (snapshot.fetchedAtMs > 0L) {
                             Text(
-                                text = "取得: ${UsageDisplayFormatter.formatTimeHm(snapshot.fetchedAtMs, settings.clock24h)}",
+                                text = stringResource(
+                                    R.string.detail_fetched_at_format,
+                                    UsageDisplayFormatter.formatTimeHm(
+                                        snapshot.fetchedAtMs,
+                                        settings.clock24h,
+                                        strings = formatterStrings,
+                                    ),
+                                ),
                                 style = tnum,
                                 color = colors.textMuted,
                                 fontSize = 11.sp,
@@ -285,6 +330,30 @@ fun ProviderDetailScreen(
                                 } else {
                                     line.usedFraction.toFloat()
                                 }
+                                val lineLabel = snapshot.displayLineLabel(line)
+                                val valueText = UsageDisplayFormatter.formatMetricValue(
+                                    line.used,
+                                    line.limit,
+                                    line.format,
+                                    settings,
+                                    fxRates,
+                                    formatterStrings,
+                                )
+                                val progressBaseDescription = stringResource(
+                                    R.string.components_usage_progress_cd_format,
+                                    lineLabel,
+                                    valueText,
+                                )
+                                val progressStateSuffix = when {
+                                    snapshot.isStale -> stringResource(R.string.a11y_stale_data)
+                                    !snapshot.errorMessage.isNullOrBlank() -> stringResource(R.string.a11y_error_state)
+                                    else -> null
+                                }
+                                val progressDescription = if (progressStateSuffix != null) {
+                                    "$progressBaseDescription, $progressStateSuffix"
+                                } else {
+                                    progressBaseDescription
+                                }
                                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
@@ -300,20 +369,14 @@ fun ProviderDetailScreen(
                                             Spacer(Modifier.width(6.dp))
                                         }
                                         Text(
-                                            text = snapshot.displayLineLabel(line),
+                                            text = lineLabel,
                                             color = colors.textPrimary,
                                             fontSize = 13.sp,
                                             fontWeight = FontWeight.SemiBold,
                                             modifier = Modifier.weight(1f),
                                         )
                                         Text(
-                                            text = UsageDisplayFormatter.formatMetricValue(
-                                                line.used,
-                                                line.limit,
-                                                line.format,
-                                                settings,
-                                                fxRates,
-                                            ),
+                                            text = valueText,
                                             style = tnum,
                                             color = colors.textPrimary,
                                             fontSize = 13.sp,
@@ -329,9 +392,23 @@ fun ProviderDetailScreen(
                                         threshold1Pct = threshold1Pct,
                                         threshold2Pct = threshold2Pct,
                                         displayMode = settings.displayMode,
+                                        contentDescription = progressDescription,
                                     )
-                                    val paceText = UsageDisplayFormatter.formatPaceDetailJa(pace, line.limit, line.format, settings, fxRates)
-                                    val resetText = UsageDisplayFormatter.formatResetTime(line.resetsAtMs, nowMs, settings.resetTimerMode, settings.clock24h)
+                                    val paceText = UsageDisplayFormatter.formatPaceDetailJa(
+                                        pace,
+                                        line.limit,
+                                        line.format,
+                                        settings,
+                                        fxRates,
+                                        formatterStrings,
+                                    )
+                                    val resetText = UsageDisplayFormatter.formatResetTime(
+                                        line.resetsAtMs,
+                                        nowMs,
+                                        settings.resetTimerMode,
+                                        settings.clock24h,
+                                        strings = formatterStrings,
+                                    )
                                     if (paceText != null || resetText != null) {
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
@@ -392,8 +469,13 @@ fun ProviderDetailScreen(
                                 )
                             }
                             is MetricLine.BarChart -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(snapshot.displayLineLabel(line), color = colors.textSecondary, fontSize = 12.sp)
-                                UsageSparklineChart(values = line.values, barColor = barColor)
+                                val chartLabel = snapshot.displayLineLabel(line)
+                                Text(chartLabel, color = colors.textSecondary, fontSize = 12.sp)
+                                UsageSparklineChart(
+                                    values = line.values,
+                                    barColor = barColor,
+                                    contentDescription = chartLabel,
+                                )
                             }
                             is MetricLine.ResetCredit -> {
                                 val activeItems = line.activeItems(nowMs)
@@ -406,13 +488,13 @@ fun ProviderDetailScreen(
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
                                             Text(snapshot.displayLineLabel(line), color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                                            Text("${activeCount} 回利用可能", style = tnum, color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                            Text(stringResource(R.string.common_reset_credits_available, activeCount), style = tnum, color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                                         }
                                         activeItems.forEach { item ->
                                             val itemLabel = if (item.kind != null) {
-                                                "${UsageDisplayFormatter.resetCreditKindLabelJa(item.kind)} ×${item.count}"
+                                                "${UsageDisplayFormatter.resetCreditKindLabelJa(item.kind, formatterStrings)} ×${item.count}"
                                             } else {
-                                                "${item.count} 回"
+                                                stringResource(R.string.detail_reset_credit_count, item.count)
                                             }
                                             val remainingMs = item.expiresAtMs?.let { it - nowMs }
                                             val expiryColor = when {
@@ -433,13 +515,14 @@ fun ProviderDetailScreen(
                                                             item.expiresAtMs,
                                                             nowMs,
                                                             settings.clock24h,
+                                                            strings = formatterStrings,
                                                         ),
                                                         style = tnum,
                                                         color = expiryColor,
                                                         fontSize = 11.sp,
                                                     )
                                                 }
-                                                UsageDisplayFormatter.resetCreditKindDescriptionJa(item.kind)?.let { desc ->
+                                                UsageDisplayFormatter.resetCreditKindDescriptionJa(item.kind, formatterStrings)?.let { desc ->
                                                     Text(desc, color = colors.textMuted, fontSize = 10.sp)
                                                 }
                                             }
@@ -464,6 +547,7 @@ fun ProviderDetailScreen(
                 val customThresholds = settings.accountAlertThresholds[snapshot.accountId]
                 val hasCustomThresholds = customThresholds != null && !customThresholds.isEmpty()
                 val (effectiveT1, effectiveT2) = settings.effectiveAlertThresholds(snapshot.accountId)
+                val thresholdTitle = stringResource(R.string.detail_alert_thresholds_title)
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(10.dp),
@@ -481,16 +565,20 @@ fun ProviderDetailScreen(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "警告しきい値（このアカウント）",
+                                    text = thresholdTitle,
                                     color = colors.textPrimary,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.SemiBold,
                                 )
                                 Text(
                                     text = if (hasCustomThresholds) {
-                                        "個別設定を適用中（${effectiveT1}% / ${effectiveT2}%）"
+                                        stringResource(R.string.detail_alert_thresholds_custom, effectiveT1, effectiveT2)
                                     } else {
-                                        "全体設定を使用中（${settings.alertThreshold1}% / ${settings.alertThreshold2}%）"
+                                        stringResource(
+                                            R.string.detail_alert_thresholds_global,
+                                            settings.alertThreshold1,
+                                            settings.alertThreshold2,
+                                        )
                                     },
                                     color = colors.textMuted,
                                     fontSize = 11.sp,
@@ -498,6 +586,9 @@ fun ProviderDetailScreen(
                             }
                             Switch(
                                 checked = hasCustomThresholds,
+                                modifier = Modifier.semantics {
+                                    contentDescription = thresholdTitle
+                                },
                                 onCheckedChange = { enabled ->
                                     if (enabled) {
                                         onUpdateAlertThresholds(
@@ -513,9 +604,11 @@ fun ProviderDetailScreen(
                             )
                         }
                         if (hasCustomThresholds) {
-                            Text("警告ライン1: ${effectiveT1}%", color = colors.textSecondary, fontSize = 12.sp)
+                            val threshold1Text = stringResource(R.string.alert_line1_format, effectiveT1)
+                            Text(threshold1Text, color = colors.textSecondary, fontSize = 12.sp)
                             Slider(
                                 value = effectiveT1.toFloat().coerceIn(20f, 95f),
+                                modifier = Modifier.semantics { contentDescription = threshold1Text },
                                 onValueChange = { v ->
                                     onUpdateAlertThresholds(
                                         AccountAlertThresholds(
@@ -526,9 +619,11 @@ fun ProviderDetailScreen(
                                 },
                                 valueRange = 20f..95f,
                             )
-                            Text("警告ライン2: ${effectiveT2}%", color = colors.textSecondary, fontSize = 12.sp)
+                            val threshold2Text = stringResource(R.string.alert_line2_format, effectiveT2)
+                            Text(threshold2Text, color = colors.textSecondary, fontSize = 12.sp)
                             Slider(
                                 value = effectiveT2.toFloat().coerceIn(30f, 99f),
+                                modifier = Modifier.semantics { contentDescription = threshold2Text },
                                 onValueChange = { v ->
                                     onUpdateAlertThresholds(
                                         AccountAlertThresholds(
@@ -543,7 +638,7 @@ fun ProviderDetailScreen(
                                 onClick = { onUpdateAlertThresholds(null) },
                                 modifier = Modifier.align(Alignment.End),
                             ) {
-                                Text("全体設定に戻す", fontSize = 12.sp)
+                                Text(stringResource(R.string.detail_alert_reset_to_global), fontSize = 12.sp)
                             }
                         }
                     }
@@ -558,10 +653,15 @@ fun ProviderDetailScreen(
                     border = BorderStroke(1.dp, colors.border),
                 ) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("取得履歴の推移（使用率%）", color = colors.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                        val historyTitle = stringResource(R.string.detail_history_title)
+                        Text(historyTitle, color = colors.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                         val firstSeriesLabel = history.first().lineLabel
                         val series = history.filter { it.lineLabel == firstSeriesLabel }.takeLast(24).map { it.usedPercent }
-                        UsageSparklineChart(values = series, barColor = barColor)
+                        UsageSparklineChart(
+                            values = series,
+                            barColor = barColor,
+                            contentDescription = historyTitle,
+                        )
                     }
                 }
             }
@@ -589,7 +689,7 @@ fun ProviderDetailScreen(
                 ) {
                     Icon(Icons.Outlined.Widgets, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("個別ウィジェット配置", fontSize = 12.sp)
+                    Text(stringResource(R.string.detail_pin_single_widget), fontSize = 12.sp)
                 }
 
                 if (provider != null && provider.keyHelpUrl.isNotBlank()) {
@@ -601,7 +701,7 @@ fun ProviderDetailScreen(
                     ) {
                         Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("公式サイト", fontSize = 12.sp)
+                        Text(stringResource(R.string.detail_official_site), fontSize = 12.sp)
                     }
                 }
             }

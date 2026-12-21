@@ -7,6 +7,7 @@ import com.opentokenusage.android.data.auth.AntigravityOAuthCoordinator
 import com.opentokenusage.android.data.auth.AntigravityOAuthSettingsStore
 import com.opentokenusage.android.data.network.ProviderHttpSupport
 import com.opentokenusage.android.data.network.ProviderStatusClient
+import com.opentokenusage.android.data.network.ProviderStrings
 import com.opentokenusage.android.data.network.clients.ProviderClientRegistry
 import com.opentokenusage.android.data.repository.UsageRepository
 import com.opentokenusage.android.data.storage.AccountSecretsStore
@@ -29,8 +30,9 @@ class AppContainer(application: Application) {
     val stores by lazy { LocalAppStores(application, ProviderHttpSupport.json) }
     val secretsStore by lazy { AccountSecretsStore(application, ProviderHttpSupport.json) }
     val gateStore by lazy { RateLimitGateStore(application, ProviderHttpSupport.json) }
+    val providerStrings: ProviderStrings by lazy { ProviderStrings.from(application) }
     val notificationHelper by lazy { NotificationHelper(application) }
-    val appUpdater by lazy { AppUpdater(application, httpClient) }
+    val appUpdater by lazy { AppUpdater(application, httpClient, strings = providerStrings) }
     val antigravityOAuthSettings by lazy {
         AntigravityOAuthSettingsStore(
             secretsStore = secretsStore,
@@ -44,6 +46,7 @@ class AppContainer(application: Application) {
             antigravityOAuthClientIdProvider = { antigravityOAuthSettings.current().clientId },
             antigravityOAuthClientSecretProvider = { antigravityOAuthSettings.current().clientSecret },
             claudeResetGrantsCache = stores,
+            strings = providerStrings,
         )
     }
     val antigravityOAuthClient by lazy {
@@ -51,9 +54,12 @@ class AppContainer(application: Application) {
             http = httpClient,
             clientIdProvider = { antigravityOAuthSettings.current().clientId },
             clientSecretProvider = { antigravityOAuthSettings.current().clientSecret },
+            strings = providerStrings,
         )
     }
-    val antigravityOAuthCoordinator by lazy { AntigravityOAuthCoordinator(application, antigravityOAuthClient) }
+    val antigravityOAuthCoordinator by lazy {
+        AntigravityOAuthCoordinator(application, antigravityOAuthClient, strings = providerStrings)
+    }
 
     val providerStatusClient by lazy { ProviderStatusClient(httpClient) }
 
@@ -68,6 +74,7 @@ class AppContainer(application: Application) {
             clientRegistry = clientRegistry,
             notificationHelper = notificationHelper,
             statusClient = providerStatusClient,
+            strings = providerStrings,
         )
     }
 }

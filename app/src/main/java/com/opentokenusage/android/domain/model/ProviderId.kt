@@ -1,5 +1,9 @@
 package com.opentokenusage.android.domain.model
 
+import androidx.annotation.StringRes
+import com.opentokenusage.android.R
+import com.opentokenusage.android.data.network.ProviderStrings
+
 /** How the user supplies credentials for a provider on Android. */
 enum class ProviderAuthMode {
     API_KEY,
@@ -16,6 +20,7 @@ enum class ProviderId(
     val authMode: ProviderAuthMode,
     val keyHelpUrl: String,
     val localFileHint: String = "",
+    @StringRes val localFileHintResId: Int = 0,
     val supportsRegion: Boolean = false,
     val supportsCustomHost: Boolean = false,
     val statusPageUrl: String? = null,
@@ -26,7 +31,8 @@ enum class ProviderId(
         brandColorRgb = 0xFFDE7356,
         authMode = ProviderAuthMode.OAUTH_OR_JSON,
         keyHelpUrl = "https://claude.ai",
-        localFileHint = "~/.claude/.credentials.json",
+        localFileHint = ProviderStrings.JAPANESE_FALLBACK.get(R.string.provider_hint_claude),
+        localFileHintResId = R.string.provider_hint_claude,
         statusPageUrl = "https://status.claude.com",
     ),
     CODEX(
@@ -35,7 +41,8 @@ enum class ProviderId(
         brandColorRgb = 0xFF10A37F,
         authMode = ProviderAuthMode.OAUTH_OR_JSON,
         keyHelpUrl = "https://chatgpt.com/codex",
-        localFileHint = "~/.codex/auth.json",
+        localFileHint = ProviderStrings.JAPANESE_FALLBACK.get(R.string.provider_hint_codex),
+        localFileHintResId = R.string.provider_hint_codex,
         statusPageUrl = "https://status.openai.com",
     ),
     CURSOR(
@@ -44,7 +51,8 @@ enum class ProviderId(
         brandColorRgb = 0xFF2563EB,
         authMode = ProviderAuthMode.SESSION_OR_OAUTH,
         keyHelpUrl = "https://cursor.com/settings",
-        localFileHint = "Cursor API Key (crsr_...)、cursorAuth/accessToken、または WorkosCursorSessionToken Cookie",
+        localFileHint = ProviderStrings.JAPANESE_FALLBACK.get(R.string.provider_hint_cursor),
+        localFileHintResId = R.string.provider_hint_cursor,
         statusPageUrl = "https://status.cursor.com",
     ),
     COPILOT(
@@ -53,7 +61,8 @@ enum class ProviderId(
         brandColorRgb = 0xFFA855F7,
         authMode = ProviderAuthMode.OAUTH_OR_JSON,
         keyHelpUrl = "https://github.com/settings/tokens",
-        localFileHint = "`gh auth token` または GitHub PAT (copilot/read:user)",
+        localFileHint = ProviderStrings.JAPANESE_FALLBACK.get(R.string.provider_hint_copilot),
+        localFileHintResId = R.string.provider_hint_copilot,
         supportsCustomHost = true,
         statusPageUrl = "https://www.githubstatus.com",
     ),
@@ -63,7 +72,8 @@ enum class ProviderId(
         brandColorRgb = 0xFF4285F4,
         authMode = ProviderAuthMode.OAUTH_OR_JSON,
         keyHelpUrl = "",
-        localFileHint = "Google ログイン、または OAuth トークン / antigravity-accounts.json",
+        localFileHint = ProviderStrings.JAPANESE_FALLBACK.get(R.string.provider_hint_antigravity),
+        localFileHintResId = R.string.provider_hint_antigravity,
     ),
     OPENROUTER(
         id = "openrouter",
@@ -108,7 +118,8 @@ enum class ProviderId(
         brandColorRgb = 0xFF38BDF8,
         authMode = ProviderAuthMode.API_KEY,
         keyHelpUrl = "https://opencode.ai/console",
-        localFileHint = "OpenCode API キー / OpenCode Go",
+        localFileHint = ProviderStrings.JAPANESE_FALLBACK.get(R.string.provider_hint_opencode_go),
+        localFileHintResId = R.string.provider_hint_opencode_go,
     ),
     OPENKODO(
         id = "openkodo",
@@ -116,7 +127,8 @@ enum class ProviderId(
         brandColorRgb = 0xFF6366F1,
         authMode = ProviderAuthMode.API_KEY,
         keyHelpUrl = "https://openkodo.ai",
-        localFileHint = "OPENKODO_API_KEY (ok_live_...)",
+        localFileHint = ProviderStrings.JAPANESE_FALLBACK.get(R.string.provider_hint_openkodo),
+        localFileHintResId = R.string.provider_hint_openkodo,
         supportsCustomHost = true,
     ),
     AMP(
@@ -132,7 +144,8 @@ enum class ProviderId(
         brandColorRgb = 0xFF3B82F6,
         authMode = ProviderAuthMode.OAUTH_OR_JSON,
         keyHelpUrl = "https://www.kimi.com/code",
-        localFileHint = "~/.kimi/credentials/kimi-code.json",
+        localFileHint = ProviderStrings.JAPANESE_FALLBACK.get(R.string.provider_hint_kimi),
+        localFileHintResId = R.string.provider_hint_kimi,
     ),
     KIMI_API(
         id = "kimi-api",
@@ -140,7 +153,8 @@ enum class ProviderId(
         brandColorRgb = 0xFF3B82F6,
         authMode = ProviderAuthMode.API_KEY,
         keyHelpUrl = "https://platform.moonshot.ai/console/api-keys",
-        localFileHint = "Moonshot プラットフォーム API キー（MOONSHOT_API_KEY）。グローバル (.ai) と中国 (.cn) を自動判定します（Kimi Code とは別）。",
+        localFileHint = ProviderStrings.JAPANESE_FALLBACK.get(R.string.provider_hint_kimi_api),
+        localFileHintResId = R.string.provider_hint_kimi_api,
     ),
     KILO(
         id = "kilo",
@@ -148,7 +162,8 @@ enum class ProviderId(
         brandColorRgb = 0xFFF59E0B,
         authMode = ProviderAuthMode.API_KEY,
         keyHelpUrl = "https://app.kilo.ai",
-        localFileHint = "Kilo API キー（KILO_API_KEY）、または ~/.local/share/kilo/auth.json の JSON を貼り付けてください。",
+        localFileHint = ProviderStrings.JAPANESE_FALLBACK.get(R.string.provider_hint_kilo),
+        localFileHintResId = R.string.provider_hint_kilo,
     ),
     CODEBUFF(
         id = "codebuff",
@@ -156,7 +171,8 @@ enum class ProviderId(
         brandColorRgb = 0xFF10B981,
         authMode = ProviderAuthMode.API_KEY,
         keyHelpUrl = "https://www.codebuff.com",
-        localFileHint = "Codebuff API キー（CODEBUFF_API_KEY）、または ~/.config/manicode/credentials.json の JSON を貼り付けてください。",
+        localFileHint = ProviderStrings.JAPANESE_FALLBACK.get(R.string.provider_hint_codebuff),
+        localFileHintResId = R.string.provider_hint_codebuff,
     ),
     GROK(
         id = "grok",
@@ -164,7 +180,8 @@ enum class ProviderId(
         brandColorRgb = 0xFF6B7280,
         authMode = ProviderAuthMode.OAUTH_OR_JSON,
         keyHelpUrl = "https://accounts.x.ai",
-        localFileHint = "~/.grok/auth.json または Cursor API Key (crsr_...)",
+        localFileHint = ProviderStrings.JAPANESE_FALLBACK.get(R.string.provider_hint_grok),
+        localFileHintResId = R.string.provider_hint_grok,
         statusPageUrl = "https://status.x.ai",
     ),
     MUSE(
@@ -173,7 +190,8 @@ enum class ProviderId(
         brandColorRgb = 0xFF0668E1,
         authMode = ProviderAuthMode.OAUTH_OR_JSON,
         keyHelpUrl = "https://meta.ai",
-        localFileHint = "~/.config/muse/auth.json",
+        localFileHint = ProviderStrings.JAPANESE_FALLBACK.get(R.string.provider_hint_muse),
+        localFileHintResId = R.string.provider_hint_muse,
     ),
     FACTORY(
         id = "factory",
@@ -181,7 +199,8 @@ enum class ProviderId(
         brandColorRgb = 0xFF52525B,
         authMode = ProviderAuthMode.OAUTH_OR_JSON,
         keyHelpUrl = "https://app.factory.ai",
-        localFileHint = "~/.factory/auth.json",
+        localFileHint = ProviderStrings.JAPANESE_FALLBACK.get(R.string.provider_hint_factory),
+        localFileHintResId = R.string.provider_hint_factory,
     ),
     DEVIN(
         id = "devin",
@@ -189,7 +208,8 @@ enum class ProviderId(
         brandColorRgb = 0xFF22C55E,
         authMode = ProviderAuthMode.OAUTH_OR_JSON,
         keyHelpUrl = "https://app.devin.ai",
-        localFileHint = "~/.local/share/devin/credentials.toml (api_key / apiKey)",
+        localFileHint = ProviderStrings.JAPANESE_FALLBACK.get(R.string.provider_hint_devin),
+        localFileHintResId = R.string.provider_hint_devin,
     ),
     KIRO(
         id = "kiro",
@@ -197,7 +217,8 @@ enum class ProviderId(
         brandColorRgb = 0xFFC09CFF,
         authMode = ProviderAuthMode.OAUTH_OR_JSON,
         keyHelpUrl = "https://kiro.dev",
-        localFileHint = "~/.aws/sso/cache/kiro-auth-token.json (+ profileArn)",
+        localFileHint = ProviderStrings.JAPANESE_FALLBACK.get(R.string.provider_hint_kiro),
+        localFileHintResId = R.string.provider_hint_kiro,
     ),
     CUSTOM_BALANCE(
         id = "custom-balance",
@@ -205,7 +226,8 @@ enum class ProviderId(
         brandColorRgb = 0xFF0EA5E9,
         authMode = ProviderAuthMode.API_KEY,
         keyHelpUrl = "",
-        localFileHint = "New API / One API / Sub2API / 独自エンドポイントのベース URL と API キーを入力してください（複数アカウント登録可）。",
+        localFileHint = ProviderStrings.JAPANESE_FALLBACK.get(R.string.provider_hint_custom_balance),
+        localFileHintResId = R.string.provider_hint_custom_balance,
         supportsCustomHost = true,
     ),
     OLLAMA(
@@ -214,7 +236,8 @@ enum class ProviderId(
         brandColorRgb = 0xFF71717A,
         authMode = ProviderAuthMode.NONE,
         keyHelpUrl = "https://ollama.com",
-        localFileHint = "同一 LAN 内の Ollama サーバー URL（例: http://192.168.1.100:11434）を入力してください。PC 側で OLLAMA_HOST=0.0.0.0:11434 として ollama serve を起動する必要があります。認証キーは不要です。",
+        localFileHint = ProviderStrings.JAPANESE_FALLBACK.get(R.string.provider_hint_ollama),
+        localFileHintResId = R.string.provider_hint_ollama,
         supportsCustomHost = true,
     ),
     COMMAND_CODE(
@@ -223,7 +246,8 @@ enum class ProviderId(
         brandColorRgb = 0xFF10B981,
         authMode = ProviderAuthMode.OAUTH_OR_JSON,
         keyHelpUrl = "https://commandcode.ai",
-        localFileHint = "~/.commandcode/auth.json、API Key、または Session Cookie",
+        localFileHint = ProviderStrings.JAPANESE_FALLBACK.get(R.string.provider_hint_command_code),
+        localFileHintResId = R.string.provider_hint_command_code,
     );
 
     companion object {

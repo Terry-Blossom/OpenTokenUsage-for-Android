@@ -1,5 +1,7 @@
 package com.opentokenusage.android.data.auth
 
+import com.opentokenusage.android.R
+import com.opentokenusage.android.data.network.ProviderStrings
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -20,6 +22,9 @@ import java.net.URI
 class AntigravityOAuthCallbackServer(
     private val port: Int = AntigravityOAuthConfig.REDIRECT_PORT,
     private val callbackPath: String = AntigravityOAuthConfig.REDIRECT_PATH,
+    /** Expected OAuth `state` for this login; empty means reject every callback (fail closed). */
+    private val expectedState: String = "",
+    private val strings: ProviderStrings = ProviderStrings.JAPANESE_FALLBACK,
 ) {
     private var serverSocket: ServerSocket? = null
     private var acceptJob: Job? = null
@@ -94,6 +99,15 @@ class AntigravityOAuthCallbackServer(
                     errorDescription = query["error_description"],
                 )
 
+                // Loopback callbacks must carry the non-empty state generated for this login,
+                // compared in constant time. A missing/mismatched state is rejected with an error
+                // page and the listener keeps waiting for the legitimate callback.
+                if (!isAntigravityOAuthStateValid(expectedState, params.state)) {
+                    val deniedHtml = buildResultHtml(isSuccess = false, stateMismatch = true)
+                    writeResponse(sock, status = "400 Bad Request", contentType = "text/html; charset=utf-8", body = deniedHtml)
+                    return
+                }
+
                 val html = buildResultHtml(isSuccess = params.error.isNullOrBlank() && !params.code.isNullOrBlank())
                 writeResponse(sock, status = "200 OK", contentType = "text/html; charset=utf-8", body = html)
                 callbackDeferred.complete(params)
@@ -117,14 +131,24 @@ class AntigravityOAuthCallbackServer(
         out.flush()
     }
 
-    private fun buildResultHtml(isSuccess: Boolean): String {
-        val title = if (isSuccess) "認証完了" else "認証を中断しました"
-        val heading = if (isSuccess) "ログイン完了" else "ログインが完了しませんでした"
-        val message = if (isSuccess) {
-            "Antigravity の認証情報を取得しました。OpenTokenUsage に戻って確認してください。"
-        } else {
-            "Google ログインがキャンセルされたかエラーが発生しました。アプリに戻ってやり直してください。"
+    private fun buildResultHtml(isSuccess: Boolean, stateMismatch: Boolean = false): String {
+        val title = when {
+            isSuccess -> strings.get(R.string.auth_callback_title_success)
+            stateMismatch -> strings.get(R.string.auth_callback_title_denied)
+            else -> strings.get(R.string.auth_callback_title_aborted)
         }
+        val heading = when {
+            isSuccess -> strings.get(R.string.auth_callback_heading_success)
+            stateMismatch -> strings.get(R.string.auth_callback_heading_denied)
+            else -> strings.get(R.string.auth_callback_heading_failed)
+        }
+        val message = when {
+            isSuccess -> strings.get(R.string.auth_callback_message_success)
+            stateMismatch -> strings.get(R.string.auth_callback_message_denied)
+            else -> strings.get(R.string.auth_callback_message_error)
+        }
+        val htmlLang = strings.get(R.string.auth_callback_html_lang)
+        val backButtonLabel = strings.get(R.string.auth_callback_button_back)
         val accent = if (isSuccess) "#10B981" else "#EF4444"
         val iconSvg = if (isSuccess) {
             """<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7" />"""
@@ -145,7 +169,7 @@ class AntigravityOAuthCallbackServer(
 
         return """
             <!DOCTYPE html>
-            <html lang="ja">
+            <html lang="$htmlLang">
               <head>
                 <meta charset="utf-8" />
                 <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -221,7 +245,7 @@ class AntigravityOAuthCallbackServer(
                   </div>
                   <h1>$heading</h1>
                   <p>$message</p>
-                  <a class="btn" href="${AntigravityOAuthConfig.APP_RETURN_URI}">OpenTokenUsage に戻る</a>
+                  <a class="btn" href="${AntigravityOAuthConfig.APP_RETURN_URI}">$backButtonLabel</a>
                 </div>
                 $autoRedirectScript
               </body>

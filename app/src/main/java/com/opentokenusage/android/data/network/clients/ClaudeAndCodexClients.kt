@@ -1,11 +1,14 @@
 package com.opentokenusage.android.data.network.clients
 
+import com.opentokenusage.android.R
 import com.opentokenusage.android.data.network.ProviderHttpSupport
 import com.opentokenusage.android.data.network.ProviderProbeException
+import com.opentokenusage.android.data.network.ProviderStrings
 import com.opentokenusage.android.data.network.arrOrNull
 import com.opentokenusage.android.data.network.boolOrNull
 import com.opentokenusage.android.data.network.doubleOrNull
 import com.opentokenusage.android.data.network.objOrNull
+import com.opentokenusage.android.data.network.runCatchingCancellable
 import com.opentokenusage.android.data.network.strOrNull
 import com.opentokenusage.android.data.storage.CachedClaudeResetGrants
 import com.opentokenusage.android.data.storage.ClaudeResetGrantsCache
@@ -30,13 +33,14 @@ class ClaudeClient(
     private val http: OkHttpClient,
     private val overrides: ProviderEndpointOverrides,
     private val resetGrantsCache: ClaudeResetGrantsCache = InMemoryClaudeResetGrantsCache(),
+    private val strings: ProviderStrings = ProviderStrings.JAPANESE_FALLBACK,
 ) : ProviderClient {
     override suspend fun probe(account: ConfiguredAccount, secret: AccountSecret, nowMs: Long): ProbeResult {
         var currentSecret = secret
         var accessToken = secret.accessToken.trim()
         val refreshToken = secret.refreshToken.trim()
         if (accessToken.isEmpty() && refreshToken.isEmpty()) {
-            throw ProviderProbeException("Claude の認証トークンが未設定です", isAuthError = true)
+            throw ProviderProbeException(strings.get(R.string.client_error_claude_token_missing), isAuthError = true)
         }
 
         // Claude uses single-use refresh tokens with REFRESH_BUFFER_MS = 0: refresh only when expired or 401.
@@ -51,7 +55,7 @@ class ClaudeClient(
         return try {
             val apiBase = overrides.resolve("claude", "https://api.anthropic.com")
             var resp = callUsage(apiBase, accessToken)
-            if ((resp.statusCode == 401 || resp.statusCode == 403) && currentSecret.refreshToken.isNotBlank() && updatedSecret == null) {
+            if (isTokenExpiryResponse(resp) && currentSecret.refreshToken.isNotBlank() && updatedSecret == null) {
                 currentSecret = performRefresh(currentSecret)
                 updatedSecret = currentSecret
                 accessToken = currentSecret.accessToken
@@ -60,23 +64,23 @@ class ClaudeClient(
 
             if (resp.statusCode == 429) {
                 throw ProviderProbeException(
-                    message = "Claude がレート制限中です (HTTP 429)。時間を置いて再試行してください。",
+                    message = strings.get(R.string.client_error_claude_rate_limited),
                     isAuthError = false,
                     retryAfterMs = ProviderHttpSupport.parseRetryAfterMs(resp.firstHeader("Retry-After"), 15 * 60_000L),
                     statusCode = 429,
                 )
             }
             if (resp.statusCode == 401 || resp.statusCode == 403) {
-                throw ProviderProbeException("Claude のセッションが期限切れです。認証JSONを再貼付してください。", isAuthError = true, statusCode = resp.statusCode)
+                throw ProviderProbeException(strings.get(R.string.client_error_claude_session_expired), isAuthError = true, statusCode = resp.statusCode)
             }
             if (resp.statusCode !in 200..299) {
-                throw ProviderProbeException("Claude の取得に失敗 (HTTP ${resp.statusCode})", statusCode = resp.statusCode)
+                throw ProviderProbeException(strings.get(R.string.client_error_fetch_http_format, "Claude", resp.statusCode), statusCode = resp.statusCode)
             }
 
             val data = ProviderHttpSupport.tryParseObject(resp.bodyText)
-                ?: throw ProviderProbeException("Claude のレスポンス解析に失敗")
+                ?: throw ProviderProbeException(strings.get(R.string.client_error_claude_parse))
 
-            val profilePlan = runCatching { fetchPlan(apiBase, accessToken) }.getOrNull()
+            val profilePlan = runCatchingCancellable { fetchPlan(apiBase, accessToken) }.getOrNull()
             val lines = mutableListOf<MetricLine>()
 
             data.objOrNull("five_hour")?.let { five ->
@@ -175,7 +179,7 @@ class ClaudeClient(
             )
             if (resetItems.isNotEmpty()) {
                 lines += MetricLine.ResetCredit(
-                    label = "リセットクレジット",
+                    label = strings.get(R.string.client_label_reset_credits),
                     availableCount = resetItems.sumOf { it.count },
                     items = resetItems,
                     expiresAtMs = resetItems.mapNotNull { it.expiresAtMs }.minOrNull(),
@@ -183,7 +187,7 @@ class ClaudeClient(
                 )
             }
 
-            if (lines.isEmpty()) throw ProviderProbeException("Claude の利用枠データが見つかりません")
+            if (lines.isEmpty()) throw ProviderProbeException(strings.get(R.string.client_error_claude_quota_missing))
             ProbeResult(plan = profilePlan, lines = lines, updatedSecret = updatedSecret)
         } catch (e: ProviderProbeException) {
             throw e.withUpdatedSecret(updatedSecret)
@@ -221,7 +225,7 @@ class ClaudeClient(
 
         var eligible = cached?.eligible ?: false
         var items = cached?.items.orEmpty()
-        val resp = runCatching { callResetGrants(apiBase, accessToken) }.getOrNull()
+        val resp = runCatchingCancellable { callResetGrants(apiBase, accessToken) }.getOrNull()
         val parsedObj = resp
             ?.takeIf { it.statusCode in 200..299 }
             ?.let { ProviderHttpSupport.tryParseObject(it.bodyText) }
@@ -291,6 +295,7 @@ class ClaudeClient(
             "User-Agent" to "claude-cli/2.1.294 (external, cli)",
             "Accept" to "application/json",
         ),
+        strings = strings,
     )
 
     private suspend fun callResetGrants(base: String, token: String) = ProviderHttpSupport.get(
@@ -302,6 +307,7 @@ class ClaudeClient(
             "User-Agent" to "claude-cli/2.1.294 (external, cli)",
             "Accept" to "application/json",
         ),
+        strings = strings,
     )
 
     private suspend fun fetchPlan(base: String, token: String): String? {
@@ -314,6 +320,7 @@ class ClaudeClient(
                 "User-Agent" to "claude-cli/2.1.294 (external, cli)",
                 "Accept" to "application/json",
             ),
+            strings = strings,
         )
         if (resp.statusCode !in 200..299) return null
         val obj = ProviderHttpSupport.tryParseObject(resp.bodyText) ?: return null
@@ -336,17 +343,18 @@ class ClaudeClient(
             "$refreshBase/v1/oauth/token",
             body,
             mapOf("Accept" to "application/json", "User-Agent" to "claude-cli/2.1.294 (external, cli)"),
+            strings = strings,
         )
         if (resp.statusCode == 400 || resp.statusCode == 401 || resp.statusCode == 403) {
-            throw ProviderProbeException("Claude のセッション更新に失敗。再度認証JSONを貼り付けてください。", isAuthError = true)
+            throw ProviderProbeException(strings.get(R.string.client_error_claude_refresh_failed), isAuthError = true)
         }
         if (resp.statusCode !in 200..299) {
-            throw ProviderProbeException("Claude トークン更新エラー (HTTP ${resp.statusCode})")
+            throw ProviderProbeException(strings.get(R.string.client_error_claude_refresh_http_format, resp.statusCode))
         }
         val parsed = ProviderHttpSupport.tryParseObject(resp.bodyText)
-            ?: throw ProviderProbeException("Claude トークン更新レスポンスが不正です")
+            ?: throw ProviderProbeException(strings.get(R.string.client_error_claude_refresh_invalid))
         val newAccess = parsed.strOrNull("access_token")
-            ?: throw ProviderProbeException("Claude トークン更新レスポンスに access_token がありません")
+            ?: throw ProviderProbeException(strings.get(R.string.client_error_claude_refresh_no_access_token))
         val newRefresh = parsed.strOrNull("refresh_token") ?: secret.refreshToken
         val expiresIn = parsed.doubleOrNull("expires_in")?.toLong()
         val newExp = expiresIn?.let { System.currentTimeMillis() + it * 1000L }
@@ -365,13 +373,14 @@ class ClaudeClient(
 class CodexClient(
     private val http: OkHttpClient,
     private val overrides: ProviderEndpointOverrides,
+    private val strings: ProviderStrings = ProviderStrings.JAPANESE_FALLBACK,
 ) : ProviderClient {
     override suspend fun probe(account: ConfiguredAccount, secret: AccountSecret, nowMs: Long): ProbeResult {
         var currentSecret = secret
         var accessToken = secret.accessToken.trim()
         val refreshToken = secret.refreshToken.trim()
         if (accessToken.isEmpty() && refreshToken.isEmpty()) {
-            throw ProviderProbeException("Codex の認証トークンが未設定です", isAuthError = true)
+            throw ProviderProbeException(strings.get(R.string.client_error_codex_token_missing), isAuthError = true)
         }
 
         val expMs = currentSecret.expiresAtMs ?: CredentialInputParser.decodeJwtExpiryMs(accessToken)
@@ -385,7 +394,7 @@ class CodexClient(
         return try {
             val base = overrides.resolve("codex", "https://chatgpt.com")
             var resp = callUsage(base, accessToken, currentSecret.accountId)
-            if ((resp.statusCode == 401 || resp.statusCode == 403) && currentSecret.refreshToken.isNotBlank() && updatedSecret == null) {
+            if (isTokenExpiryResponse(resp) && currentSecret.refreshToken.isNotBlank() && updatedSecret == null) {
                 currentSecret = refreshCodex(currentSecret)
                 updatedSecret = currentSecret
                 accessToken = currentSecret.accessToken
@@ -394,28 +403,32 @@ class CodexClient(
 
             if (resp.statusCode == 429) {
                 throw ProviderProbeException(
-                    "Codex がレート制限中 (HTTP 429)",
+                    strings.get(R.string.client_error_codex_rate_limited),
                     retryAfterMs = ProviderHttpSupport.parseRetryAfterMs(resp.firstHeader("Retry-After")),
                     statusCode = 429,
                 )
             }
             if (resp.statusCode == 401 || resp.statusCode == 403) {
-                throw ProviderProbeException("Codex の認証が期限切れです。auth.json を再貼付してください。", isAuthError = true)
+                throw ProviderProbeException(strings.get(R.string.client_error_codex_auth_expired), isAuthError = true)
             }
             if (resp.statusCode !in 200..299) {
-                throw ProviderProbeException("Codex の取得に失敗 (HTTP ${resp.statusCode})", statusCode = resp.statusCode)
+                throw ProviderProbeException(strings.get(R.string.client_error_fetch_http_format, "Codex", resp.statusCode), statusCode = resp.statusCode)
             }
 
             val data = ProviderHttpSupport.tryParseObject(resp.bodyText)
-                ?: throw ProviderProbeException("Codex のレスポンス解析に失敗")
+                ?: throw ProviderProbeException(strings.get(R.string.client_error_codex_parse))
 
             val lines = mutableListOf<MetricLine>()
             val rateLimit = data.objOrNull("rate_limit")
             val primary = rateLimit?.objOrNull("primary_window")
             val secondary = rateLimit?.objOrNull("secondary_window")
 
-            val primaryHeaderPct = resp.firstHeader("x-codex-primary-used-percent")?.toDoubleOrNull()
-            val secondaryHeaderPct = resp.firstHeader("x-codex-secondary-used-percent")?.toDoubleOrNull()
+            val primaryHeaderPct = resp.firstHeader("x-codex-primary-used-percent")
+                ?.toDoubleOrNull()
+                ?.takeIf { it.isFinite() }
+            val secondaryHeaderPct = resp.firstHeader("x-codex-secondary-used-percent")
+                ?.toDoubleOrNull()
+                ?.takeIf { it.isFinite() }
 
             fun addWindowLine(window: JsonObject?, headerPct: Double?, label: String, defaultPeriodMs: Long, order: Int?, isWeekly: Boolean) {
                 val pct = headerPct ?: window?.doubleOrNull("used_percent") ?: return
@@ -448,14 +461,14 @@ class CodexClient(
 
             data.arrOrNull("additional_rate_limits")?.forEach { item ->
                 val obj = item as? JsonObject ?: return@forEach
-                val name = obj.strOrNull("limit_name") ?: "追加枠"
+                val name = obj.strOrNull("limit_name") ?: strings.get(R.string.client_label_additional_window)
                 val w = obj.objOrNull("rate_limit")?.objOrNull("primary_window")
                 addWindowLine(w, null, name, 5L * 3600_000L, null, isWeekly = false)
             }
 
             data.objOrNull("credits")?.doubleOrNull("balance")?.let { bal ->
                 val usd = bal * 0.04
-                lines += MetricLine.Text("クレジット残高", String.format(java.util.Locale.US, "$%.2f", usd), scope = "detail")
+                lines += MetricLine.Text(strings.get(R.string.client_label_credit_balance), String.format(java.util.Locale.US, "$%.2f", usd), scope = "detail")
             }
 
             data.objOrNull("rate_limit_reset_credits")?.doubleOrNull("available_count")?.let { cnt ->
@@ -465,7 +478,7 @@ class CodexClient(
                     val activeCount = resetItems.sumOf { it.count }
                     if (activeCount > 0) {
                         lines += MetricLine.ResetCredit(
-                            label = "リセットクレジット",
+                            label = strings.get(R.string.client_label_reset_credits),
                             availableCount = activeCount,
                             items = resetItems,
                             expiresAtMs = resetItems.mapNotNull { it.expiresAtMs }.minOrNull(),
@@ -475,7 +488,7 @@ class CodexClient(
                 }
             }
 
-            if (lines.isEmpty()) throw ProviderProbeException("Codex の利用状況データが見つかりません")
+            if (lines.isEmpty()) throw ProviderProbeException(strings.get(R.string.client_error_codex_usage_missing))
             ProbeResult(plan = data.strOrNull("plan_type"), lines = lines, updatedSecret = updatedSecret)
         } catch (e: ProviderProbeException) {
             throw e.withUpdatedSecret(updatedSecret)
@@ -514,7 +527,7 @@ class CodexClient(
         summaryCount: Int,
         nowMs: Long,
     ): List<ResetCreditItem> {
-        val resp = runCatching {
+        val resp = runCatchingCancellable {
             ProviderHttpSupport.get(
                 http,
                 "$base/backend-api/wham/rate-limit-reset-credits",
@@ -523,6 +536,7 @@ class CodexClient(
                     put("Accept", "application/json")
                     if (accountId.isNotBlank()) put("ChatGPT-Account-Id", accountId)
                 },
+                strings = strings,
             )
         }.getOrNull()
         val body = resp
@@ -557,22 +571,23 @@ class CodexClient(
             put("Accept", "application/json")
             if (accountId.isNotBlank()) put("ChatGPT-Account-Id", accountId)
         },
+        strings = strings,
     )
 
     private suspend fun refreshCodex(secret: AccountSecret): AccountSecret {
         val authBase = overrides.resolve("codex-oauth", "https://auth.openai.com")
         val form = "grant_type=refresh_token&client_id=$CLIENT_ID&refresh_token=${URLEncoder.encode(secret.refreshToken, "UTF-8")}"
-        val resp = ProviderHttpSupport.postForm(http, "$authBase/oauth/token", form)
+        val resp = ProviderHttpSupport.postForm(http, "$authBase/oauth/token", form, strings = strings)
         if (resp.statusCode == 400 || resp.statusCode == 401 || resp.statusCode == 403) {
-            throw ProviderProbeException("Codex トークン更新に失敗。auth.json を再貼付してください。", isAuthError = true)
+            throw ProviderProbeException(strings.get(R.string.client_error_codex_refresh_failed), isAuthError = true)
         }
         if (resp.statusCode !in 200..299) {
-            throw ProviderProbeException("Codex トークン更新エラー (HTTP ${resp.statusCode})")
+            throw ProviderProbeException(strings.get(R.string.client_error_codex_refresh_http_format, resp.statusCode))
         }
         val parsed = ProviderHttpSupport.tryParseObject(resp.bodyText)
-            ?: throw ProviderProbeException("Codex 更新レスポンス解析に失敗")
+            ?: throw ProviderProbeException(strings.get(R.string.client_error_codex_refresh_parse))
         val newAccess = parsed.strOrNull("access_token")
-            ?: throw ProviderProbeException("Codex 更新レスポンスに access_token がありません")
+            ?: throw ProviderProbeException(strings.get(R.string.client_error_codex_refresh_no_access_token))
         val newRefresh = parsed.strOrNull("refresh_token") ?: secret.refreshToken
         val exp = parsed.doubleOrNull("expires_in")?.toLong()?.let { System.currentTimeMillis() + it * 1000L }
             ?: CredentialInputParser.decodeJwtExpiryMs(newAccess)

@@ -10,7 +10,7 @@ Android companion app and home-screen widgets inspired by [PowerUserZ/OpenTokenU
 - **Jetpack Glance Home-Screen Widgets**:
   - Overview widget (multiple providers at a glance)
   - Single-provider widget (configurable per account)
-  - 1x3 status strip widget that mirrors the persistent notification layout
+  - Resizable status strip widget (3x1, expandable to 4x1) that mirrors the persistent notification layout
 - **In-app updates**: Checks GitHub Releases and downloads/installs the latest APK without leaving the app.
 - **Direct Provider Support**: Supports direct API key / OAuth / session credential entry and encrypted local storage via AndroidX Security Crypto (`EncryptedSharedPreferences`).
 - **Cursor X Subscription aware**: On the new Cursor X Subscription plans, only the shared weekly pool (`Total usage`) is shown; legacy plan, on-demand, and Grok Bot lines are hidden.
@@ -36,7 +36,8 @@ Android companion app and home-screen widgets inspired by [PowerUserZ/OpenTokenU
 | Z.ai | API key | 5h / 7d / Web search limits |
 | MiniMax | API key | Global / China region selector |
 | Synthetic | API key | 5h / Weekly / Subscription / Search |
-| OpenCode Go | API key | Session / Weekly / Monthly |
+| OpenCode | API key | Session / Weekly / Monthly |
+| OpenKodo | API key (`OPENKODO_API_KEY`) | 5h / weekly / monthly plan, custom host supported |
 | Amp | API key | Free balance & individual credits |
 | Kimi Code | OAuth token / `kimi-code.json` | 5h / Weekly / Monthly |
 | Kimi API | Moonshot API key (`MOONSHOT_API_KEY`) | Global (`.ai`, `$`) / China (`.cn`, `¥`) auto-detection |
@@ -48,7 +49,8 @@ Android companion app and home-screen widgets inspired by [PowerUserZ/OpenTokenU
 | Devin | API key / `credentials.toml` | Daily / Weekly / prompt credits |
 | Kiro | OAuth token / `kiro-auth-token.json` | Quota limits |
 | Custom balances | Base URL + API key (encrypted, multiple accounts) | New API / One API (account & API key), Sub2API, custom GET dot-path endpoint |
-| Ollama | LAN server URL (no auth, e.g. `http://192.168.x.x:11434`) | Server version, installed models, loaded models (`OLLAMA_HOST=0.0.0.0:11434`) |
+| Ollama | HTTPS server URL (no auth, e.g. `https://192.168.x.x:11434` via TLS / HTTPS reverse proxy) | Server version, installed models, loaded models (`OLLAMA_HOST=0.0.0.0:11434`). Android network security blocks LAN cleartext HTTP |
+| Command Code | API key / session cookie / `auth.json` | 5h / weekly windows & monthly credits |
 
 > Note: Desktop-only providers that read local PC files rather than an HTTP API (such as JetBrains AI Assistant's `AIAssistantQuotaManager2.xml` and Qwen Code's local `~/.qwen/usage/*.jsonl` ledger) are not supported on Android.
 
