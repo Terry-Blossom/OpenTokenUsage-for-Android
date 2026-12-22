@@ -717,13 +717,13 @@ class AntigravityGemini5hRegressionTest {
 
         assertEquals(listOf<MetricLine>(legacySession, weekly), snapshot.overviewLines())
         assertEquals(listOf(legacySession, weekly), snapshot.primaryProgressLines(2))
-        assertEquals("Session (5h)", snapshot.displayLineLabel(legacySession))
-        assertEquals("Weekly", snapshot.displayLineLabel(weekly))
-        assertEquals("Claude", snapshot.displayLineLabel(claude))
+        assertEquals("Gemini (5h)", snapshot.displayLineLabel(legacySession))
+        assertEquals("Gemini (Weekly)", snapshot.displayLineLabel(weekly))
+        assertEquals("Claude & GPT (5h)", snapshot.displayLineLabel(claude))
 
         val current = snapshot.copy(lines = listOf(session, weekly))
         assertEquals(listOf<MetricLine>(session, weekly), current.overviewLines())
-        assertEquals("Session (5h)", current.displayLineLabel(session))
+        assertEquals("Gemini (5h)", current.displayLineLabel(session))
 
         for (providerId in listOf("claude", "muse", "opencode-go")) {
             val otherCurrent = snapshot.copy(providerId = providerId, lines = listOf(session))
