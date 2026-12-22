@@ -695,11 +695,9 @@ class AntigravityClient(
 
             var summary = fetchSummaryResponses(hosts, reqBody, authHeaders)
             if (summary.bodies.isEmpty() &&
-                summary.authErrors.isNotEmpty() &&
-                assistJson == null &&
+                summary.authErrors.any { it.first == 401 } &&
                 updated == null &&
-                refresh.isNotEmpty() &&
-                summary.authErrors.all { it.first == 401 }
+                refresh.isNotEmpty()
             ) {
                 cur = refreshGoogleToken(cur)
                 updated = cur
@@ -732,25 +730,52 @@ class AntigravityClient(
             val groups = collectSummaryGroups(summaryBodies)
             val summaryLines = parseSummaryBuckets(groups)
             val hasSessionSummary = summaryLines.any { it.label == "Session" }
+            val hasWeeklySummary = summaryLines.any { it.label == "Weekly" }
+            val hasClaudeSummary = summaryLines.any { it.label == "Claude" }
+            val hasClaudeWeeklySummary = summaryLines.any { it.label == "Claude Weekly" }
+            val needsClaudeBackfill = !hasClaudeSummary && hasClaudeWeeklySummary
             val lines = summaryLines.toMutableList()
-            val modelsObj = if (lines.isEmpty() || !hasSessionSummary) {
-                fetchAvailableModels(authHeaders, modelHosts)
+            val fallbackLines = if (lines.isEmpty() || !hasSessionSummary || needsClaudeBackfill) {
+                val modelsObj = fetchAvailableModels(authHeaders, modelHosts, resolvedProjectId)
+                if (modelsObj != null) {
+                    parseLegacyModels(
+                        modelsObj,
+                        nowMs,
+                        hasWeekly = hasWeeklySummary,
+                        hasClaudeWeekly = hasClaudeWeeklySummary,
+                    )
+                } else if (summaryBodies.isNotEmpty()) {
+                    fetchUserQuotaBuckets(authHeaders, modelHosts, resolvedProjectId)?.let { buckets ->
+                        parseUserQuotaBuckets(
+                            buckets,
+                            nowMs,
+                            hasWeekly = hasWeeklySummary,
+                            hasClaudeWeekly = hasClaudeWeeklySummary,
+                        )
+                    }.orEmpty()
+                } else {
+                    emptyList()
+                }
             } else {
-                null
+                emptyList()
             }
             if (lines.isEmpty()) {
-                // Fallback to legacy fetchAvailableModels
-                modelsObj?.let { models ->
-                    lines += parseLegacyModels(models, nowMs, hasWeekly = false)
+                // Fallback to legacy fetchAvailableModels / retrieveUserQuota
+                lines += fallbackLines
+            } else {
+                if (!hasSessionSummary) {
+                    // The summary has no usable Gemini 5h bucket; backfill it from per-model quotas.
+                    fallbackLines.firstOrNull { it.label == "Session" }?.let {
+                        lines.add(0, it)
+                    } ?: fallbackLines.firstOrNull { it.label == "Weekly" }?.let {
+                        lines.add(0, it)
+                    }
                 }
-            } else if (!hasSessionSummary) {
-                // The summary has no usable Gemini 5h bucket; backfill it from per-model quotas.
-                modelsObj?.let { models ->
-                    val legacyLines = parseLegacyModels(models, nowMs, hasWeekly = lines.any { it.label == "Weekly" })
-                    legacyLines.firstOrNull { it.label == "Session" }?.let {
-                        lines.add(0, it)
-                    } ?: legacyLines.firstOrNull { it.label == "Weekly" }?.let {
-                        lines.add(0, it)
+                if (needsClaudeBackfill) {
+                    // The summary has 3p-weekly but omitted 3p-5h; backfill Claude & GPT 5h if within guard.
+                    fallbackLines.firstOrNull { it.label == "Claude" }?.let { claudeLine ->
+                        val insertIdx = lines.indexOfFirst { it.label == "Claude Weekly" }
+                        if (insertIdx >= 0) lines.add(insertIdx, claudeLine) else lines.add(claudeLine)
                     }
                 }
             }
@@ -762,12 +787,76 @@ class AntigravityClient(
     private suspend fun fetchAvailableModels(
         headers: Map<String, String>,
         hosts: List<String>,
+        projectId: String?,
     ): JsonObject? {
+        val primaryBody = if (projectId != null) {
+            buildJsonObject { put("project", projectId) }.toString()
+        } else {
+            "{}"
+        }
+        val refusedHosts = mutableListOf<String>()
         for (h in hosts) {
-            val r = runCatchingCancellable { ProviderHttpSupport.postJson(http, "$h/v1internal:fetchAvailableModels", "{}", headers, strings = strings) }.getOrNull() ?: continue
+            val r = runCatchingCancellable {
+                ProviderHttpSupport.postJson(http, "$h/v1internal:fetchAvailableModels", primaryBody, headers, strings = strings)
+            }.getOrNull() ?: continue
+            if (r.statusCode == 401 || r.statusCode == 403) {
+                refusedHosts += h
+                continue
+            }
             if (r.statusCode in 200..299) {
                 val modelsObj = ProviderHttpSupport.tryParseObject(r.bodyText)?.objOrNull("models")
                 if (modelsObj != null) return modelsObj
+            }
+        }
+        if (refusedHosts.isNotEmpty() && primaryBody != "{}") {
+            for (h in refusedHosts) {
+                val r = runCatchingCancellable {
+                    ProviderHttpSupport.postJson(http, "$h/v1internal:fetchAvailableModels", "{}", headers, strings = strings)
+                }.getOrNull() ?: continue
+                if (r.statusCode in 200..299) {
+                    val modelsObj = ProviderHttpSupport.tryParseObject(r.bodyText)?.objOrNull("models")
+                    if (modelsObj != null) return modelsObj
+                }
+            }
+        }
+        return null
+    }
+
+    private suspend fun fetchUserQuotaBuckets(
+        headers: Map<String, String>,
+        hosts: List<String>,
+        projectId: String?,
+    ): kotlinx.serialization.json.JsonArray? {
+        val primaryBody = if (projectId != null) {
+            buildJsonObject { put("project", projectId) }.toString()
+        } else {
+            "{}"
+        }
+        val refusedHosts = mutableListOf<String>()
+        for (h in hosts) {
+            val r = runCatchingCancellable {
+                ProviderHttpSupport.postJson(http, "$h/v1internal:retrieveUserQuota", primaryBody, headers, strings = strings)
+            }.getOrNull() ?: continue
+            if (r.statusCode == 401 || r.statusCode == 403) {
+                refusedHosts += h
+                continue
+            }
+            if (r.statusCode in 200..299) {
+                val parsed = ProviderHttpSupport.tryParseObject(r.bodyText)
+                val buckets = parsed?.objOrNull("response")?.arrOrNull("buckets") ?: parsed?.arrOrNull("buckets")
+                if (buckets != null) return buckets
+            }
+        }
+        if (refusedHosts.isNotEmpty() && primaryBody != "{}") {
+            for (h in refusedHosts) {
+                val r = runCatchingCancellable {
+                    ProviderHttpSupport.postJson(http, "$h/v1internal:retrieveUserQuota", "{}", headers, strings = strings)
+                }.getOrNull() ?: continue
+                if (r.statusCode in 200..299) {
+                    val parsed = ProviderHttpSupport.tryParseObject(r.bodyText)
+                    val buckets = parsed?.objOrNull("response")?.arrOrNull("buckets") ?: parsed?.arrOrNull("buckets")
+                    if (buckets != null) return buckets
+                }
             }
         }
         return null
@@ -868,11 +957,12 @@ class AntigravityClient(
 
     private fun isUsableSharedBucket(bucket: SummaryBucket): Boolean {
         if (bucket.disabled) return false
-        val rem = bucket.remainingFraction
-        if (rem == null) return bucket.resetsAtMs != null
-        if (rem == 1.0 && bucket.resetsAtMs == null) return false
+        if (bucket.remainingFraction == null) return bucket.resetsAtMs != null
         return true
     }
+
+    private fun isConsumedOrTimed(rem: Double, resetsAtMs: Long?): Boolean =
+        rem < 1.0 || resetsAtMs != null
 
     private fun poolSharedBuckets(groups: List<SummaryGroup>): Map<String, Pair<Double, Long?>> {
         val pooled = linkedMapOf<String, Pair<Double, Long?>>()
@@ -880,11 +970,15 @@ class AntigravityClient(
             if (group.displayName == ARGON_GROUP_NAME) continue
             for (bucket in group.buckets) {
                 if (SUMMARY_BUCKET_SPECS.none { it.first == bucket.bucketId }) continue
-                if (pooled.containsKey(bucket.bucketId)) continue
                 if (!isUsableSharedBucket(bucket)) continue
                 // An exhausted bucket omits remainingFraction entirely; treat it as 0.0.
                 val rem = bucket.remainingFraction ?: 0.0
-                pooled[bucket.bucketId] = rem to bucket.resetsAtMs
+                val existing = pooled[bucket.bucketId]
+                if (existing == null ||
+                    (!isConsumedOrTimed(existing.first, existing.second) && isConsumedOrTimed(rem, bucket.resetsAtMs))
+                ) {
+                    pooled[bucket.bucketId] = rem to bucket.resetsAtMs
+                }
             }
         }
         return pooled
@@ -943,7 +1037,12 @@ class AntigravityClient(
         return result
     }
 
-    private fun parseLegacyModels(modelsObj: JsonObject, nowMs: Long, hasWeekly: Boolean): List<MetricLine> {
+    private fun parseLegacyModels(
+        modelsObj: JsonObject,
+        nowMs: Long,
+        hasWeekly: Boolean,
+        hasClaudeWeekly: Boolean,
+    ): List<MetricLine> {
         var minGeminiRem: Double? = null
         var geminiReset: Long? = null
         var minClaudeRem: Double? = null
@@ -974,32 +1073,112 @@ class AntigravityClient(
                 }
             }
         }
-        return buildList {
-            minGeminiRem?.let { rem ->
-                val used = round((1.0 - rem) * 100.0)
-                // A resetTime beyond 5.5h is the weekly-limited effective quota, not the 5h window.
-                if (geminiReset != null && geminiReset - nowMs > SESSION_WINDOW_GUARD_MS) {
-                    if (!hasWeekly) {
-                        add(
-                            MetricLine.Progress(
-                                label = "Weekly",
-                                used = used,
-                                limit = 100.0,
-                                format = MetricFormat.Percent,
-                                resetsAtMs = geminiReset,
-                                periodDurationMs = 7L * 24L * 3600_000L,
-                                primaryOrder = 2,
-                                period = "weekly",
-                                scope = "overview",
-                            ),
-                        )
-                    }
-                } else {
-                    add(MetricLine.Progress("Session", used, 100.0, MetricFormat.Percent, geminiReset, 5L * 3600_000L, primaryOrder = 1))
+        return buildLegacyQuotaLines(
+            minGeminiRem = minGeminiRem,
+            geminiReset = geminiReset,
+            minClaudeRem = minClaudeRem,
+            claudeReset = claudeReset,
+            nowMs = nowMs,
+            hasWeekly = hasWeekly,
+            hasClaudeWeekly = hasClaudeWeekly,
+        )
+    }
+
+    private fun parseUserQuotaBuckets(
+        buckets: kotlinx.serialization.json.JsonArray,
+        nowMs: Long,
+        hasWeekly: Boolean,
+        hasClaudeWeekly: Boolean,
+    ): List<MetricLine> {
+        var minGeminiRem: Double? = null
+        var geminiReset: Long? = null
+        var minClaudeRem: Double? = null
+        var claudeReset: Long? = null
+        for (el in buckets) {
+            val b = el as? JsonObject ?: continue
+            val modelId = b.strOrNull("modelId") ?: continue
+            if (modelId in CC_MODEL_BLACKLIST) continue
+            val label = modelId.lowercase()
+            if ("image" in label) continue
+            if (isArgonModel(label, modelId)) continue
+            val rem = b.doubleOrNull("remainingFraction")?.coerceIn(0.0, 1.0)
+            val rst = ProviderHttpSupport.parseDateMs(b["resetTime"])
+            if (rem == null && rst == null) continue
+            val effectiveRem = rem ?: 0.0
+            if ("gemini" in label) {
+                if (minGeminiRem == null || effectiveRem < minGeminiRem) {
+                    minGeminiRem = effectiveRem
+                    geminiReset = rst
+                }
+            } else {
+                if (minClaudeRem == null || effectiveRem < minClaudeRem) {
+                    minClaudeRem = effectiveRem
+                    claudeReset = rst
                 }
             }
-            minClaudeRem?.let { rem ->
-                add(MetricLine.Progress("Claude", round((1.0 - rem) * 100.0), 100.0, MetricFormat.Percent, claudeReset, 5L * 3600_000L, scope = "detail"))
+        }
+        return buildLegacyQuotaLines(
+            minGeminiRem = minGeminiRem,
+            geminiReset = geminiReset,
+            minClaudeRem = minClaudeRem,
+            claudeReset = claudeReset,
+            nowMs = nowMs,
+            hasWeekly = hasWeekly,
+            hasClaudeWeekly = hasClaudeWeekly,
+        )
+    }
+
+    private fun buildLegacyQuotaLines(
+        minGeminiRem: Double?,
+        geminiReset: Long?,
+        minClaudeRem: Double?,
+        claudeReset: Long?,
+        nowMs: Long,
+        hasWeekly: Boolean,
+        hasClaudeWeekly: Boolean,
+    ): List<MetricLine> = buildList {
+        minGeminiRem?.let { rem ->
+            val used = round((1.0 - rem) * 100.0)
+            // A resetTime beyond 5.5h is the weekly-limited effective quota, not the 5h window.
+            if (geminiReset != null && geminiReset - nowMs > SESSION_WINDOW_GUARD_MS) {
+                if (!hasWeekly) {
+                    add(
+                        MetricLine.Progress(
+                            label = "Weekly",
+                            used = used,
+                            limit = 100.0,
+                            format = MetricFormat.Percent,
+                            resetsAtMs = geminiReset,
+                            periodDurationMs = 7L * 24L * 3600_000L,
+                            primaryOrder = 2,
+                            period = "weekly",
+                            scope = "overview",
+                        ),
+                    )
+                }
+            } else {
+                add(MetricLine.Progress("Session", used, 100.0, MetricFormat.Percent, geminiReset, 5L * 3600_000L, primaryOrder = 1))
+            }
+        }
+        minClaudeRem?.let { rem ->
+            val used = round((1.0 - rem) * 100.0)
+            if (claudeReset != null && claudeReset - nowMs > SESSION_WINDOW_GUARD_MS) {
+                if (!hasClaudeWeekly) {
+                    add(
+                        MetricLine.Progress(
+                            label = "Claude Weekly",
+                            used = used,
+                            limit = 100.0,
+                            format = MetricFormat.Percent,
+                            resetsAtMs = claudeReset,
+                            periodDurationMs = 7L * 24L * 3600_000L,
+                            period = "weekly",
+                            scope = "detail",
+                        ),
+                    )
+                }
+            } else {
+                add(MetricLine.Progress("Claude", used, 100.0, MetricFormat.Percent, claudeReset, 5L * 3600_000L, scope = "detail"))
             }
         }
     }
