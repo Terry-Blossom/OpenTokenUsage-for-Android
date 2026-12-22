@@ -333,7 +333,7 @@ class AntigravityV038Test {
 
     @Test
     fun userAgentMatches2420OnAllAntigravityRequests() = runTest {
-        val expected = "antigravity/2.42.0 (aidev_client; os_type=windows; arch=amd64)"
+        val expected = "antigravity/hub/2.42.0 (aidev_client; os_type=windows; arch=amd64; cl=1047352452)"
         assertEquals(expected, AntigravityOAuthConfig.ANTIGRAVITY_USER_AGENT)
 
         enqueueLoadAssist(plan = "")

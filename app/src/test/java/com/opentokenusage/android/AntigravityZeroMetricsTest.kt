@@ -348,6 +348,6 @@ class AntigravityZeroMetricsTest {
         assertNotNull(mini)
         assertEquals("0%", mini!!.valueText)
         assertEquals(1.0, mini.usedFraction!!, 0.0001)
-        assertEquals("Session (5h)", snapshot.displayLineLabel(selected.primary))
+        assertEquals("Gemini (5h)", snapshot.displayLineLabel(selected.primary))
     }
 }
