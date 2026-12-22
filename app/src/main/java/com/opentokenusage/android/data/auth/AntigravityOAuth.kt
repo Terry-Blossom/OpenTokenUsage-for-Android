@@ -40,10 +40,10 @@ object AntigravityOAuthConfig {
 
     const val GEMINI_CLI_USER_AGENT = "google-api-nodejs-client/9.15.1"
     // Cloud Code detects the product from the User-Agent; an unrecognized OS token can 403.
-    const val ANTIGRAVITY_USER_AGENT = "antigravity/2.42.0 (aidev_client; os_type=windows; arch=amd64)"
-    const val ANTIGRAVITY_ONBOARD_USER_AGENT = "antigravity/hub/2.24.0 (aidev_client; os_type=windows; arch=amd64; cl=1000335682) google-api-nodejs-client/10.3.0"
+    const val ANTIGRAVITY_USER_AGENT = "antigravity/hub/2.42.0 (aidev_client; os_type=windows; arch=amd64; cl=1047352452)"
+    const val ANTIGRAVITY_ONBOARD_USER_AGENT = "antigravity/hub/2.42.0 (aidev_client; os_type=windows; arch=amd64; cl=1047352452) google-api-nodejs-client/10.3.0"
     const val ANTIGRAVITY_GOOG_API_CLIENT = "gl-node/22.21.1"
-    const val ANTIGRAVITY_IDE_VERSION = "2.24.0"
+    const val ANTIGRAVITY_IDE_VERSION = "2.42.0"
 
     val SCOPES: List<String> = listOf(
         "https://www.googleapis.com/auth/cloud-platform",

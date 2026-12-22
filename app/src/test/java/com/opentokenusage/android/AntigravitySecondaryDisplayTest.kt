@@ -36,11 +36,13 @@ class AntigravitySecondaryDisplayTest {
         val claude = MetricLine.Progress("Claude", 40.0, 100.0, scope = "detail")
         val sessionText = MetricLine.Text("Session", "text")
 
-        val antigravity = snapshot("antigravity", listOf(cachedSession, weeklySession, weekly, claude, sessionText))
-        assertEquals("Session (5h)", antigravity.displayLineLabel(cachedSession))
-        assertEquals("Session (5h)", antigravity.displayLineLabel(weeklySession))
-        assertEquals("Weekly", antigravity.displayLineLabel(weekly))
-        assertEquals("Claude", antigravity.displayLineLabel(claude))
+        val claudeWeekly = MetricLine.Progress("Claude Weekly", 65.0, 100.0, periodDurationMs = weekMs, period = "weekly", scope = "detail")
+        val antigravity = snapshot("antigravity", listOf(cachedSession, weeklySession, weekly, claude, claudeWeekly, sessionText))
+        assertEquals("Gemini (5h)", antigravity.displayLineLabel(cachedSession))
+        assertEquals("Gemini (5h)", antigravity.displayLineLabel(weeklySession))
+        assertEquals("Gemini (Weekly)", antigravity.displayLineLabel(weekly))
+        assertEquals("Claude & GPT (5h)", antigravity.displayLineLabel(claude))
+        assertEquals("Claude & GPT (Weekly)", antigravity.displayLineLabel(claudeWeekly))
         assertEquals("Session", antigravity.displayLineLabel(sessionText))
 
         for (providerId in listOf("claude", "opencode-go", "muse")) {
@@ -133,7 +135,7 @@ class AntigravitySecondaryDisplayTest {
         val leftSettings = AppSettings(displayMode = UsageDisplayMode.LEFT)
 
         assertEquals(
-            "Claude 80% · Claude Weekly 65%",
+            "Claude & GPT (5h) 80% · Claude & GPT (Weekly) 65%",
             UsageDisplayFormatter.formatSecondaryModelsCompact(snapshot, usedSettings, includeLabels = true),
         )
         assertEquals(
@@ -141,7 +143,7 @@ class AntigravitySecondaryDisplayTest {
             UsageDisplayFormatter.formatSecondaryModelsCompact(snapshot, usedSettings, includeLabels = false),
         )
         assertEquals(
-            "Claude 20% · Claude Weekly 35%",
+            "Claude & GPT (5h) 20% · Claude & GPT (Weekly) 35%",
             UsageDisplayFormatter.formatSecondaryModelsCompact(snapshot, leftSettings, includeLabels = true),
         )
         assertEquals(

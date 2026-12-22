@@ -143,7 +143,7 @@ object UsageDisplayFormatter {
         if (secondary.isEmpty()) return null
         return if (includeLabels) {
             secondary.joinToString(" · ") { line ->
-                "${line.label} ${formatPercentShort(line.used, line.limit, displayMode)}"
+                "${snapshot.displayLineLabel(line)} ${formatPercentShort(line.used, line.limit, displayMode)}"
             }
         } else {
             secondary.joinToString(" / ") { line ->
