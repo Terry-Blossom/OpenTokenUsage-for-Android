@@ -215,7 +215,7 @@ class MoreClientsAndFormattersTest {
 
         assertEquals("Google AI Ultra", agy.plan)
         assertEquals(3, agy.lines.size)
-        assertEquals("Weekly Session", agy.lines[0].label)
+        assertEquals("Session", agy.lines[0].label)
         assertEquals(25.0, (agy.lines[0] as MetricLine.Progress).used, 0.01)
         assertEquals("Argon Weekly", agy.lines[1].label)
         assertEquals(10.0, (agy.lines[1] as MetricLine.Progress).used, 0.01)

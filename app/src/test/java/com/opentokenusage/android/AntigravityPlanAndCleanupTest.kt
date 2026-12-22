@@ -98,7 +98,7 @@ class AntigravityPlanAndCleanupTest {
         assertEquals("""{"project":"proj-1"}""", summary.body.readUtf8())
 
         assertEquals("Google AI Pro", result.plan)
-        assertEquals(listOf("Weekly Session"), result.lines.map { it.label })
+        assertEquals(listOf("Session"), result.lines.map { it.label })
         assertTrue(result.lines.all { it is MetricLine.Progress })
         assertEquals(2, server.requestCount)
     }
@@ -192,7 +192,7 @@ class AntigravityPlanAndCleanupTest {
         val result = probeWithTwoHosts(daily)
 
         assertEquals("Google AI Pro", result.plan)
-        assertEquals(listOf("Weekly Session"), result.lines.map { it.label })
+        assertEquals(listOf("Session"), result.lines.map { it.label })
         assertTrue(result.lines.all { it is MetricLine.Progress })
         assertEquals(25.0, (result.lines[0] as MetricLine.Progress).used, 0.01)
 
@@ -224,7 +224,7 @@ class AntigravityPlanAndCleanupTest {
         val result = probeWithTwoHosts(daily)
 
         assertEquals("Google AI Pro", result.plan)
-        assertEquals(listOf("Weekly Session"), result.lines.map { it.label })
+        assertEquals(listOf("Session"), result.lines.map { it.label })
         assertTrue(result.lines.all { it is MetricLine.Progress })
 
         assertEquals(2, server.requestCount)
@@ -254,7 +254,7 @@ class AntigravityPlanAndCleanupTest {
         val result = probeWithTwoHosts(daily)
 
         assertEquals("Google AI Ultra", result.plan)
-        assertEquals(listOf("Weekly Session"), result.lines.map { it.label })
+        assertEquals(listOf("Session"), result.lines.map { it.label })
         assertTrue(result.lines.all { it is MetricLine.Progress })
 
         assertEquals(2, server.requestCount)
@@ -283,7 +283,7 @@ class AntigravityPlanAndCleanupTest {
         val result = probeWithTwoHosts(daily)
 
         assertEquals("Google AI Ultra", result.plan)
-        assertEquals(listOf("Weekly Session"), result.lines.map { it.label })
+        assertEquals(listOf("Session"), result.lines.map { it.label })
         assertTrue(result.lines.all { it is MetricLine.Progress })
         assertEquals(25.0, (result.lines[0] as MetricLine.Progress).used, 0.01)
 

@@ -116,9 +116,9 @@ class AntigravityZeroMetricsTest {
 
         val result = probe()
 
-        assertEquals(listOf("Weekly Session", "Claude", "Claude Weekly"), result.lines.map { it.label })
+        assertEquals(listOf("Session", "Claude", "Claude Weekly"), result.lines.map { it.label })
         val session = result.lines[0] as MetricLine.Progress
-        assertEquals("Weekly Session", session.label)
+        assertEquals("Session", session.label)
         assertEquals(100.0, session.used, 0.01)
         assertEquals("overview", session.scope)
         assertEquals(1, session.primaryOrder)
@@ -126,10 +126,10 @@ class AntigravityZeroMetricsTest {
 
         val snapshot = snapshotOf(result.lines)
         assertTrue(snapshot.overviewLines().isNotEmpty())
-        assertEquals("Weekly Session", snapshot.primaryProgressLines(2).first().label)
+        assertEquals("Session", snapshot.primaryProgressLines(2).first().label)
         val selected = selectStatusStripLines(snapshot)
         assertNotNull(selected)
-        assertEquals("Weekly Session", selected!!.primary.label)
+        assertEquals("Session", selected!!.primary.label)
         assertEquals(100.0, selected.primary.used, 0.01)
         assertEquals(1, usageStatusEntries(listOf(snapshot)).size)
         assertEquals(3, server.requestCount)
@@ -162,9 +162,9 @@ class AntigravityZeroMetricsTest {
 
         val result = probe()
 
-        assertEquals(listOf("Weekly Session", "Weekly"), result.lines.map { it.label })
+        assertEquals(listOf("Session", "Weekly"), result.lines.map { it.label })
         val byLabel = result.lines.associateBy { it.label }
-        val session = byLabel.getValue("Weekly Session") as MetricLine.Progress
+        val session = byLabel.getValue("Session") as MetricLine.Progress
         val weekly = byLabel.getValue("Weekly") as MetricLine.Progress
         assertEquals(100.0, session.used, 0.01)
         assertEquals(100.0, weekly.used, 0.01)
@@ -175,7 +175,7 @@ class AntigravityZeroMetricsTest {
 
         val snapshot = snapshotOf(result.lines)
         assertTrue(snapshot.overviewLines().isNotEmpty())
-        assertEquals(listOf("Weekly Session", "Weekly"), snapshot.primaryProgressLines(2).map { it.label })
+        assertEquals(listOf("Session", "Weekly"), snapshot.primaryProgressLines(2).map { it.label })
         assertEquals(2, server.requestCount)
     }
 
@@ -204,16 +204,16 @@ class AntigravityZeroMetricsTest {
 
         val result = probe()
 
-        assertEquals(listOf("Weekly Session", "Weekly"), result.lines.map { it.label })
+        assertEquals(listOf("Session", "Weekly"), result.lines.map { it.label })
         val byLabel = result.lines.associateBy { it.label }
-        val session = byLabel.getValue("Weekly Session") as MetricLine.Progress
+        val session = byLabel.getValue("Session") as MetricLine.Progress
         val weekly = byLabel.getValue("Weekly") as MetricLine.Progress
         assertEquals(0.0, session.used, 0.01)
         assertEquals(0.0, weekly.used, 0.01)
 
         val snapshot = snapshotOf(result.lines)
         assertTrue(snapshot.overviewLines().isNotEmpty())
-        assertEquals(listOf("Weekly Session", "Weekly"), snapshot.primaryProgressLines(2).map { it.label })
+        assertEquals(listOf("Session", "Weekly"), snapshot.primaryProgressLines(2).map { it.label })
         assertNotNull(selectStatusStripLines(snapshot))
         assertEquals(2, server.requestCount)
     }
@@ -242,7 +242,7 @@ class AntigravityZeroMetricsTest {
         )
 
         val summaryResult = probe()
-        assertEquals(listOf("Weekly Session", "Weekly"), summaryResult.lines.map { it.label })
+        assertEquals(listOf("Session", "Weekly"), summaryResult.lines.map { it.label })
         assertTrue(summaryResult.lines.all { kotlin.math.abs((it as MetricLine.Progress).used - 100.0) < 0.01 })
 
         enqueueLoadAssist()
@@ -263,7 +263,7 @@ class AntigravityZeroMetricsTest {
         )
 
         val legacyResult = probe()
-        val session = legacyResult.lines.first { it.label == "Weekly Session" } as MetricLine.Progress
+        val session = legacyResult.lines.first { it.label == "Session" } as MetricLine.Progress
         assertEquals(100.0, session.used, 0.01)
         assertEquals("overview", session.scope)
         assertEquals(1, session.primaryOrder)
@@ -300,7 +300,7 @@ class AntigravityZeroMetricsTest {
 
         val result = probe()
 
-        assertEquals(listOf("Weekly Session", "Argon Weekly"), result.lines.map { it.label })
+        assertEquals(listOf("Session", "Argon Weekly"), result.lines.map { it.label })
         val argon = result.lines.first { it.label == "Argon Weekly" } as MetricLine.Progress
         assertEquals(100.0, argon.used, 0.01)
         assertEquals("detail", argon.scope)
@@ -348,6 +348,6 @@ class AntigravityZeroMetricsTest {
         assertNotNull(mini)
         assertEquals("0%", mini!!.valueText)
         assertEquals(1.0, mini.usedFraction!!, 0.0001)
-        assertEquals("Weekly Session", snapshot.displayLineLabel(selected.primary))
+        assertEquals("Session (5h)", snapshot.displayLineLabel(selected.primary))
     }
 }

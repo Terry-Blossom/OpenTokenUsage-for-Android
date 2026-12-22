@@ -643,7 +643,7 @@ class AntigravityClient(
             val dailyHost = overrides.resolve("antigravity-daily", AntigravityOAuthConfig.DEFAULT_DAILY_ENDPOINT)
             val prodHost = overrides.resolve("antigravity", AntigravityOAuthConfig.DEFAULT_PROD_ENDPOINT)
             val hosts = listOf(dailyHost, prodHost).distinct()
-            val modelHosts = listOf(prodHost, dailyHost).distinct()
+            val modelHosts = listOf(dailyHost, prodHost).distinct()
 
             val headers = mapOf(
                 "Authorization" to "Bearer $access",
@@ -685,7 +685,7 @@ class AntigravityClient(
                 projectId = cur.accountId.substringBefore('|').trim().takeIf { it.isNotEmpty() }
             }
 
-            val authHeaders = headers + ("Authorization" to "Bearer $access")
+            var authHeaders = headers + ("Authorization" to "Bearer $access")
             val resolvedProjectId = projectId
             val reqBody = if (resolvedProjectId != null) {
                 buildJsonObject { put("project", resolvedProjectId) }.toString()
@@ -693,44 +693,27 @@ class AntigravityClient(
                 "{}"
             }
 
-            fun summaryAuthErrorDetail(body: String): String? =
-                ProviderHttpSupport.tryParseObject(body)
-                    ?.let { it.objOrNull("error")?.strOrNull("message") ?: it.strOrNull("message") }
-
-            val summaryBodies = mutableListOf<JsonObject>()
-            var authErrors = mutableListOf<Pair<Int, String?>>()
-            val refusedHosts = mutableListOf<String>()
-            for (h in hosts) {
-                val r = runCatchingCancellable { ProviderHttpSupport.postJson(http, "$h/v1internal:retrieveUserQuotaSummary", reqBody, authHeaders, strings = strings) }.getOrNull() ?: continue
-                if (r.statusCode == 401 || r.statusCode == 403) {
-                    authErrors += r.statusCode to summaryAuthErrorDetail(r.bodyText)
-                    refusedHosts += h
-                    continue
-                }
-                if (r.statusCode in 200..299) {
-                    ProviderHttpSupport.tryParseObject(r.bodyText)?.let { summaryBodies += it }
-                }
+            var summary = fetchSummaryResponses(hosts, reqBody, authHeaders)
+            if (summary.bodies.isEmpty() &&
+                summary.authErrors.isNotEmpty() &&
+                assistJson == null &&
+                updated == null &&
+                refresh.isNotEmpty() &&
+                summary.authErrors.all { it.first == 401 }
+            ) {
+                cur = refreshGoogleToken(cur)
+                updated = cur
+                access = cur.accessToken
+                authHeaders = headers + ("Authorization" to "Bearer $access")
+                summary = fetchSummaryResponses(hosts, reqBody, authHeaders)
             }
-            // The project can be what the host rejects: ask the refused hosts once more without it.
-            if (summaryBodies.isEmpty() && refusedHosts.isNotEmpty() && reqBody != "{}") {
-                authErrors = mutableListOf()
-                for (h in refusedHosts) {
-                    val r = runCatchingCancellable { ProviderHttpSupport.postJson(http, "$h/v1internal:retrieveUserQuotaSummary", "{}", authHeaders, strings = strings) }.getOrNull() ?: continue
-                    if (r.statusCode == 401 || r.statusCode == 403) {
-                        authErrors += r.statusCode to summaryAuthErrorDetail(r.bodyText)
-                        continue
-                    }
-                    if (r.statusCode in 200..299) {
-                        ProviderHttpSupport.tryParseObject(r.bodyText)?.let { summaryBodies += it }
-                    }
-                }
-            }
-            if (summaryBodies.isEmpty() && authErrors.isNotEmpty()) {
-                val statuses = authErrors.map { it.first }
+            val summaryBodies = summary.bodies
+            if (summaryBodies.isEmpty() && summary.authErrors.isNotEmpty()) {
+                val statuses = summary.authErrors.map { it.first }
                 if (statuses.all { it == 401 }) {
                     throw ProviderProbeException(strings.get(R.string.client_error_antigravity_session_expired), isAuthError = true, statusCode = 401)
                 }
-                val detail = authErrors.firstNotNullOfOrNull { it.second }
+                val detail = summary.authErrors.firstNotNullOfOrNull { it.second }
                     ?.take(160)
                     ?.takeIf { it.isNotBlank() }
                     ?.let { " $it" }
@@ -748,9 +731,9 @@ class AntigravityClient(
 
             val groups = collectSummaryGroups(summaryBodies)
             val summaryLines = parseSummaryBuckets(groups)
-            val hasGeminiSummary = hasGeminiBuckets(groups)
+            val hasSessionSummary = summaryLines.any { it.label == "Session" }
             val lines = summaryLines.toMutableList()
-            val modelsObj = if (lines.isEmpty() || !hasGeminiSummary) {
+            val modelsObj = if (lines.isEmpty() || !hasSessionSummary) {
                 fetchAvailableModels(authHeaders, modelHosts)
             } else {
                 null
@@ -758,13 +741,15 @@ class AntigravityClient(
             if (lines.isEmpty()) {
                 // Fallback to legacy fetchAvailableModels
                 modelsObj?.let { models ->
-                    lines += parseLegacyModels(models)
+                    lines += parseLegacyModels(models, nowMs, hasWeekly = false)
                 }
-            } else if (!hasGeminiSummary) {
-                // A summary that reports other pools but no Gemini bucket at all gets its Session
-                // (Gemini 5h) from the per-model quotas; Gemini's weekly window stays unknown.
+            } else if (!hasSessionSummary) {
+                // The summary has no usable Gemini 5h bucket; backfill it from per-model quotas.
                 modelsObj?.let { models ->
-                    parseLegacyModels(models).firstOrNull { it.label == "Weekly Session" }?.let {
+                    val legacyLines = parseLegacyModels(models, nowMs, hasWeekly = lines.any { it.label == "Weekly" })
+                    legacyLines.firstOrNull { it.label == "Session" }?.let {
+                        lines.add(0, it)
+                    } ?: legacyLines.firstOrNull { it.label == "Weekly" }?.let {
                         lines.add(0, it)
                     }
                 }
@@ -801,6 +786,60 @@ class AntigravityClient(
         val buckets: List<SummaryBucket>,
     )
 
+    private data class SummaryFetchResult(
+        val bodies: List<JsonObject>,
+        val authErrors: List<Pair<Int, String?>>,
+    )
+
+    private fun summaryAuthErrorDetail(body: String): String? =
+        ProviderHttpSupport.tryParseObject(body)
+            ?.let { it.objOrNull("error")?.strOrNull("message") ?: it.strOrNull("message") }
+
+    private suspend fun fetchSummaryResponses(
+        hosts: List<String>,
+        requestBody: String,
+        headers: Map<String, String>,
+    ): SummaryFetchResult {
+        val bodies = mutableListOf<JsonObject>()
+        val authErrors = mutableListOf<Pair<Int, String?>>()
+        val refusedHosts = mutableListOf<String>()
+        var complete = false
+        for (h in hosts) {
+            val r = runCatchingCancellable { ProviderHttpSupport.postJson(http, "$h/v1internal:retrieveUserQuotaSummary", requestBody, headers, strings = strings) }.getOrNull() ?: continue
+            if (r.statusCode == 401 || r.statusCode == 403) {
+                authErrors += r.statusCode to summaryAuthErrorDetail(r.bodyText)
+                refusedHosts += h
+                continue
+            }
+            if (r.statusCode in 200..299) {
+                ProviderHttpSupport.tryParseObject(r.bodyText)?.let {
+                    bodies += it
+                    if (isCompleteSummary(bodies)) complete = true
+                }
+            }
+            if (complete) break
+        }
+        // The project can be what the host rejects: ask the refused hosts once more without it.
+        if (bodies.isEmpty() && refusedHosts.isNotEmpty() && requestBody != "{}") {
+            authErrors.clear()
+            for (h in refusedHosts) {
+                val r = runCatchingCancellable { ProviderHttpSupport.postJson(http, "$h/v1internal:retrieveUserQuotaSummary", "{}", headers, strings = strings) }.getOrNull() ?: continue
+                if (r.statusCode == 401 || r.statusCode == 403) {
+                    authErrors += r.statusCode to summaryAuthErrorDetail(r.bodyText)
+                    continue
+                }
+                if (r.statusCode in 200..299) {
+                    val body = ProviderHttpSupport.tryParseObject(r.bodyText)
+                    if (body != null) {
+                        bodies += body
+                        if (isCompleteSummary(bodies)) break
+                    }
+                }
+            }
+        }
+        return SummaryFetchResult(bodies, authErrors)
+    }
+
     private fun collectSummaryGroups(bodies: List<JsonObject>): List<SummaryGroup> {
         val grouped = linkedMapOf<String?, MutableList<SummaryBucket>>()
         for (body in bodies) {
@@ -808,11 +847,12 @@ class AntigravityClient(
             for (gEl in groupArray) {
                 val group = gEl as? JsonObject ?: continue
                 val buckets = group.arrOrNull("buckets") ?: continue
-                val target = grouped.getOrPut(group.strOrNull("displayName")) { mutableListOf() }
+                val displayName = group.strOrNull("displayName")
+                val target = grouped.getOrPut(displayName) { mutableListOf() }
                 for (bEl in buckets) {
                     val b = bEl as? JsonObject ?: continue
                     val bucketId = b.strOrNull("bucketId") ?: continue
-                    if (target.any { it.bucketId == bucketId }) continue
+                    if (displayName == ARGON_GROUP_NAME && target.any { it.bucketId == bucketId }) continue
                     target += SummaryBucket(
                         bucketId = bucketId,
                         window = b.strOrNull("window"),
@@ -826,11 +866,37 @@ class AntigravityClient(
         return grouped.map { (displayName, buckets) -> SummaryGroup(displayName, buckets) }
     }
 
-    private fun hasGeminiBuckets(groups: List<SummaryGroup>): Boolean =
-        groups.any { group -> group.buckets.any { it.bucketId in GEMINI_BUCKET_IDS } }
+    private fun isUsableSharedBucket(bucket: SummaryBucket): Boolean {
+        if (bucket.disabled) return false
+        val rem = bucket.remainingFraction
+        if (rem == null) return bucket.resetsAtMs != null
+        if (rem == 1.0 && bucket.resetsAtMs == null) return false
+        return true
+    }
+
+    private fun poolSharedBuckets(groups: List<SummaryGroup>): Map<String, Pair<Double, Long?>> {
+        val pooled = linkedMapOf<String, Pair<Double, Long?>>()
+        for (group in groups) {
+            if (group.displayName == ARGON_GROUP_NAME) continue
+            for (bucket in group.buckets) {
+                if (SUMMARY_BUCKET_SPECS.none { it.first == bucket.bucketId }) continue
+                if (pooled.containsKey(bucket.bucketId)) continue
+                if (!isUsableSharedBucket(bucket)) continue
+                // An exhausted bucket omits remainingFraction entirely; treat it as 0.0.
+                val rem = bucket.remainingFraction ?: 0.0
+                pooled[bucket.bucketId] = rem to bucket.resetsAtMs
+            }
+        }
+        return pooled
+    }
+
+    private fun isCompleteSummary(bodies: List<JsonObject>): Boolean {
+        val pooled = poolSharedBuckets(collectSummaryGroups(bodies))
+        return SUMMARY_BUCKET_SPECS.all { pooled.containsKey(it.first) }
+    }
 
     private fun parseSummaryBuckets(groups: List<SummaryGroup>): List<MetricLine> {
-        val pooled = linkedMapOf<String, Pair<Double, Long?>>()
+        val pooled = poolSharedBuckets(groups)
         var argonLine: MetricLine? = null
 
         for (group in groups) {
@@ -852,13 +918,6 @@ class AntigravityClient(
                         scope = "detail",
                     )
                 }
-            }
-            for (bucket in group.buckets) {
-                if (SUMMARY_BUCKET_SPECS.none { it.first == bucket.bucketId }) continue
-                if (pooled.containsKey(bucket.bucketId)) continue
-                // An exhausted bucket omits remainingFraction entirely; treat it as 0.0.
-                val rem = bucket.remainingFraction ?: 0.0
-                pooled[bucket.bucketId] = rem to bucket.resetsAtMs
             }
         }
 
@@ -884,7 +943,7 @@ class AntigravityClient(
         return result
     }
 
-    private fun parseLegacyModels(modelsObj: JsonObject): List<MetricLine> {
+    private fun parseLegacyModels(modelsObj: JsonObject, nowMs: Long, hasWeekly: Boolean): List<MetricLine> {
         var minGeminiRem: Double? = null
         var geminiReset: Long? = null
         var minClaudeRem: Double? = null
@@ -917,7 +976,27 @@ class AntigravityClient(
         }
         return buildList {
             minGeminiRem?.let { rem ->
-                add(MetricLine.Progress("Weekly Session", round((1.0 - rem) * 100.0), 100.0, MetricFormat.Percent, geminiReset, 5L * 3600_000L, primaryOrder = 1))
+                val used = round((1.0 - rem) * 100.0)
+                // A resetTime beyond 5.5h is the weekly-limited effective quota, not the 5h window.
+                if (geminiReset != null && geminiReset - nowMs > SESSION_WINDOW_GUARD_MS) {
+                    if (!hasWeekly) {
+                        add(
+                            MetricLine.Progress(
+                                label = "Weekly",
+                                used = used,
+                                limit = 100.0,
+                                format = MetricFormat.Percent,
+                                resetsAtMs = geminiReset,
+                                periodDurationMs = 7L * 24L * 3600_000L,
+                                primaryOrder = 2,
+                                period = "weekly",
+                                scope = "overview",
+                            ),
+                        )
+                    }
+                } else {
+                    add(MetricLine.Progress("Session", used, 100.0, MetricFormat.Percent, geminiReset, 5L * 3600_000L, primaryOrder = 1))
+                }
             }
             minClaudeRem?.let { rem ->
                 add(MetricLine.Progress("Claude", round((1.0 - rem) * 100.0), 100.0, MetricFormat.Percent, claudeReset, 5L * 3600_000L, scope = "detail"))
@@ -935,6 +1014,7 @@ class AntigravityClient(
 
     private companion object {
         const val ARGON_GROUP_NAME = "Gemini 4 Argon"
+        const val SESSION_WINDOW_GUARD_MS = 19_800_000L
         val CC_MODEL_BLACKLIST = setOf(
             "MODEL_CHAT_20706",
             "MODEL_CHAT_23310",
@@ -946,9 +1026,8 @@ class AntigravityClient(
             "MODEL_PLACEHOLDER_M9",
             "MODEL_PLACEHOLDER_M12",
         )
-        val GEMINI_BUCKET_IDS = setOf("gemini-5h", "gemini-weekly")
         val SUMMARY_BUCKET_SPECS = listOf(
-            Triple("gemini-5h", "Weekly Session", 5L * 3600_000L),
+            Triple("gemini-5h", "Session", 5L * 3600_000L),
             Triple("gemini-weekly", "Weekly", 7L * 24L * 3600_000L),
             Triple("3p-5h", "Claude", 5L * 3600_000L),
             Triple("3p-weekly", "Claude Weekly", 7L * 24L * 3600_000L),

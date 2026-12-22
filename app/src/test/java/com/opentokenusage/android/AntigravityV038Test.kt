@@ -168,8 +168,8 @@ class AntigravityV038Test {
             AccountSecret(accessToken = "ya29.test"),
         )
 
-        assertEquals(listOf("Weekly Session", "Claude", "Claude Weekly"), result.lines.map { it.label })
-        val session = result.lines.first { it.label == "Weekly Session" } as MetricLine.Progress
+        assertEquals(listOf("Session", "Claude", "Claude Weekly"), result.lines.map { it.label })
+        val session = result.lines.first { it.label == "Session" } as MetricLine.Progress
         assertEquals(40.0, session.used, 0.01)
         assertEquals(1, session.primaryOrder)
         assertEquals(3, server.requestCount)
@@ -195,7 +195,7 @@ class AntigravityV038Test {
         )
 
         assertEquals(listOf("Claude", "Claude Weekly"), result.lines.map { it.label })
-        assertFalse(result.lines.any { it.label == "Weekly Session" })
+        assertFalse(result.lines.any { it.label == "Session" })
         assertEquals(3, server.requestCount)
     }
 
@@ -215,8 +215,8 @@ class AntigravityV038Test {
             AccountSecret(accessToken = "ya29.test"),
         )
 
-        assertEquals(listOf("Weekly Session", "Claude", "Claude Weekly"), result.lines.map { it.label })
-        val session = result.lines.first { it.label == "Weekly Session" } as MetricLine.Progress
+        assertEquals(listOf("Session", "Claude", "Claude Weekly"), result.lines.map { it.label })
+        val session = result.lines.first { it.label == "Session" } as MetricLine.Progress
         assertEquals(40.0, session.used, 0.01)
     }
 
@@ -236,7 +236,7 @@ class AntigravityV038Test {
         )
 
         assertEquals(listOf("Claude", "Claude Weekly"), result.lines.map { it.label })
-        assertFalse(result.lines.any { it.label == "Weekly Session" })
+        assertFalse(result.lines.any { it.label == "Session" })
     }
 
     @Test
@@ -253,12 +253,12 @@ class AntigravityV038Test {
             AccountSecret(accessToken = "ya29.test"),
         )
 
-        val session = result.lines.first { it.label == "Weekly Session" } as MetricLine.Progress
+        val session = result.lines.first { it.label == "Session" } as MetricLine.Progress
         assertEquals(40.0, session.used, 0.01)
     }
 
     @Test
-    fun hostOrderIsProdFirstForModelsAndDailyFirstForSummary() = runTest {
+    fun hostOrderIsDailyFirstForModelsAndSummary() = runTest {
         val calls = Collections.synchronizedList(mutableListOf<String>())
         val prod = MockWebServer()
         val daily = MockWebServer()
@@ -310,13 +310,12 @@ class AntigravityV038Test {
                     "prod:/v1internal:loadCodeAssist",
                     "daily:/v1internal:retrieveUserQuotaSummary",
                     "prod:/v1internal:retrieveUserQuotaSummary",
-                    "prod:/v1internal:fetchAvailableModels",
                     "daily:/v1internal:fetchAvailableModels",
                 ),
                 calls.toList(),
             )
-            assertEquals(listOf("Weekly Session", "Claude", "Claude Weekly"), result.lines.map { it.label })
-            val session = result.lines.first { it.label == "Weekly Session" } as MetricLine.Progress
+            assertEquals(listOf("Session", "Claude", "Claude Weekly"), result.lines.map { it.label })
+            val session = result.lines.first { it.label == "Session" } as MetricLine.Progress
             assertEquals(40.0, session.used, 0.01)
             assertTrue(
                 calls.filter { it.endsWith(":retrieveUserQuotaSummary") }
@@ -324,9 +323,8 @@ class AntigravityV038Test {
                     .all { (first, second) -> first.startsWith("daily:") && second.startsWith("prod:") },
             )
             val modelCalls = calls.filter { it.endsWith(":fetchAvailableModels") }
-            assertEquals(2, modelCalls.size)
-            assertTrue(modelCalls[0].startsWith("prod:"))
-            assertTrue(modelCalls[1].startsWith("daily:"))
+            assertEquals(1, modelCalls.size)
+            assertTrue(modelCalls[0].startsWith("daily:"))
         } finally {
             daily.shutdown()
             prod.shutdown()
@@ -334,8 +332,8 @@ class AntigravityV038Test {
     }
 
     @Test
-    fun userAgentMatches238OnAllAntigravityRequests() = runTest {
-        val expected = "antigravity/2.34.0 (aidev_client; os_type=windows; arch=amd64)"
+    fun userAgentMatches2420OnAllAntigravityRequests() = runTest {
+        val expected = "antigravity/2.42.0 (aidev_client; os_type=windows; arch=amd64)"
         assertEquals(expected, AntigravityOAuthConfig.ANTIGRAVITY_USER_AGENT)
 
         enqueueLoadAssist(plan = "")
@@ -371,12 +369,12 @@ class AntigravityV038Test {
         )
 
         assertEquals(
-            listOf("Weekly Session", "Weekly", "Argon Weekly", "Claude", "Claude Weekly"),
+            listOf("Session", "Weekly", "Argon Weekly", "Claude", "Claude Weekly"),
             result.lines.map { it.label },
         )
         val byLabel = result.lines.associateBy { it.label }
         assertTrue(result.lines.all { it is MetricLine.Progress })
-        assertEquals("overview", (byLabel.getValue("Weekly Session") as MetricLine.Progress).scope)
+        assertEquals("overview", (byLabel.getValue("Session") as MetricLine.Progress).scope)
         assertEquals("overview", (byLabel.getValue("Weekly") as MetricLine.Progress).scope)
         assertEquals("detail", (byLabel.getValue("Argon Weekly") as MetricLine.Progress).scope)
         assertEquals("detail", (byLabel.getValue("Claude") as MetricLine.Progress).scope)
@@ -395,7 +393,7 @@ class AntigravityV038Test {
             AccountSecret(accessToken = "ya29.test"),
         )
 
-        assertEquals(listOf("Weekly Session", "Claude"), result.lines.map { it.label })
+        assertEquals(listOf("Session", "Claude"), result.lines.map { it.label })
         val session = result.lines[0] as MetricLine.Progress
         val claude = result.lines[1] as MetricLine.Progress
         assertEquals("overview", session.scope)
@@ -416,9 +414,9 @@ class AntigravityV038Test {
             AccountSecret(accessToken = "ya29.test"),
         )
 
-        assertEquals(listOf("Weekly Session", "Claude", "Claude Weekly"), result.lines.map { it.label })
+        assertEquals(listOf("Session", "Claude", "Claude Weekly"), result.lines.map { it.label })
         val byLabel = result.lines.associateBy { it.label }
-        assertEquals("overview", (byLabel.getValue("Weekly Session") as MetricLine.Progress).scope)
+        assertEquals("overview", (byLabel.getValue("Session") as MetricLine.Progress).scope)
         assertEquals("detail", (byLabel.getValue("Claude") as MetricLine.Progress).scope)
         assertEquals("detail", (byLabel.getValue("Claude Weekly") as MetricLine.Progress).scope)
     }

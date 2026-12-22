@@ -94,7 +94,7 @@ class AntigravitySummaryFallbackTest {
             AccountSecret(accessToken = "ya29.test"),
         )
 
-        assertEquals(listOf("Weekly Session", "Claude", "Claude Weekly"), result.lines.map { it.label })
+        assertEquals(listOf("Session", "Claude", "Claude Weekly"), result.lines.map { it.label })
         assertEquals(3, result.lines.size)
         val session = result.lines[0] as MetricLine.Progress
         assertEquals(40.0, session.used, 0.01)
@@ -131,11 +131,11 @@ class AntigravitySummaryFallbackTest {
             AccountSecret(accessToken = "ya29.test"),
         )
 
-        assertEquals(listOf("Weekly Session", "Claude", "Claude Weekly"), result.lines.map { it.label })
+        assertEquals(listOf("Session", "Claude", "Claude Weekly"), result.lines.map { it.label })
         assertEquals(3, result.lines.size)
         val session = result.lines[0] as MetricLine.Progress
         assertEquals(60.0, session.used, 0.01)
-        assertEquals(1, result.lines.count { it.label == "Weekly Session" })
+        assertEquals(1, result.lines.count { it.label == "Session" })
         assertEquals(3, server.requestCount)
     }
 
@@ -167,7 +167,7 @@ class AntigravitySummaryFallbackTest {
             AccountSecret(accessToken = "ya29.test"),
         )
 
-        assertEquals(listOf("Weekly Session", "Claude"), result.lines.map { it.label })
+        assertEquals(listOf("Session", "Claude"), result.lines.map { it.label })
         assertEquals(25.0, (result.lines[0] as MetricLine.Progress).used, 0.01)
         assertEquals(2, server.requestCount)
     }
@@ -202,7 +202,7 @@ class AntigravitySummaryFallbackTest {
             AccountSecret(accessToken = "ya29.test"),
         )
 
-        assertEquals(listOf("Weekly Session"), result.lines.map { it.label })
+        assertEquals(listOf("Session"), result.lines.map { it.label })
         assertEquals(10.0, (result.lines[0] as MetricLine.Progress).used, 0.01)
         assertEquals(3, server.requestCount)
 

@@ -138,8 +138,8 @@ data class ProviderSnapshot(
     val serviceStatus: ProviderServiceStatus? = null,
 ) {
     fun displayLineLabel(line: MetricLine): String =
-        if (providerId == "antigravity" && line is MetricLine.Progress && line.label == "Session") {
-            "Weekly Session"
+        if (providerId == "antigravity" && line is MetricLine.Progress && line.label in ANTIGRAVITY_SESSION_LABELS) {
+            "Session (5h)"
         } else {
             line.label
         }
@@ -168,6 +168,7 @@ data class ProviderSnapshot(
         }
 
     companion object {
+        private val ANTIGRAVITY_SESSION_LABELS = setOf("Session", "Weekly Session")
         private val ANTIGRAVITY_MAIN_LABELS = setOf("Session", "Weekly Session", "Weekly")
     }
 }

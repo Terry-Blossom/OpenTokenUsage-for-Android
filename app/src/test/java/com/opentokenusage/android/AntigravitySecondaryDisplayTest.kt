@@ -11,8 +11,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Covers the v0.3.9 Antigravity "Weekly Session" rename (including cached "Session"
- * snapshots) and the compact secondary-model summary shared by cards, widgets and strips.
+ * Covers the Antigravity "Session (5h)" display label (including cached "Session" and
+ * "Weekly Session" snapshots) and the compact secondary-model summary shared by cards,
+ * widgets and strips.
  */
 class AntigravitySecondaryDisplayTest {
     private val fiveHoursMs = 5L * 3600_000L
@@ -28,7 +29,7 @@ class AntigravitySecondaryDisplayTest {
         )
 
     @Test
-    fun displayLineLabelRewritesCachedSessionOnlyForAntigravityProgress() {
+    fun displayLineLabelShowsSession5hOnlyForAntigravityProgress() {
         val cachedSession = MetricLine.Progress("Session", 25.0, 100.0, periodDurationMs = fiveHoursMs, primaryOrder = 1)
         val weeklySession = MetricLine.Progress("Weekly Session", 25.0, 100.0, periodDurationMs = fiveHoursMs, primaryOrder = 1)
         val weekly = MetricLine.Progress("Weekly", 50.0, 100.0, periodDurationMs = weekMs, period = "weekly")
@@ -36,8 +37,8 @@ class AntigravitySecondaryDisplayTest {
         val sessionText = MetricLine.Text("Session", "text")
 
         val antigravity = snapshot("antigravity", listOf(cachedSession, weeklySession, weekly, claude, sessionText))
-        assertEquals("Weekly Session", antigravity.displayLineLabel(cachedSession))
-        assertEquals("Weekly Session", antigravity.displayLineLabel(weeklySession))
+        assertEquals("Session (5h)", antigravity.displayLineLabel(cachedSession))
+        assertEquals("Session (5h)", antigravity.displayLineLabel(weeklySession))
         assertEquals("Weekly", antigravity.displayLineLabel(weekly))
         assertEquals("Claude", antigravity.displayLineLabel(claude))
         assertEquals("Session", antigravity.displayLineLabel(sessionText))

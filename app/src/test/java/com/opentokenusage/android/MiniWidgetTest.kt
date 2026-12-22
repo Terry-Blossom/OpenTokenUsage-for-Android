@@ -77,7 +77,7 @@ class MiniWidgetTest {
 
     private fun antigravitySnapshot(includeSecondary: Boolean): ProviderSnapshot {
         val lines = buildList {
-            add(MetricLine.Progress("Weekly Session", 25.0, 100.0, primaryOrder = 1))
+            add(MetricLine.Progress("Session", 25.0, 100.0, primaryOrder = 1))
             add(MetricLine.Progress("Weekly", 50.0, 100.0, primaryOrder = 2, period = "weekly"))
             if (includeSecondary) {
                 add(MetricLine.Progress("Claude", 20.0, 100.0, scope = "detail"))

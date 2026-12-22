@@ -263,7 +263,7 @@ class NotificationStatusLinesTest {
 
     private fun antigravitySnapshot(includeWeekly: Boolean): ProviderSnapshot {
         val lines = buildList {
-            add(MetricLine.Progress("Weekly Session", 20.0, 100.0, periodDurationMs = 5L * 3600_000L, primaryOrder = 1))
+            add(MetricLine.Progress("Session", 20.0, 100.0, periodDurationMs = 5L * 3600_000L, primaryOrder = 1))
             if (includeWeekly) {
                 add(
                     MetricLine.Progress(
@@ -301,11 +301,11 @@ class NotificationStatusLinesTest {
     fun antigravitySecondaryModelsAreShownInStripAndPreview() {
         val withWeekly = antigravitySnapshot(includeWeekly = true)
         val selected = selectStatusStripLines(withWeekly, displayMode = UsageDisplayMode.LEFT)!!
-        assertEquals("Weekly Session", selected.primary.label)
+        assertEquals("Session", selected.primary.label)
         assertEquals("Weekly", selected.weekly?.label)
         assertNull(selected.monthly)
         assertEquals("80% / 65%", selected.secondaryText)
-        assertEquals(listOf("Weekly Session", "Weekly"), selected.toList().map { it.label })
+        assertEquals(listOf("Session", "Weekly"), selected.toList().map { it.label })
 
         val entries = usageStatusEntries(listOf(withWeekly), displayMode = UsageDisplayMode.LEFT)
         assertEquals("80% / 65%", entries.single().secondaryText)
@@ -330,11 +330,11 @@ class NotificationStatusLinesTest {
     fun antigravityWithoutWeeklyShowsPrimaryAndSecondaryOnly() {
         val snapshot = antigravitySnapshot(includeWeekly = false)
         val selected = selectStatusStripLines(snapshot, displayMode = UsageDisplayMode.LEFT)!!
-        assertEquals("Weekly Session", selected.primary.label)
+        assertEquals("Session", selected.primary.label)
         assertNull(selected.weekly)
         assertNull(selected.monthly)
         assertEquals("80% / 65%", selected.secondaryText)
-        assertEquals(listOf("Weekly Session"), selected.toList().map { it.label })
+        assertEquals(listOf("Session"), selected.toList().map { it.label })
 
         assertEquals(
             "Antigravity 80% (80% / 65%)",

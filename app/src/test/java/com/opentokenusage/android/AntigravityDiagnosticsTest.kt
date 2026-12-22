@@ -80,7 +80,7 @@ class AntigravityDiagnosticsTest {
 
         val result = probe()
 
-        assertEquals(listOf("Weekly Session", "Weekly"), result.lines.map { it.label })
+        assertEquals(listOf("Session", "Weekly"), result.lines.map { it.label })
         assertTrue(result.lines.all { it is MetricLine.Progress })
         assertEquals(25.0, (result.lines[0] as MetricLine.Progress).used, 0.01)
         assertEquals(50.0, (result.lines[1] as MetricLine.Progress).used, 0.01)
@@ -88,7 +88,7 @@ class AntigravityDiagnosticsTest {
     }
 
     @Test
-    fun geminiWeeklyBucketInsideArgonGroupIsNotDropped() = runTest {
+    fun bucketsInsideArgonGroupAreExcludedFromSharedPoolingAndFallBackToModels() = runTest {
         enqueueLoadAssist()
         server.enqueue(
             MockResponse().setResponseCode(200).setBody(
@@ -109,18 +109,36 @@ class AntigravityDiagnosticsTest {
                 """.trimIndent(),
             ),
         )
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """
+                {
+                  "models": {
+                    "gemini-2.5-pro": {
+                      "displayName": "Gemini 2.5 Pro",
+                      "quotaInfo": {"remainingFraction": 0.60, "resetTime": "2026-11-15T15:00:00Z"}
+                    },
+                    "claude-sonnet": {
+                      "displayName": "Claude Sonnet",
+                      "quotaInfo": {"remainingFraction": 0.40, "resetTime": "2026-11-15T15:00:00Z"}
+                    }
+                  }
+                }
+                """.trimIndent(),
+            ),
+        )
 
         val result = probe()
 
-        assertEquals(listOf("Weekly Session", "Weekly"), result.lines.map { it.label })
+        assertEquals(listOf("Session", "Claude"), result.lines.map { it.label })
         assertTrue(result.lines.all { it is MetricLine.Progress })
-        assertEquals(10.0, (result.lines[0] as MetricLine.Progress).used, 0.01)
-        assertEquals(30.0, (result.lines[1] as MetricLine.Progress).used, 0.01)
-        assertEquals(2, server.requestCount)
+        assertEquals(40.0, (result.lines[0] as MetricLine.Progress).used, 0.01)
+        assertEquals(60.0, (result.lines[1] as MetricLine.Progress).used, 0.01)
+        assertEquals(3, server.requestCount)
     }
 
     @Test
-    fun recognizedWeeklyBucketInArgonGroupIsNotDoubleCountedAsArgonWeekly() = runTest {
+    fun recognizedBucketInsideArgonGroupIsExcludedFromSharedPoolingAndArgonWeekly() = runTest {
         enqueueLoadAssist()
         server.enqueue(
             MockResponse().setResponseCode(200).setBody(
@@ -140,14 +158,29 @@ class AntigravityDiagnosticsTest {
                 """.trimIndent(),
             ),
         )
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """
+                {
+                  "models": {
+                    "gemini-2.5-pro": {
+                      "displayName": "Gemini 2.5 Pro",
+                      "quotaInfo": {"remainingFraction": 0.60, "resetTime": "2026-11-15T15:00:00Z"}
+                    }
+                  }
+                }
+                """.trimIndent(),
+            ),
+        )
 
         val result = probe()
 
-        assertEquals(listOf("Weekly"), result.lines.map { it.label })
-        assertTrue(result.lines.all { it is MetricLine.Progress })
-        assertEquals(30.0, (result.lines[0] as MetricLine.Progress).used, 0.01)
+        assertEquals(listOf("Session"), result.lines.map { it.label })
+        val session = result.lines.single() as MetricLine.Progress
+        assertEquals(40.0, session.used, 0.01)
         assertFalse(result.lines.any { it.label == "Argon Weekly" })
-        assertEquals(2, server.requestCount)
+        assertFalse(result.lines.any { it.label == "Weekly" })
+        assertEquals(3, server.requestCount)
     }
 
     @Test
@@ -191,7 +224,7 @@ class AntigravityDiagnosticsTest {
 
         assertEquals(listOf("Claude"), result.lines.map { it.label })
         assertTrue(result.lines.all { it is MetricLine.Progress })
-        assertTrue(result.lines.none { it.label == "Weekly Session" || it.label == "Weekly" })
+        assertTrue(result.lines.none { it.label == "Session" || it.label == "Weekly" })
         assertEquals(60.0, (result.lines[0] as MetricLine.Progress).used, 0.01)
         assertEquals(3, server.requestCount)
     }
@@ -239,7 +272,7 @@ class AntigravityDiagnosticsTest {
 
         val result = probe()
 
-        assertEquals(listOf("Weekly Session", "Claude", "Claude Weekly"), result.lines.map { it.label })
+        assertEquals(listOf("Session", "Claude", "Claude Weekly"), result.lines.map { it.label })
         assertTrue(result.lines.all { it is MetricLine.Progress })
         assertEquals(40.0, (result.lines[0] as MetricLine.Progress).used, 0.01)
         assertEquals(50.0, (result.lines[1] as MetricLine.Progress).used, 0.01)
