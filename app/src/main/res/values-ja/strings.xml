@@ -58,7 +58,6 @@
     <string name="components_details_cd">詳細</string>
     <string name="components_waiting_for_update">更新待機中...</string>
     <string name="components_no_metrics">表示できるメトリクスがありません</string>
-    <string name="components_other_models_format">他モデル: %1$s</string>
 
     <!-- Add provider screen -->
     <string name="add_provider_title">プロバイダーを追加</string>

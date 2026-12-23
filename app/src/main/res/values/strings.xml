@@ -59,7 +59,6 @@
     <string name="components_details_cd">Details</string>
     <string name="components_waiting_for_update">Waiting for update...</string>
     <string name="components_no_metrics">No metrics to display</string>
-    <string name="components_other_models_format">Other models: %1$s</string>
 
     <!-- Add provider screen -->
     <string name="add_provider_title">Add provider</string>
