@@ -64,6 +64,7 @@
     <!-- Add provider screen -->
     <string name="add_provider_title">Add provider</string>
     <string name="add_provider_search_placeholder">Search providers (e.g. Claude, OpenRouter, Codex)</string>
+    <string name="add_provider_section_custom">Custom</string>
     <string name="add_provider_sub_antigravity">Google sign-in / OAuth token</string>
     <string name="add_provider_sub_custom_balance">Base URL and API key (New API / Sub2API / custom; multiple accounts allowed)</string>
     <string name="add_provider_sub_kimi">Moonshot API key (pay-as-you-go balance)</string>

@@ -34,6 +34,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
@@ -110,8 +111,8 @@ fun AddProviderScreen(
     var searchQuery by remember { mutableStateOf("") }
 
     if (selectedProvider == null) {
-        val filtered = remember(searchQuery) {
-            ProviderId.searchOrdered(searchQuery)
+        val catalog = remember(searchQuery) {
+            ProviderId.partitionForCatalog(searchQuery)
         }
         Scaffold(
             containerColor = colors.background,
@@ -145,41 +146,33 @@ fun AddProviderScreen(
                     contentPadding = PaddingValues(bottom = 20.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    items(filtered, key = { it.id }) { p ->
-                        Surface(
-                            modifier = Modifier.fillMaxWidth().clickable { selectedProvider = p },
-                            shape = RoundedCornerShape(10.dp),
-                            color = colors.card,
-                            border = BorderStroke(1.dp, colors.border),
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                Icon(
-                                    painter = painterResource(ProviderVisuals.iconRes(p.id)),
-                                    contentDescription = null,
-                                    tint = ProviderVisuals.iconTint(p.id, colors.isDark),
-                                    modifier = Modifier.size(22.dp),
+                    items(catalog.standard, key = { it.id }) { p ->
+                        ProviderCatalogCard(p) { selectedProvider = p }
+                    }
+                    if (catalog.custom.isNotEmpty()) {
+                        if (catalog.standard.isNotEmpty()) {
+                            item(key = "section_custom_divider") {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(top = 6.dp, bottom = 2.dp),
+                                    color = colors.border,
                                 )
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(p.displayName, color = colors.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                                    val sub = when {
-                                        p == ProviderId.ANTIGRAVITY -> stringResource(R.string.add_provider_sub_antigravity)
-                                        p == ProviderId.CUSTOM_BALANCE -> stringResource(R.string.add_provider_sub_custom_balance)
-                                        p == ProviderId.KIMI_API -> stringResource(R.string.add_provider_sub_kimi)
-                                        p == ProviderId.KILO || p == ProviderId.CODEBUFF -> stringResource(R.string.add_provider_sub_kilo_codebuff)
-                                        p == ProviderId.CURSOR || p == ProviderId.GROK -> stringResource(R.string.add_provider_sub_cursor_grok)
-                                        p == ProviderId.COMMAND_CODE -> stringResource(R.string.add_provider_sub_command_code)
-                                        p.authMode == ProviderAuthMode.NONE -> stringResource(R.string.add_provider_sub_none)
-                                        p.authMode == ProviderAuthMode.API_KEY -> stringResource(R.string.add_provider_sub_api_key)
-                                        p.authMode == ProviderAuthMode.OAUTH_OR_JSON -> stringResource(R.string.add_provider_sub_oauth_or_json)
-                                        else -> stringResource(R.string.add_provider_sub_else)
-                                    }
-                                    Text(sub, color = colors.textMuted, fontSize = 11.sp)
-                                }
                             }
+                        }
+                        item(key = "section_custom_header") {
+                            Text(
+                                text = stringResource(R.string.add_provider_section_custom),
+                                color = colors.textMuted,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(
+                                    top = if (catalog.standard.isNotEmpty()) 4.dp else 0.dp,
+                                    start = 2.dp,
+                                    bottom = 2.dp,
+                                ),
+                            )
+                        }
+                        items(catalog.custom, key = { it.id }) { p ->
+                            ProviderCatalogCard(p) { selectedProvider = p }
                         }
                     }
                 }
@@ -201,6 +194,49 @@ fun AddProviderScreen(
             onSave = onTestAndSaveNew,
             onUpdate = onUpdateExisting,
         )
+    }
+}
+
+@Composable
+private fun ProviderCatalogCard(
+    provider: ProviderId,
+    onClick: () -> Unit,
+) {
+    val colors = LocalOtuColors.current
+    Surface(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        shape = RoundedCornerShape(10.dp),
+        color = colors.card,
+        border = BorderStroke(1.dp, colors.border),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(
+                painter = painterResource(ProviderVisuals.iconRes(provider.id)),
+                contentDescription = null,
+                tint = ProviderVisuals.iconTint(provider.id, colors.isDark),
+                modifier = Modifier.size(22.dp),
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(provider.displayName, color = colors.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                val sub = when {
+                    provider == ProviderId.ANTIGRAVITY -> stringResource(R.string.add_provider_sub_antigravity)
+                    provider == ProviderId.CUSTOM_BALANCE -> stringResource(R.string.add_provider_sub_custom_balance)
+                    provider == ProviderId.KIMI_API -> stringResource(R.string.add_provider_sub_kimi)
+                    provider == ProviderId.KILO || provider == ProviderId.CODEBUFF -> stringResource(R.string.add_provider_sub_kilo_codebuff)
+                    provider == ProviderId.CURSOR || provider == ProviderId.GROK -> stringResource(R.string.add_provider_sub_cursor_grok)
+                    provider == ProviderId.COMMAND_CODE -> stringResource(R.string.add_provider_sub_command_code)
+                    provider.authMode == ProviderAuthMode.NONE -> stringResource(R.string.add_provider_sub_none)
+                    provider.authMode == ProviderAuthMode.API_KEY -> stringResource(R.string.add_provider_sub_api_key)
+                    provider.authMode == ProviderAuthMode.OAUTH_OR_JSON -> stringResource(R.string.add_provider_sub_oauth_or_json)
+                    else -> stringResource(R.string.add_provider_sub_else)
+                }
+                Text(sub, color = colors.textMuted, fontSize = 11.sp)
+            }
+        }
     }
 }
 

@@ -12,6 +12,12 @@ enum class ProviderAuthMode {
     NONE,
 }
 
+/** Partitioned provider catalog separating standard providers from custom balances. */
+data class ProviderCatalogPartition(
+    val standard: List<ProviderId>,
+    val custom: List<ProviderId>,
+)
+
 /** Supported AI service providers with direct Android API or OAuth access. */
 enum class ProviderId(
     val id: String,
@@ -264,6 +270,11 @@ enum class ProviderId(
             return ordered.filter {
                 it.displayName.lowercase().contains(q) || it.id.lowercase().contains(q)
             }
+        }
+
+        fun partitionForCatalog(query: String): ProviderCatalogPartition {
+            val (custom, standard) = searchOrdered(query).partition { it == CUSTOM_BALANCE }
+            return ProviderCatalogPartition(standard = standard, custom = custom)
         }
     }
 }
