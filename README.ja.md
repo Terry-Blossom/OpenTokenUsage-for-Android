@@ -51,6 +51,7 @@
 | Custom balances | ベース URL + API キー（暗号化保存・複数登録可） | New API / One API（アカウント・API キー）、Sub2API、独自 GET ドットパス |
 | Ollama | HTTPS サーバー URL（認証不要、TLS / HTTPS リバースプロキシ経由の例 `https://192.168.x.x:11434`） | バージョン・インストール済みモデル・読み込み中モデル（`OLLAMA_HOST=0.0.0.0:11434`）。Android のネットワークセキュリティ設定は LAN の平文 HTTP をブロック |
 | Command Code | API キー / Session Cookie / `auth.json` | 5時間枠 / 週間枠・月間クレジット |
+| Cerebras | Session Cookie（`cloud.cerebras.ai`、`cf_clearance` 込み推奨）/ `authjs.session-token` | 残りクレジット残高 |
 
 > 補足: PC 上のローカルファイルに依存し HTTP API を持たないプロバイダー（JetBrains AI Assistant の `AIAssistantQuotaManager2.xml`、Qwen Code の `~/.qwen/usage/*.jsonl` ローカル台帳など）は Android 版では非対応です。
 
