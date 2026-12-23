@@ -10,6 +10,7 @@ object ProviderVisuals {
     fun iconRes(providerId: String): Int = when (providerId.lowercase()) {
         "amp" -> R.drawable.ic_provider_amp
         "antigravity" -> R.drawable.ic_provider_antigravity
+        "cerebras" -> R.drawable.ic_provider_cerebras
         "claude" -> R.drawable.ic_provider_claude
         "codebuff" -> R.drawable.ic_provider_codebuff
         "codex" -> R.drawable.ic_provider_codex

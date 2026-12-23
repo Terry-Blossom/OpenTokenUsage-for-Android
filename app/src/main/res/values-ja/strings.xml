@@ -69,6 +69,7 @@
     <string name="add_provider_sub_kilo_codebuff">API キー / CLI 認証 JSON</string>
     <string name="add_provider_sub_cursor_grok">crsr_ APIキー / トークン</string>
     <string name="add_provider_sub_command_code">APIキー / Session Cookie / auth.json</string>
+    <string name="add_provider_sub_cerebras">Session Cookie（cloud.cerebras.ai）</string>
     <string name="add_provider_sub_none">認証不要（LAN URL 指定）</string>
     <string name="add_provider_sub_api_key">APIキーで接続</string>
     <string name="add_provider_sub_oauth_or_json">OAuthトークン / 認証JSON</string>
@@ -110,9 +111,11 @@
     <string name="add_provider_primary_label_cursor_grok">API キー（crsr_...）/ トークン または 認証JSON</string>
     <string name="add_provider_primary_label_api_key">API キー</string>
     <string name="add_provider_primary_label_token_or_json">トークン または 認証JSON</string>
+    <string name="add_provider_primary_label_cerebras">Cookie ヘッダー または authjs.session-token</string>
     <string name="add_provider_paste">貼り付け</string>
     <string name="add_provider_primary_placeholder_cursor_grok">crsr_... / Bearer Token / 認証JSON全体</string>
     <string name="add_provider_primary_placeholder_command_code">user_... / Session Cookie / auth.json全体</string>
+    <string name="add_provider_primary_placeholder_cerebras">authjs.session-token=...; cf_clearance=...</string>
     <string name="add_provider_primary_placeholder_default">sk-... / Bearer Token / 認証JSON全体</string>
     <string name="add_provider_hide_credentials">認証情報を隠す</string>
     <string name="add_provider_show_credentials">認証情報を表示</string>
@@ -329,6 +332,7 @@
     <string name="client_label_premium_monthly_balance">プレミアム月間残高</string>
     <string name="client_label_oss_monthly_balance">OSS 月間残高</string>
     <string name="client_label_purchased_credits">追加購入クレジット</string>
+    <string name="client_label_ledger_balance">台帳残高</string>
     <string name="client_unit_times">回</string>
     <string name="client_value_available">利用可能</string>
     <string name="client_value_available_no_limit">利用可能 (上限なし)</string>
@@ -459,6 +463,13 @@
     <string name="client_error_google_token_refresh_no_access_token">Google access_token 欠落</string>
     <string name="client_error_command_code_credentials_missing">Command Code の API Key または Session Cookie が未設定です</string>
     <string name="client_error_command_code_parse">Command Code のレスポンス解析に失敗</string>
+    <string name="client_error_cerebras_cookie_missing">Cerebras の Session Cookie が未設定です</string>
+    <string name="client_error_cerebras_parse">Cerebras のレスポンス解析に失敗</string>
+    <string name="client_error_cerebras_cloudflare">Cerebras の Cloudflare チャレンジに遮断されました。cf_clearance を含む Cookie ヘッダーを更新して再試行してください。</string>
+    <string name="client_error_cerebras_org_missing">Cerebras の組織情報が見つかりません</string>
+    <string name="client_error_cerebras_action_missing">Cerebras の課金アクションを検出できませんでした（画面構成が変更された可能性があります）</string>
+    <string name="client_error_cerebras_customer_missing">Cerebras の課金顧客 ID が見つかりません</string>
+    <string name="client_error_cerebras_auth_expired">Cerebras のセッションが期限切れです。Session Cookie を更新してください。</string>
     <string name="client_error_custom_balance_token_missing">Custom balances の API キーが未設定です</string>
     <string name="client_error_custom_balance_parse">Custom balances のレスポンス解析に失敗</string>
     <string name="client_error_custom_balance_api_error">Custom balances のレスポンスがエラーを返しました</string>
@@ -601,12 +612,14 @@
     <string name="provider_hint_custom_balance">New API / One API / Sub2API / 独自エンドポイントのベース URL と API キーを入力してください（複数アカウント登録可）。</string>
     <string name="provider_hint_ollama">同一 LAN 内の Ollama サーバーの HTTPS URL（例: https://192.168.1.100:11434）を入力してください。Android のネットワークセキュリティ設定は LAN の平文 HTTP をブロックするため、TLS または HTTPS リバースプロキシ経由で公開してください。PC 側で OLLAMA_HOST=0.0.0.0:11434 として ollama serve を起動する必要があります。認証キーは不要です。</string>
     <string name="provider_hint_command_code">~/.commandcode/auth.json、API Key、または Session Cookie</string>
+    <string name="provider_hint_cerebras">ブラウザの開発者ツールで cloud.cerebras.ai の Cookie ヘッダー（cf_clearance 込みを推奨）または authjs.session-token の値をコピーして貼り付けてください。</string>
 
     <!-- Credential input detected notes -->
     <string name="credential_note_devin_toml">TOML から Devin credentials を抽出しました</string>
     <string name="credential_note_cursor_session_token">Cursor Session Token を認識しました</string>
     <string name="credential_note_cursor_api_key">Cursor API キーを認識しました</string>
     <string name="credential_note_command_code_session_cookie">Command Code Session Cookie を認識しました</string>
+    <string name="credential_note_cerebras_session_cookie">Cerebras Session Cookie を認識しました</string>
     <string name="credential_note_command_code_api_key">Command Code API キーを認識しました</string>
     <string name="credential_note_google_refresh_token">Google Refresh Token を認識しました</string>
     <string name="credential_note_claude_json">Claude 認証 JSON を読み込みました</string>

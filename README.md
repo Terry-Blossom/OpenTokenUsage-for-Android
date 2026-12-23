@@ -51,6 +51,7 @@ Android companion app and home-screen widgets inspired by [PowerUserZ/OpenTokenU
 | Custom balances | Base URL + API key (encrypted, multiple accounts) | New API / One API (account & API key), Sub2API, custom GET dot-path endpoint |
 | Ollama | HTTPS server URL (no auth, e.g. `https://192.168.x.x:11434` via TLS / HTTPS reverse proxy) | Server version, installed models, loaded models (`OLLAMA_HOST=0.0.0.0:11434`). Android network security blocks LAN cleartext HTTP |
 | Command Code | API key / session cookie / `auth.json` | 5h / weekly windows & monthly credits |
+| Cerebras | Session cookie (`cloud.cerebras.ai`, `cf_clearance` recommended) / `authjs.session-token` | Remaining credit balance |
 
 > Note: Desktop-only providers that read local PC files rather than an HTTP API (such as JetBrains AI Assistant's `AIAssistantQuotaManager2.xml` and Qwen Code's local `~/.qwen/usage/*.jsonl` ledger) are not supported on Android.
 

@@ -183,6 +183,23 @@ object ProviderHttpSupport {
         strings,
     )
 
+    suspend fun postText(
+        client: OkHttpClient,
+        url: String,
+        bodyText: String,
+        contentType: String = "text/plain; charset=utf-8",
+        headers: Map<String, String> = emptyMap(),
+        strings: ProviderStrings = ProviderStrings.JAPANESE_FALLBACK,
+    ): HttpResponseData = execute(
+        client,
+        Request.Builder()
+            .url(url)
+            .post(bodyText.toRequestBody(contentType.toMediaType()))
+            .applyHeaders(headers)
+            .build(),
+        strings,
+    )
+
     private fun Request.Builder.applyHeaders(headers: Map<String, String>): Request.Builder {
         headers.forEach { (k, v) -> header(k, v) }
         return this

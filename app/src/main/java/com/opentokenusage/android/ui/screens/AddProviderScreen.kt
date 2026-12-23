@@ -229,6 +229,7 @@ private fun ProviderCatalogCard(
                     provider == ProviderId.KILO || provider == ProviderId.CODEBUFF -> stringResource(R.string.add_provider_sub_kilo_codebuff)
                     provider == ProviderId.CURSOR || provider == ProviderId.GROK -> stringResource(R.string.add_provider_sub_cursor_grok)
                     provider == ProviderId.COMMAND_CODE -> stringResource(R.string.add_provider_sub_command_code)
+                    provider == ProviderId.CEREBRAS -> stringResource(R.string.add_provider_sub_cerebras)
                     provider.authMode == ProviderAuthMode.NONE -> stringResource(R.string.add_provider_sub_none)
                     provider.authMode == ProviderAuthMode.API_KEY -> stringResource(R.string.add_provider_sub_api_key)
                     provider.authMode == ProviderAuthMode.OAUTH_OR_JSON -> stringResource(R.string.add_provider_sub_oauth_or_json)
@@ -263,6 +264,8 @@ private fun ProviderCredentialForm(
     var primaryInput by remember(initialSecret) {
         mutableStateOf(
             when {
+                provider == ProviderId.CEREBRAS && !initialSecret?.sessionCookie.isNullOrBlank() ->
+                    initialSecret?.sessionCookie.orEmpty()
                 !initialSecret?.apiKey.isNullOrBlank() -> initialSecret?.apiKey.orEmpty()
                 else -> initialSecret?.accessToken.orEmpty()
             },
@@ -364,6 +367,7 @@ private fun ProviderCredentialForm(
         if (trimmed.startsWith("{") ||
             trimmed.startsWith("1//") ||
             trimmed.contains("%3A%3A") ||
+            (provider == ProviderId.CEREBRAS && trimmed.isNotEmpty()) ||
             (provider == ProviderId.DEVIN && trimmed.contains("="))
         ) {
             val parsed = runCatching {
@@ -684,6 +688,7 @@ private fun ProviderCredentialForm(
                             text = when {
                                 provider == ProviderId.CURSOR || provider == ProviderId.GROK -> stringResource(R.string.add_provider_primary_label_cursor_grok)
                                 provider == ProviderId.COMMAND_CODE -> stringResource(R.string.add_provider_sub_command_code)
+                                provider == ProviderId.CEREBRAS -> stringResource(R.string.add_provider_primary_label_cerebras)
                                 provider.authMode == ProviderAuthMode.API_KEY -> stringResource(R.string.add_provider_primary_label_api_key)
                                 else -> stringResource(R.string.add_provider_primary_label_token_or_json)
                             },
@@ -712,6 +717,7 @@ private fun ProviderCredentialForm(
                                 when (provider) {
                                     ProviderId.CURSOR, ProviderId.GROK -> stringResource(R.string.add_provider_primary_placeholder_cursor_grok)
                                     ProviderId.COMMAND_CODE -> stringResource(R.string.add_provider_primary_placeholder_command_code)
+                                    ProviderId.CEREBRAS -> stringResource(R.string.add_provider_primary_placeholder_cerebras)
                                     else -> stringResource(R.string.add_provider_primary_placeholder_default)
                                 },
                                 fontSize = 12.sp,

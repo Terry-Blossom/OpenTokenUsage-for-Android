@@ -70,6 +70,7 @@
     <string name="add_provider_sub_kilo_codebuff">API key / CLI auth JSON</string>
     <string name="add_provider_sub_cursor_grok">crsr_ API key / token</string>
     <string name="add_provider_sub_command_code">API key / Session Cookie / auth.json</string>
+    <string name="add_provider_sub_cerebras">Session Cookie (cloud.cerebras.ai)</string>
     <string name="add_provider_sub_none">No authentication (LAN URL)</string>
     <string name="add_provider_sub_api_key">Connect with an API key</string>
     <string name="add_provider_sub_oauth_or_json">OAuth token / auth JSON</string>
@@ -111,9 +112,11 @@
     <string name="add_provider_primary_label_cursor_grok">API key (crsr_...) / token, or auth JSON</string>
     <string name="add_provider_primary_label_api_key">API key</string>
     <string name="add_provider_primary_label_token_or_json">Token or auth JSON</string>
+    <string name="add_provider_primary_label_cerebras">Cookie header or authjs.session-token</string>
     <string name="add_provider_paste">Paste</string>
     <string name="add_provider_primary_placeholder_cursor_grok">crsr_... / Bearer Token / full auth JSON</string>
     <string name="add_provider_primary_placeholder_command_code">user_... / Session Cookie / full auth.json</string>
+    <string name="add_provider_primary_placeholder_cerebras">authjs.session-token=...; cf_clearance=...</string>
     <string name="add_provider_primary_placeholder_default">sk-... / Bearer Token / full auth JSON</string>
     <string name="add_provider_hide_credentials">Hide credential</string>
     <string name="add_provider_show_credentials">Show credential</string>
@@ -330,6 +333,7 @@
     <string name="client_label_premium_monthly_balance">Premium monthly balance</string>
     <string name="client_label_oss_monthly_balance">OSS monthly balance</string>
     <string name="client_label_purchased_credits">Purchased credits</string>
+    <string name="client_label_ledger_balance">Ledger balance</string>
     <string name="client_unit_times">times</string>
     <string name="client_value_available">Available</string>
     <string name="client_value_available_no_limit">Available (no limit)</string>
@@ -460,6 +464,13 @@
     <string name="client_error_google_token_refresh_no_access_token">Google access_token missing</string>
     <string name="client_error_command_code_credentials_missing">Command Code API key or Session Cookie is not set</string>
     <string name="client_error_command_code_parse">Failed to parse the Command Code response</string>
+    <string name="client_error_cerebras_cookie_missing">Cerebras Session Cookie is not set</string>
+    <string name="client_error_cerebras_parse">Failed to parse the Cerebras response</string>
+    <string name="client_error_cerebras_cloudflare">Blocked by Cloudflare challenge on Cerebras. Update the Cookie header including cf_clearance and try again.</string>
+    <string name="client_error_cerebras_org_missing">Could not find a Cerebras organization</string>
+    <string name="client_error_cerebras_action_missing">Could not find Cerebras billing actions (the page layout may have changed)</string>
+    <string name="client_error_cerebras_customer_missing">Could not find a Cerebras billing customer ID</string>
+    <string name="client_error_cerebras_auth_expired">Cerebras session has expired. Please update your Session Cookie.</string>
     <string name="client_error_custom_balance_token_missing">Custom balances API key is not set</string>
     <string name="client_error_custom_balance_parse">Failed to parse the Custom balances response</string>
     <string name="client_error_custom_balance_api_error">Custom balances response returned an error</string>
@@ -602,12 +613,14 @@
     <string name="provider_hint_custom_balance">Enter the base URL and API key for New API / One API / Sub2API / a custom endpoint (multiple accounts allowed).</string>
     <string name="provider_hint_ollama">Enter the Ollama server HTTPS URL on the same LAN (e.g. https://192.168.1.100:11434). Android network security blocks plain HTTP on LAN, so expose Ollama via TLS or an HTTPS reverse proxy. On the PC, start `ollama serve` with OLLAMA_HOST=0.0.0.0:11434. No auth key needed.</string>
     <string name="provider_hint_command_code">~/.commandcode/auth.json, API Key, or Session Cookie</string>
+    <string name="provider_hint_cerebras">Copy the Cookie header (recommended, including cf_clearance) or authjs.session-token value from cloud.cerebras.ai in your browser DevTools.</string>
 
     <!-- Credential input detected notes -->
     <string name="credential_note_devin_toml">Extracted Devin credentials from TOML</string>
     <string name="credential_note_cursor_session_token">Recognized a Cursor Session Token</string>
     <string name="credential_note_cursor_api_key">Recognized a Cursor API key</string>
     <string name="credential_note_command_code_session_cookie">Recognized a Command Code Session Cookie</string>
+    <string name="credential_note_cerebras_session_cookie">Recognized a Cerebras Session Cookie</string>
     <string name="credential_note_command_code_api_key">Recognized a Command Code API key</string>
     <string name="credential_note_google_refresh_token">Recognized a Google Refresh Token</string>
     <string name="credential_note_claude_json">Loaded Claude auth JSON</string>

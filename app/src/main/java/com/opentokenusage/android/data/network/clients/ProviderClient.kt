@@ -127,6 +127,7 @@ class ProviderClientRegistry(
         ProviderId.CUSTOM_BALANCE.id to CustomBalanceClient(httpClient, overrides, strings = strings),
         ProviderId.OLLAMA.id to OllamaClient(httpClient, overrides, strings = strings),
         ProviderId.COMMAND_CODE.id to CommandCodeClient(httpClient, overrides, strings = strings),
+        ProviderId.CEREBRAS.id to CerebrasClient(httpClient, overrides, strings = strings),
         ProviderId.ANTIGRAVITY.id to AntigravityClient(
             httpClient,
             overrides,

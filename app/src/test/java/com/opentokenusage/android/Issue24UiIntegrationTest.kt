@@ -128,9 +128,10 @@ class Issue24UiIntegrationTest {
     @Test
     fun readmesListEveryProviderIdIncludingOpenKodoAndCommandCode() {
         val expectedNames = ProviderId.entries.map { it.displayName }
-        assertEquals(25, expectedNames.size)
+        assertEquals(26, expectedNames.size)
         assertTrue(expectedNames.contains("OpenKodo"))
         assertTrue(expectedNames.contains("Command Code"))
+        assertTrue(expectedNames.contains("Cerebras"))
 
         for ((path, heading) in listOf(
             "README.md" to "## Supported Providers",
@@ -144,13 +145,14 @@ class Issue24UiIntegrationTest {
                 .filter { it.startsWith("|") }
                 .drop(2) // header + separator
                 .filter { it.isNotEmpty() }
-            assertEquals("$path should list 25 providers", 25, rows.size)
+            assertEquals("$path should list 26 providers", 26, rows.size)
             val table = rows.joinToString("\n")
             for (name in expectedNames) {
                 assertTrue("$path is missing provider '$name'", table.contains("| $name |"))
             }
             assertTrue("$path is missing OpenKodo", table.contains("| OpenKodo |"))
             assertTrue("$path is missing Command Code", table.contains("| Command Code |"))
+            assertTrue("$path is missing Cerebras", table.contains("| Cerebras |"))
         }
     }
 }
