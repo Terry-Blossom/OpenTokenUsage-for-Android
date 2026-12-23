@@ -5,8 +5,10 @@ import com.opentokenusage.android.data.network.HttpResponseData
 import com.opentokenusage.android.data.network.ProviderHttpSupport
 import com.opentokenusage.android.data.network.ProviderProbeException
 import com.opentokenusage.android.data.network.ProviderStrings
+import com.opentokenusage.android.data.network.arrOrNull
 import com.opentokenusage.android.data.network.doubleOrNull
 import com.opentokenusage.android.data.network.objOrNull
+import com.opentokenusage.android.data.network.runCatchingCancellable
 import com.opentokenusage.android.data.network.strOrNull
 import com.opentokenusage.android.domain.model.AccountSecret
 import com.opentokenusage.android.domain.model.ConfiguredAccount
@@ -38,10 +40,11 @@ class CommandCodeClient(
         }
 
         val base = overrides.resolve("commandcode", DEFAULT_BASE_URL)
-        val response = fetchCreditsResponse(base, apiKey, sessionCookie)
-        val parsed = ProviderHttpSupport.tryParseObject(response.bodyText)
+        val creditsResult = fetchCreditsResponse(base, apiKey, sessionCookie)
+        val parsed = ProviderHttpSupport.tryParseObject(creditsResult.response.bodyText)
             ?: throw ProviderProbeException(strings.get(R.string.client_error_command_code_parse))
         val root = parsed.objOrNull("data") ?: parsed
+        val subscription = fetchSubscription(base, creditsResult.prefix, creditsResult.headers)
 
         val lines = mutableListOf<MetricLine>()
         val windowLimits = root.objOrNull("windowLimits")
@@ -62,6 +65,21 @@ class CommandCodeClient(
         )?.let(lines::add)
 
         val credits = root.objOrNull("credits")
+        val monthlyCredits = credits?.doubleOrNull("monthlyCredits")
+        val monthlyTotal = resolveMonthlyTotal(credits, subscription)
+        if (monthlyCredits != null && monthlyTotal != null) {
+            lines += MetricLine.Progress(
+                label = strings.get(R.string.client_label_monthly_plan_30d),
+                used = (monthlyTotal - monthlyCredits).coerceIn(0.0, monthlyTotal),
+                limit = monthlyTotal,
+                format = MetricFormat.Percent,
+                resetsAtMs = ProviderHttpSupport.parseDateMs(subscription?.get("currentPeriodEnd")),
+                periodDurationMs = THIRTY_DAYS_MS,
+                primaryOrder = 3,
+                period = "monthly",
+            )
+        }
+
         credits?.doubleOrNull("premiumMonthlyCredits")?.let { value ->
             lines += MetricLine.Text(
                 label = strings.get(R.string.client_label_premium_monthly_balance),
@@ -69,7 +87,8 @@ class CommandCodeClient(
                 scope = "detail",
             )
         }
-        credits?.doubleOrNull("openSourceMonthlyCredits")?.let { value ->
+        (credits?.doubleOrNull("opensourceMonthlyCredits")
+            ?: credits?.doubleOrNull("openSourceMonthlyCredits"))?.let { value ->
             lines += MetricLine.Text(
                 label = strings.get(R.string.client_label_oss_monthly_balance),
                 value = String.format(Locale.US, "$%.2f", value),
@@ -91,6 +110,7 @@ class CommandCodeClient(
         val plan = root.strOrNull("plan")
             ?: root.strOrNull("tier")
             ?: root.objOrNull("subscription")?.strOrNull("plan")
+            ?: planDisplayName(subscription?.strOrNull("planId"))
             ?: "GOAT"
 
         return ProbeResult(plan = plan, lines = lines)
@@ -100,16 +120,17 @@ class CommandCodeClient(
         base: String,
         apiKey: String,
         sessionCookie: String,
-    ): HttpResponseData {
+    ): CreditsFetchResult {
         if (apiKey.isNotEmpty()) {
+            val alphaHeaders = mapOf("Authorization" to "Bearer $apiKey", "Accept" to "application/json")
             val alphaResp = ProviderHttpSupport.get(
                 http,
                 "$base/alpha/billing/credits",
-                mapOf("Authorization" to "Bearer $apiKey", "Accept" to "application/json"),
+                alphaHeaders,
                 strings = strings,
             )
             if (alphaResp.statusCode in 200..299) {
-                return alphaResp
+                return CreditsFetchResult(alphaResp, "/alpha", alphaHeaders)
             }
             if (alphaResp.statusCode == 429) {
                 throwRateLimit(alphaResp)
@@ -137,7 +158,46 @@ class CommandCodeClient(
             strings = strings,
         )
         checkHttpStatus(internalResp)
-        return internalResp
+        return CreditsFetchResult(internalResp, "/internal", internalHeaders)
+    }
+
+    private suspend fun fetchSubscription(
+        base: String,
+        prefix: String,
+        headers: Map<String, String>,
+    ): JsonObject? {
+        val resp = runCatchingCancellable {
+            ProviderHttpSupport.get(
+                http,
+                "$base$prefix/billing/subscriptions",
+                headers,
+                strings = strings,
+            )
+        }.getOrNull() ?: return null
+        if (resp.statusCode !in 200..299) return null
+        val parsed = ProviderHttpSupport.tryParseObject(resp.bodyText) ?: return null
+        return parsed.objOrNull("data")
+            ?: (parsed.arrOrNull("data")?.firstOrNull() as? JsonObject)
+            ?: parsed.objOrNull("subscription")
+            ?: parsed
+    }
+
+    private fun resolveMonthlyTotal(credits: JsonObject?, subscription: JsonObject?): Double? {
+        credits?.doubleOrNull("monthlyCreditsGranted")?.takeIf { it > 0.0 }?.let { return it }
+        if (!isSubscriptionActive(subscription)) return null
+        val planId = subscription?.strOrNull("planId")?.lowercase(Locale.ROOT) ?: return null
+        return KNOWN_PLANS[planId]?.monthlyCredits
+    }
+
+    private fun isSubscriptionActive(subscription: JsonObject?): Boolean {
+        if (subscription == null) return false
+        val status = subscription.strOrNull("status")?.lowercase(Locale.ROOT)
+        return status == null || status == "active"
+    }
+
+    private fun planDisplayName(planId: String?): String? {
+        val normalized = planId?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        return KNOWN_PLANS[normalized.lowercase(Locale.ROOT)]?.displayName ?: normalized
     }
 
     private fun parseWindowLimit(
@@ -192,9 +252,32 @@ class CommandCodeClient(
         )
     }
 
+    private data class CreditsFetchResult(
+        val response: HttpResponseData,
+        val prefix: String,
+        val headers: Map<String, String>,
+    )
+
+    private data class PlanSpec(
+        val displayName: String,
+        val monthlyCredits: Double,
+    )
+
     private companion object {
         const val DEFAULT_BASE_URL = "https://api.commandcode.ai"
         const val FIVE_HOURS_MS = 5L * 3600_000L
         const val SEVEN_DAYS_MS = 7L * 24L * 3600_000L
+        const val THIRTY_DAYS_MS = 30L * 24L * 3600_000L
+
+        val KNOWN_PLANS = mapOf(
+            "individual-go" to PlanSpec("Go", 10.0),
+            "individual-go-v1" to PlanSpec("Go", 10.0),
+            "individual-goat" to PlanSpec("GOAT", 70.0),
+            "individual-pro" to PlanSpec("Pro", 30.0),
+            "individual-pro-v1" to PlanSpec("Pro", 80.0),
+            "individual-provider" to PlanSpec("Provider", 15.0),
+            "individual-max" to PlanSpec("Max", 150.0),
+            "individual-ultra" to PlanSpec("Ultra", 300.0),
+        )
     }
 }
