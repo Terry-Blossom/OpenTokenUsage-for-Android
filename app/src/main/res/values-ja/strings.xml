@@ -63,6 +63,7 @@
     <!-- Add provider screen -->
     <string name="add_provider_title">プロバイダーを追加</string>
     <string name="add_provider_search_placeholder">プロバイダーを検索（例: Claude, OpenRouter, Codex）</string>
+    <string name="add_provider_section_custom">カスタム</string>
     <string name="add_provider_sub_antigravity">Google ログイン / OAuth トークン</string>
     <string name="add_provider_sub_custom_balance">ベース URL・API キー（New API / Sub2API / 独自・複数登録可）</string>
     <string name="add_provider_sub_kimi">Moonshot API キー（従量課金残高）</string>
