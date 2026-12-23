@@ -254,6 +254,15 @@ enum class ProviderId(
         keyHelpUrl = "https://commandcode.ai",
         localFileHint = ProviderStrings.JAPANESE_FALLBACK.get(R.string.provider_hint_command_code),
         localFileHintResId = R.string.provider_hint_command_code,
+    ),
+    CEREBRAS(
+        id = "cerebras",
+        displayName = "Cerebras",
+        brandColorRgb = 0xFFF15A24,
+        authMode = ProviderAuthMode.SESSION_OR_OAUTH,
+        keyHelpUrl = "https://cloud.cerebras.ai",
+        localFileHint = ProviderStrings.JAPANESE_FALLBACK.get(R.string.provider_hint_cerebras),
+        localFileHintResId = R.string.provider_hint_cerebras,
     );
 
     companion object {

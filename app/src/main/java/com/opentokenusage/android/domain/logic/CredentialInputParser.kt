@@ -87,6 +87,15 @@ object CredentialInputParser {
             )
         }
 
+        if (providerId == ProviderId.CEREBRAS) {
+            val cleanedCookie = stripCookiePrefix(raw)
+            return ParsedCredentialInput(
+                secret = AccountSecret(sessionCookie = cleanedCookie),
+                detectedNote = note(R.string.credential_note_cerebras_session_cookie),
+                detectedNoteResId = R.string.credential_note_cerebras_session_cookie,
+            )
+        }
+
         if (providerId == ProviderId.COMMAND_CODE) {
             val cleanedCookie = raw.removePrefix("Cookie:").removePrefix("cookie:").trim()
             val looksLikeCookie = raw.startsWith("Cookie:", ignoreCase = true) ||
@@ -281,6 +290,19 @@ object CredentialInputParser {
                     detectedNoteResId = R.string.credential_note_codebuff_json,
                 )
             }
+            ProviderId.CEREBRAS -> {
+                val cookie = (
+                    root.str("cookie")
+                        ?: root.str("sessionCookie")
+                        ?: root.str("session_cookie")
+                        ?: root.str("authjs.session-token")
+                    ).orEmpty().let(::stripCookiePrefix)
+                ParsedCredentialInput(
+                    secret = AccountSecret(sessionCookie = cookie),
+                    detectedNote = note(R.string.credential_note_cerebras_session_cookie),
+                    detectedNoteResId = R.string.credential_note_cerebras_session_cookie,
+                )
+            }
             ProviderId.COMMAND_CODE -> {
                 val apiKey = (
                     root.str("key")
@@ -358,6 +380,9 @@ object CredentialInputParser {
             (sub as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
         }.getOrNull()
     }
+
+    private fun stripCookiePrefix(raw: String): String =
+        raw.trim().replaceFirst(Regex("""^cookie:\s*""", RegexOption.IGNORE_CASE), "").trim()
 
     private fun note(@StringRes resId: Int): String = ProviderStrings.JAPANESE_FALLBACK.get(resId)
 

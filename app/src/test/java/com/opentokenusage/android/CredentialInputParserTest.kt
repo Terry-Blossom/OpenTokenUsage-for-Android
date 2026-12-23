@@ -164,4 +164,46 @@ class CredentialInputParserTest {
         assertEquals("__Secure-session=xyz; Path=/", parsedCookie.secret.sessionCookie)
         assertEquals("Command Code Session Cookie を認識しました", parsedCookie.detectedNote)
     }
+
+    @Test
+    fun extractsCerebrasCookiePrefixRawTokenAndJson() {
+        val parsedFull = CredentialInputParser.parse(
+            ProviderId.CEREBRAS,
+            "Cookie: authjs.session-token=tok_abc; cf_clearance=cf_xyz",
+        )
+        assertEquals("authjs.session-token=tok_abc; cf_clearance=cf_xyz", parsedFull.secret.sessionCookie)
+        assertEquals("Cerebras Session Cookie を認識しました", parsedFull.detectedNote)
+
+        val parsedRaw = CredentialInputParser.parse(ProviderId.CEREBRAS, "raw_session_token_value")
+        assertEquals("raw_session_token_value", parsedRaw.secret.sessionCookie)
+        assertEquals("Cerebras Session Cookie を認識しました", parsedRaw.detectedNote)
+
+        val parsedLowerPrefix = CredentialInputParser.parse(ProviderId.CEREBRAS, "cookie: authjs.session-token=lower")
+        assertEquals("authjs.session-token=lower", parsedLowerPrefix.secret.sessionCookie)
+
+        val parsedJsonCookie = CredentialInputParser.parse(
+            ProviderId.CEREBRAS,
+            """{"cookie":"Cookie: authjs.session-token=j1; __cf_bm=b1"}""",
+        )
+        assertEquals("authjs.session-token=j1; __cf_bm=b1", parsedJsonCookie.secret.sessionCookie)
+        assertEquals("Cerebras Session Cookie を認識しました", parsedJsonCookie.detectedNote)
+
+        val parsedJsonSessionCookie = CredentialInputParser.parse(
+            ProviderId.CEREBRAS,
+            """{"sessionCookie":"authjs.session-token=j2"}""",
+        )
+        assertEquals("authjs.session-token=j2", parsedJsonSessionCookie.secret.sessionCookie)
+
+        val parsedJsonSnake = CredentialInputParser.parse(
+            ProviderId.CEREBRAS,
+            """{"session_cookie":"authjs.session-token=j3"}""",
+        )
+        assertEquals("authjs.session-token=j3", parsedJsonSnake.secret.sessionCookie)
+
+        val parsedJsonAuthJs = CredentialInputParser.parse(
+            ProviderId.CEREBRAS,
+            """{"authjs.session-token":"raw_from_json"}""",
+        )
+        assertEquals("raw_from_json", parsedJsonAuthJs.secret.sessionCookie)
+    }
 }
