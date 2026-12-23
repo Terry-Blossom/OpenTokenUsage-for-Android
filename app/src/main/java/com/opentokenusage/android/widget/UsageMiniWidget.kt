@@ -40,10 +40,12 @@ import com.opentokenusage.android.R
 import com.opentokenusage.android.domain.logic.PaceTier
 import com.opentokenusage.android.domain.logic.UsageDisplayFormatter
 import com.opentokenusage.android.domain.model.AppSettings
+import com.opentokenusage.android.domain.model.MetricFormat
 import com.opentokenusage.android.domain.model.ProviderSnapshot
 import com.opentokenusage.android.domain.model.UsageDisplayMode
 import com.opentokenusage.android.ui.theme.ProviderVisuals
 import com.opentokenusage.android.util.selectStatusStripLines
+import com.opentokenusage.android.util.selectStatusStripText
 import com.opentokenusage.android.util.usageStatusIconColor
 import com.opentokenusage.android.util.usageStatusTextColor
 import kotlinx.coroutines.Dispatchers
@@ -57,6 +59,7 @@ internal data class MiniWidgetDisplay(
     val needsConfiguration: Boolean,
     val hasError: Boolean,
     val secondaryText: String? = null,
+    val isPercentValue: Boolean = true,
 )
 
 internal fun buildMiniWidgetDisplay(
@@ -64,6 +67,9 @@ internal fun buildMiniWidgetDisplay(
     boundAccountId: String?,
     displayMode: UsageDisplayMode,
     needsSetupLabel: String,
+    displayCurrency: String = "USD",
+    manualUsdRate: Double? = null,
+    cachedRates: Map<String, Double> = emptyMap(),
 ): MiniWidgetDisplay {
     if (snapshot == null) {
         val unbound = boundAccountId == null
@@ -82,10 +88,29 @@ internal fun buildMiniWidgetDisplay(
         return MiniWidgetDisplay(
             providerId = snapshot.providerId,
             displayName = snapshot.displayName,
-            valueText = UsageDisplayFormatter.formatPercentShort(primary.used, primary.limit, displayMode),
+            valueText = UsageDisplayFormatter.formatCompactStatusValue(
+                line = primary,
+                displayMode = displayMode,
+                displayCurrency = displayCurrency,
+                manualUsdRate = manualUsdRate,
+                cachedRates = cachedRates,
+            ),
             usedFraction = primary.usedFraction,
             needsConfiguration = false,
             hasError = false,
+            isPercentValue = primary.format is MetricFormat.Percent,
+        )
+    }
+    val fallbackText = selectStatusStripText(snapshot)
+    if (fallbackText != null) {
+        return MiniWidgetDisplay(
+            providerId = snapshot.providerId,
+            displayName = snapshot.displayName,
+            valueText = fallbackText.value,
+            usedFraction = null,
+            needsConfiguration = false,
+            hasError = false,
+            isPercentValue = false,
         )
     }
     val hasError = !snapshot.errorMessage.isNullOrBlank()
@@ -133,6 +158,7 @@ class UsageMiniWidget : GlanceAppWidget() {
         }.getOrNull()
 
         val settings = repo?.settings?.value ?: AppSettings()
+        val fxRates = repo?.fxRates?.value.orEmpty()
         val boundAccountId = appWidgetId?.let { repo?.getWidgetBinding(it) }
         val selectedSnapshot = boundAccountId?.let { targetId ->
             repo?.orderedDisplaySnapshots().orEmpty().firstOrNull { it.accountId == targetId }
@@ -142,6 +168,9 @@ class UsageMiniWidget : GlanceAppWidget() {
             boundAccountId = boundAccountId,
             displayMode = settings.displayMode,
             needsSetupLabel = context.getString(R.string.widget_mini_needs_setup),
+            displayCurrency = settings.displayCurrency,
+            manualUsdRate = settings.manualUsdRate,
+            cachedRates = fxRates,
         )
         val isDark = WidgetPalette.isDarkStatic(context, settings.themeMode)
 
@@ -184,12 +213,17 @@ private fun MiniWidgetContent(
             append(", ")
             append(
                 when {
-                    display.usedFraction != null -> if (settings.displayMode == UsageDisplayMode.LEFT) {
-                        context.getString(R.string.widget_percent_remaining_format, display.valueText)
+                    display.usedFraction != null -> if (display.isPercentValue) {
+                        if (settings.displayMode == UsageDisplayMode.LEFT) {
+                            context.getString(R.string.widget_percent_remaining_format, display.valueText)
+                        } else {
+                            context.getString(R.string.widget_percent_used_format, display.valueText)
+                        }
                     } else {
-                        context.getString(R.string.widget_percent_used_format, display.valueText)
+                        display.valueText
                     }
                     display.hasError -> context.getString(R.string.widget_error_label)
+                    display.valueText != "--" -> display.valueText
                     else -> context.getString(R.string.widget_single_no_data)
                 },
             )
@@ -232,6 +266,7 @@ private fun MiniWidgetContent(
                     Color(usageStatusTextColor(display.usedFraction, baseTextColor, backgroundArgb)),
                 )
                 display.hasError -> ColorProvider(WidgetPalette.paceColor(PaceTier.BEHIND, isDark))
+                display.valueText != "--" -> ColorProvider(Color(baseTextColor))
                 else -> mutedColor
             }
             Text(

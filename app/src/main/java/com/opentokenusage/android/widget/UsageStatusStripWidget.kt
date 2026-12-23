@@ -64,6 +64,7 @@ class UsageStatusStripWidget : GlanceAppWidget() {
         repo?.initialize()
 
         val settings = repo?.settings?.value ?: AppSettings()
+        val fxRates = repo?.fxRates?.value.orEmpty()
         val slots = usageStatusSlots(
             snapshots = repo?.orderedDisplaySnapshots().orEmpty(),
             includeMonthly = settings.showMonthlyUsage,
@@ -76,6 +77,7 @@ class UsageStatusStripWidget : GlanceAppWidget() {
                 context = context,
                 slots = slots,
                 settings = settings,
+                fxRates = fxRates,
                 isDark = isDark,
             )
         }
@@ -87,6 +89,7 @@ private fun StatusStripContent(
     context: Context,
     slots: List<UsageStatusSlot>,
     settings: AppSettings,
+    fxRates: Map<String, Double>,
     isDark: Boolean,
 ) {
     val openAppIntent = Intent(context, MainActivity::class.java).apply {
@@ -139,27 +142,31 @@ private fun StatusStripContent(
                         append(", ")
                         append(context.getString(R.string.widget_error_label))
                     } else {
-                        append(", ")
-                        append(
-                            UsageDisplayFormatter.formatPercentShort(
-                                entry.primary.used,
-                                entry.primary.limit,
-                                settings.displayMode,
-                            ),
-                        )
-                        entry.weekly?.let { weekly ->
+                        val primary = entry.primary
+                        if (primary != null) {
                             append(", ")
-                            append(
-                                UsageDisplayFormatter.formatPercentShort(
-                                    weekly.used,
-                                    weekly.limit,
-                                    settings.displayMode,
-                                ),
-                            )
-                        }
-                        entry.monthly?.let { monthly ->
-                            append(", ")
-                            append(formatMonthlyStatusText(monthly, settings.displayMode))
+                            append(UsageDisplayFormatter.formatCompactStatusValue(primary, settings, fxRates))
+                            entry.weekly?.let { weekly ->
+                                append(", ")
+                                append(UsageDisplayFormatter.formatCompactStatusValue(weekly, settings, fxRates))
+                            }
+                            entry.monthly?.let { monthly ->
+                                append(", ")
+                                append(
+                                    formatMonthlyStatusText(
+                                        line = monthly,
+                                        displayMode = settings.displayMode,
+                                        displayCurrency = settings.displayCurrency,
+                                        manualUsdRate = settings.manualUsdRate,
+                                        cachedRates = fxRates,
+                                    ),
+                                )
+                            }
+                        } else {
+                            entry.primaryText?.value?.takeIf { it.isNotBlank() }?.let { textValue ->
+                                append(", ")
+                                append(textValue)
+                            }
                         }
                         entry.secondaryText?.let { secondary ->
                             append(", ")
@@ -237,74 +244,93 @@ private fun StatusStripContent(
                             Spacer(GlanceModifier.width(1.dp))
                         }
                         Column {
-                            Text(
-                                text = UsageDisplayFormatter.formatPercentShort(
-                                    entry.primary.used,
-                                    entry.primary.limit,
-                                    settings.displayMode,
-                                ),
-                                style = TextStyle(
-                                    color = ColorProvider(
-                                        Color(usageStatusTextColor(entry.primary.usedFraction, baseTextColor, backgroundArgb)),
+                            val primary = entry.primary
+                            if (primary != null) {
+                                Text(
+                                    text = UsageDisplayFormatter.formatCompactStatusValue(
+                                        line = primary,
+                                        settings = settings,
+                                        cachedRates = fxRates,
                                     ),
-                                    fontSize = sizes.primarySp.sp,
-                                    fontWeight = FontWeight.Bold,
-                                ),
-                                maxLines = 1,
-                            )
-                            when {
-                                weeklyLine != null -> {
-                                    Text(
-                                        text = UsageDisplayFormatter.formatPercentShort(
-                                            weeklyLine.used,
-                                            weeklyLine.limit,
-                                            settings.displayMode,
+                                    style = TextStyle(
+                                        color = ColorProvider(
+                                            Color(usageStatusTextColor(primary.usedFraction, baseTextColor, backgroundArgb)),
                                         ),
-                                        style = TextStyle(
-                                            color = ColorProvider(
-                                                Color(usageStatusTextColor(weeklyLine.usedFraction, baseTextColor, backgroundArgb)),
+                                        fontSize = sizes.primarySp.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    ),
+                                    maxLines = 1,
+                                )
+                                when {
+                                    weeklyLine != null -> {
+                                        Text(
+                                            text = UsageDisplayFormatter.formatCompactStatusValue(
+                                                line = weeklyLine,
+                                                settings = settings,
+                                                cachedRates = fxRates,
                                             ),
-                                            fontSize = sizes.weeklySp.sp,
-                                            fontWeight = FontWeight.Bold,
-                                        ),
-                                        maxLines = 1,
-                                    )
-                                }
-                                secondaryText != null -> {
-                                    Text(
-                                        text = secondaryText,
-                                        style = TextStyle(
-                                            color = mutedColor,
-                                            fontSize = sizes.monthlySp.sp,
-                                        ),
-                                        maxLines = 1,
-                                    )
-                                }
-                            }
-                            when {
-                                monthlyLine != null -> {
-                                    Text(
-                                        text = formatMonthlyStatusText(monthlyLine, settings.displayMode),
-                                        style = TextStyle(
-                                            color = ColorProvider(
-                                                Color(usageStatusTextColor(monthlyLine.usedFraction, baseTextColor, backgroundArgb)),
+                                            style = TextStyle(
+                                                color = ColorProvider(
+                                                    Color(usageStatusTextColor(weeklyLine.usedFraction, baseTextColor, backgroundArgb)),
+                                                ),
+                                                fontSize = sizes.weeklySp.sp,
+                                                fontWeight = FontWeight.Bold,
                                             ),
-                                            fontSize = sizes.monthlySp.sp,
-                                            fontWeight = FontWeight.Bold,
-                                        ),
-                                        maxLines = 1,
-                                    )
+                                            maxLines = 1,
+                                        )
+                                    }
+                                    secondaryText != null -> {
+                                        Text(
+                                            text = secondaryText,
+                                            style = TextStyle(
+                                                color = mutedColor,
+                                                fontSize = sizes.monthlySp.sp,
+                                            ),
+                                            maxLines = 1,
+                                        )
+                                    }
                                 }
-                                secondaryText != null && weeklyLine != null -> {
-                                    Text(
-                                        text = secondaryText,
-                                        style = TextStyle(
-                                            color = mutedColor,
-                                            fontSize = sizes.monthlySp.sp,
-                                        ),
-                                        maxLines = 1,
-                                    )
+                                when {
+                                    monthlyLine != null -> {
+                                        Text(
+                                            text = formatMonthlyStatusText(
+                                                line = monthlyLine,
+                                                displayMode = settings.displayMode,
+                                                displayCurrency = settings.displayCurrency,
+                                                manualUsdRate = settings.manualUsdRate,
+                                                cachedRates = fxRates,
+                                            ),
+                                            style = TextStyle(
+                                                color = ColorProvider(
+                                                    Color(usageStatusTextColor(monthlyLine.usedFraction, baseTextColor, backgroundArgb)),
+                                                ),
+                                                fontSize = sizes.monthlySp.sp,
+                                                fontWeight = FontWeight.Bold,
+                                            ),
+                                            maxLines = 1,
+                                        )
+                                    }
+                                    secondaryText != null && weeklyLine != null -> {
+                                        Text(
+                                            text = secondaryText,
+                                            style = TextStyle(
+                                                color = mutedColor,
+                                                fontSize = sizes.monthlySp.sp,
+                                            ),
+                                            maxLines = 1,
+                                        )
+                                    }
                                 }
+                            } else {
+                                Text(
+                                    text = entry.primaryText?.value.orEmpty(),
+                                    style = TextStyle(
+                                        color = ColorProvider(Color(baseTextColor)),
+                                        fontSize = sizes.primarySp.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    ),
+                                    maxLines = 1,
+                                )
                             }
                         }
                     }

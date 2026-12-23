@@ -51,6 +51,7 @@ import com.opentokenusage.android.domain.logic.PaceTier
 import com.opentokenusage.android.domain.logic.UsageDisplayFormatter
 import com.opentokenusage.android.domain.model.AppSettings
 import com.opentokenusage.android.domain.model.AppThemeMode
+import com.opentokenusage.android.domain.model.MetricFormat
 import com.opentokenusage.android.domain.model.MetricLine
 import com.opentokenusage.android.domain.model.ProviderSnapshot
 import com.opentokenusage.android.domain.model.UsageDisplayMode
@@ -303,15 +304,19 @@ private fun WidgetProviderRow(
     }
     val primaryValueText = when {
         primaryProgress != null -> {
-            val valueText = UsageDisplayFormatter.formatPercentShort(
-                primaryProgress.used,
-                primaryProgress.limit,
-                settings.displayMode,
+            val valueText = UsageDisplayFormatter.formatCompactStatusValue(
+                line = primaryProgress,
+                settings = settings,
+                cachedRates = fxRates,
             )
-            if (settings.displayMode == UsageDisplayMode.LEFT) {
-                context.getString(R.string.widget_percent_remaining_format, valueText)
+            if (primaryProgress.format is MetricFormat.Percent) {
+                if (settings.displayMode == UsageDisplayMode.LEFT) {
+                    context.getString(R.string.widget_percent_remaining_format, valueText)
+                } else {
+                    context.getString(R.string.widget_percent_used_format, valueText)
+                }
             } else {
-                context.getString(R.string.widget_percent_used_format, valueText)
+                valueText
             }
         }
         firstText != null -> firstText.value

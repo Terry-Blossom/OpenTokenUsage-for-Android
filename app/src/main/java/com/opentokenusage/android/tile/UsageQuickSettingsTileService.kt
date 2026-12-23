@@ -73,6 +73,9 @@ internal fun buildQuickSettingsTilePresentation(
     isRefreshing: Boolean,
     tileLabel: String,
     strings: QuickSettingsTileStrings,
+    displayCurrency: String = "USD",
+    manualUsdRate: Double? = null,
+    cachedRates: Map<String, Double> = emptyMap(),
 ): QuickSettingsTilePresentation {
     if (isRefreshing) {
         return QuickSettingsTilePresentation(
@@ -83,14 +86,16 @@ internal fun buildQuickSettingsTilePresentation(
     }
     val highest = selectHighestPrimaryUsage(snapshots)
     if (highest != null) {
-        val pct = UsageDisplayFormatter.formatPercentShort(
-            used = highest.primary.used,
-            limit = highest.primary.limit,
-            mode = displayMode,
+        val formattedValue = UsageDisplayFormatter.formatCompactStatusValue(
+            line = highest.primary,
+            displayMode = displayMode,
+            displayCurrency = displayCurrency,
+            manualUsdRate = manualUsdRate,
+            cachedRates = cachedRates,
         )
         val subtitle = when (displayMode) {
-            UsageDisplayMode.LEFT -> String.format(Locale.ROOT, strings.leftSubtitleFormat, highest.snapshot.displayName, pct)
-            UsageDisplayMode.USED -> String.format(Locale.ROOT, strings.usedSubtitleFormat, highest.snapshot.displayName, pct)
+            UsageDisplayMode.LEFT -> String.format(Locale.ROOT, strings.leftSubtitleFormat, highest.snapshot.displayName, formattedValue)
+            UsageDisplayMode.USED -> String.format(Locale.ROOT, strings.usedSubtitleFormat, highest.snapshot.displayName, formattedValue)
         }
         return QuickSettingsTilePresentation(
             label = tileLabel,
@@ -152,12 +157,13 @@ class UsageQuickSettingsTileService : TileService() {
     private suspend fun updateTileFromRepository() {
         val app = applicationContext as? OpenTokenUsageApp ?: return
         val repo = app.container.repository
-        val (snapshots, settings, refreshing) = withContext(Dispatchers.IO) {
+        val (snapshots, settings, refreshing, fxRates) = withContext(Dispatchers.IO) {
             repo.initialize()
-            Triple(
-                repo.orderedDisplaySnapshots(),
-                repo.settings.value,
-                repo.isRefreshing.value,
+            TileRepositoryState(
+                snapshots = repo.orderedDisplaySnapshots(),
+                settings = repo.settings.value,
+                refreshing = repo.isRefreshing.value,
+                fxRates = repo.fxRates.value,
             )
         }
         val presentation = buildQuickSettingsTilePresentation(
@@ -166,6 +172,9 @@ class UsageQuickSettingsTileService : TileService() {
             isRefreshing = refreshing,
             tileLabel = getString(R.string.qs_tile_label),
             strings = QuickSettingsTileStrings.from(this),
+            displayCurrency = settings.displayCurrency,
+            manualUsdRate = settings.manualUsdRate,
+            cachedRates = fxRates,
         )
         applyPresentation(presentation)
     }
@@ -194,4 +203,11 @@ class UsageQuickSettingsTileService : TileService() {
             }
         }
     }
+
+    private data class TileRepositoryState(
+        val snapshots: List<ProviderSnapshot>,
+        val settings: com.opentokenusage.android.domain.model.AppSettings,
+        val refreshing: Boolean,
+        val fxRates: Map<String, Double>,
+    )
 }

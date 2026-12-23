@@ -1,5 +1,6 @@
 package com.opentokenusage.android
 
+import com.opentokenusage.android.domain.model.MetricFormat
 import com.opentokenusage.android.domain.model.MetricLine
 import com.opentokenusage.android.domain.model.ProviderSnapshot
 import com.opentokenusage.android.domain.model.UsageDisplayMode
@@ -138,5 +139,37 @@ class QuickSettingsTileTest {
         )
         assertEquals("タップして更新", pending.subtitle)
         assertFalse(pending.active)
+    }
+
+    @Test
+    fun formatsDollarProgressLineAsCurrencyInsteadOfPercent() {
+        val dollarSnapshot = snapshot(
+            id = "d1",
+            providerId = "custom",
+            displayName = "DollarPlan",
+            lines = listOf(
+                MetricLine.Progress("Balance", 9.91, 10.0, format = MetricFormat.Dollars, primaryOrder = 1),
+            ),
+        )
+
+        val leftMode = buildQuickSettingsTilePresentation(
+            snapshots = listOf(dollarSnapshot),
+            displayMode = UsageDisplayMode.LEFT,
+            isRefreshing = false,
+            tileLabel = JAPANESE_TILE_LABEL,
+            strings = japaneseQuickSettingsTileStrings,
+        )
+        assertEquals("DollarPlan 残り $0.09", leftMode.subtitle)
+        assertTrue(leftMode.active)
+
+        val usedMode = buildQuickSettingsTilePresentation(
+            snapshots = listOf(dollarSnapshot),
+            displayMode = UsageDisplayMode.USED,
+            isRefreshing = false,
+            tileLabel = JAPANESE_TILE_LABEL,
+            strings = japaneseQuickSettingsTileStrings,
+        )
+        assertEquals("DollarPlan $9.91 使用", usedMode.subtitle)
+        assertTrue(usedMode.active)
     }
 }

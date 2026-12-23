@@ -336,8 +336,8 @@ class AntigravityZeroMetricsTest {
 
         val entries = usageStatusEntries(listOf(snapshot))
         assertEquals(1, entries.size)
-        assertEquals("Weekly Session", entries[0].primary.label)
-        assertFalse(entries[0].primary.usedFraction < 1.0)
+        assertEquals("Weekly Session", entries[0].primary!!.label)
+        assertFalse(entries[0].primary!!.usedFraction < 1.0)
 
         val mini = buildMiniWidgetDisplay(
             snapshot,

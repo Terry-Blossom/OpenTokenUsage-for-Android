@@ -358,26 +358,32 @@ class NotificationHelper(private val context: Context) {
             )
 
             remoteViews.setViewVisibility(slot.primary, android.view.View.VISIBLE)
-            remoteViews.setTextViewText(slot.primary, percentText(entry.primary, settings))
-            remoteViews.setTextColor(
-                slot.primary,
-                usageStatusTextColor(entry.primary.usedFraction, baseTextColor, stripBackground),
-            )
+            val primary = entry.primary
+            if (primary != null) {
+                remoteViews.setTextViewText(slot.primary, statusValueText(primary, settings))
+                remoteViews.setTextColor(
+                    slot.primary,
+                    usageStatusTextColor(primary.usedFraction, baseTextColor, stripBackground),
+                )
+            } else {
+                remoteViews.setTextViewText(slot.primary, entry.primaryText?.value.orEmpty())
+                remoteViews.setTextColor(slot.primary, baseTextColor)
+            }
             remoteViews.setTextViewTextSize(slot.primary, TypedValue.COMPLEX_UNIT_SP, sizes.primarySp)
             remoteViews.setTextViewTextSize(slot.weekly, TypedValue.COMPLEX_UNIT_SP, sizes.weeklySp)
             remoteViews.setTextViewTextSize(slot.monthly, TypedValue.COMPLEX_UNIT_SP, sizes.monthlySp)
 
-            val weekly = entry.weekly
+            val weekly = if (primary != null) entry.weekly else null
             when {
                 weekly != null -> {
                     remoteViews.setViewVisibility(slot.weekly, android.view.View.VISIBLE)
-                    remoteViews.setTextViewText(slot.weekly, percentText(weekly, settings))
+                    remoteViews.setTextViewText(slot.weekly, statusValueText(weekly, settings))
                     remoteViews.setTextColor(
                         slot.weekly,
                         usageStatusTextColor(weekly.usedFraction, baseTextColor, stripBackground),
                     )
                 }
-                secondaryText != null -> {
+                primary != null && secondaryText != null -> {
                     remoteViews.setViewVisibility(slot.weekly, android.view.View.VISIBLE)
                     remoteViews.setTextViewText(slot.weekly, secondaryText)
                     remoteViews.setTextColor(slot.weekly, mutedTextColor)
@@ -386,17 +392,25 @@ class NotificationHelper(private val context: Context) {
                 else -> remoteViews.setViewVisibility(slot.weekly, android.view.View.GONE)
             }
 
-            val monthly = entry.monthly
+            val monthly = if (primary != null) entry.monthly else null
             when {
                 monthly != null -> {
                     remoteViews.setViewVisibility(slot.monthly, android.view.View.VISIBLE)
-                    remoteViews.setTextViewText(slot.monthly, formatMonthlyStatusText(monthly, settings.displayMode))
+                    remoteViews.setTextViewText(
+                        slot.monthly,
+                        formatMonthlyStatusText(
+                            line = monthly,
+                            displayMode = settings.displayMode,
+                            displayCurrency = settings.displayCurrency,
+                            manualUsdRate = settings.manualUsdRate,
+                        ),
+                    )
                     remoteViews.setTextColor(
                         slot.monthly,
                         usageStatusTextColor(monthly.usedFraction, baseTextColor, stripBackground),
                     )
                 }
-                secondaryText != null && weekly != null -> {
+                primary != null && secondaryText != null && weekly != null -> {
                     remoteViews.setViewVisibility(slot.monthly, android.view.View.VISIBLE)
                     remoteViews.setTextViewText(slot.monthly, secondaryText)
                     remoteViews.setTextColor(slot.monthly, mutedTextColor)
@@ -418,6 +432,8 @@ class NotificationHelper(private val context: Context) {
             outageLabel = context.getString(R.string.status_preview_outage_label),
             errorLabel = context.getString(R.string.status_preview_error_label),
             staleLabel = context.getString(R.string.status_preview_stale_label),
+            displayCurrency = settings.displayCurrency,
+            manualUsdRate = settings.manualUsdRate,
         )
         val updatedAt = snapshots.maxOfOrNull { it.fetchedAtMs }
             ?.takeIf { it > 0L }
@@ -470,8 +486,8 @@ class NotificationHelper(private val context: Context) {
         if (action == PersistentNotificationAction.CANCEL) cancelPersistentNotification()
     }
 
-    private fun percentText(line: MetricLine.Progress, settings: AppSettings): String =
-        UsageDisplayFormatter.formatPercentShort(line.used, line.limit, settings.displayMode)
+    private fun statusValueText(line: MetricLine.Progress, settings: AppSettings): String =
+        UsageDisplayFormatter.formatCompactStatusValue(line, settings)
 
     /**
      * Evaluates threshold, pace, quota reset, and reset credit expiry notifications and

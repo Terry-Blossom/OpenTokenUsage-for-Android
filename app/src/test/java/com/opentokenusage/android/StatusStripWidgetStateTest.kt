@@ -98,7 +98,7 @@ class StatusStripWidgetStateTest {
         assertTrue(entry.hasError)
         assertTrue(entry.isStale)
         assertTrue(entry.isOutage)
-        assertEquals(0.2, entry.primary.usedFraction, 0.0001)
+        assertEquals(0.2, entry.primary!!.usedFraction, 0.0001)
     }
 
     @Test
