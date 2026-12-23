@@ -157,10 +157,15 @@ class ProviderSnapshotScopeTest {
         assertEquals(listOf("Session", "Weekly", "Claude", "Claude Weekly", "Argon Weekly"), snapshot.lines.map { it.label })
         assertEquals(listOf<MetricLine>(session, weekly), snapshot.overviewLines())
         assertEquals(listOf(session, weekly), snapshot.primaryProgressLines(2))
+        assertEquals(
+            listOf<MetricLine>(session, weekly, claude, claudeWeekly, argonWeekly),
+            snapshot.homeOverviewLines(),
+        )
 
         val selected = selectStatusStripLines(snapshot)!!
         assertEquals("Session", selected.primary.label)
         assertEquals("Weekly", selected.weekly?.label)
+        assertNull(selected.secondaryText)
         assertEquals(listOf("Session", "Weekly"), selected.toList().map { it.label })
     }
 

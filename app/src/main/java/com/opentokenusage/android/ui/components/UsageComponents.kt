@@ -412,7 +412,7 @@ fun ProviderCard(
             }
 
             // Metrics
-            val overview = snapshot.overviewLines().take(settings.overviewMaxLines)
+            val overview = snapshot.homeOverviewLines().take(settings.overviewMaxLines)
             if (overview.isEmpty() && snapshot.errorMessage.isNullOrBlank()) {
                 Text(
                     text = if (snapshot.fetchedAtMs == 0L) {
@@ -657,21 +657,6 @@ fun ProviderCard(
                         }
                     }
                 }
-            }
-
-            val secondarySummary = UsageDisplayFormatter.formatSecondaryModelsCompact(
-                snapshot = snapshot,
-                settings = settings,
-                includeLabels = true,
-            )
-            if (secondarySummary != null) {
-                Text(
-                    text = stringResource(R.string.components_other_models_format, secondarySummary),
-                    color = colors.textMuted,
-                    fontSize = 10.sp,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
             }
         }
     }

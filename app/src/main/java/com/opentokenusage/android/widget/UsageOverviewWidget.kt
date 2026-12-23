@@ -319,11 +319,6 @@ private fun WidgetProviderRow(
         else -> null
     }
     val primaryLabel = primaryProgress?.let { snap.displayLineLabel(it) }.orEmpty()
-    val secondaryText = UsageDisplayFormatter.formatSecondaryModelsCompact(
-        snapshot = snap,
-        settings = settings,
-        includeLabels = true,
-    )
     val rowDescription = buildString {
         append(displayNameText)
         if (primaryValueText != null) {
@@ -344,10 +339,6 @@ private fun WidgetProviderRow(
         if (snap.serviceStatus?.isOutage == true) {
             append(", ")
             append(context.getString(R.string.components_service_outage_badge))
-        }
-        if (secondaryText != null) {
-            append(", ")
-            append(secondaryText)
         }
     }
 
@@ -448,15 +439,6 @@ private fun WidgetProviderRow(
                 Text(
                     text = snap.errorMessage,
                     style = TextStyle(color = mutedColor, fontSize = 10.sp),
-                    maxLines = 1,
-                )
-            }
-
-            if (secondaryText != null) {
-                Spacer(GlanceModifier.height(2.dp))
-                Text(
-                    text = secondaryText,
-                    style = TextStyle(color = mutedColor, fontSize = 9.sp),
                     maxLines = 1,
                 )
             }

@@ -94,16 +94,16 @@ class MiniWidgetTest {
     }
 
     @Test
-    fun antigravityMiniWidgetShowsSecondaryModelsWithoutLabels() {
+    fun antigravityMiniWidgetDoesNotShowSecondaryModels() {
         val snapshot = antigravitySnapshot(includeSecondary = true)
 
         val left = buildMiniWidgetDisplay(snapshot, boundAccountId = "ag-mini", displayMode = UsageDisplayMode.LEFT, needsSetupLabel = JAPANESE_MINI_NEEDS_SETUP)
         assertEquals("75%", left.valueText)
-        assertEquals("80% / 65%", left.secondaryText)
+        assertNull(left.secondaryText)
 
         val used = buildMiniWidgetDisplay(snapshot, boundAccountId = "ag-mini", displayMode = UsageDisplayMode.USED, needsSetupLabel = JAPANESE_MINI_NEEDS_SETUP)
         assertEquals("25%", used.valueText)
-        assertEquals("20% / 35%", used.secondaryText)
+        assertNull(used.secondaryText)
     }
 
     @Test

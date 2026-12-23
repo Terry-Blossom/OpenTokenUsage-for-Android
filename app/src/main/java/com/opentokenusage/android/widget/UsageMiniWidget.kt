@@ -86,11 +86,6 @@ internal fun buildMiniWidgetDisplay(
             usedFraction = primary.usedFraction,
             needsConfiguration = false,
             hasError = false,
-            secondaryText = UsageDisplayFormatter.formatSecondaryModelsCompact(
-                snapshot = snapshot,
-                displayMode = displayMode,
-                includeLabels = false,
-            ),
         )
     }
     val hasError = !snapshot.errorMessage.isNullOrBlank()
@@ -198,10 +193,6 @@ private fun MiniWidgetContent(
                     else -> context.getString(R.string.widget_single_no_data)
                 },
             )
-            display.secondaryText?.let { secondary ->
-                append(", ")
-                append(secondary)
-            }
         }
     }
 
@@ -252,18 +243,6 @@ private fun MiniWidgetContent(
                 ),
                 maxLines = 1,
             )
-            val secondaryText = display.secondaryText
-            if (secondaryText != null) {
-                Spacer(GlanceModifier.height(1.dp))
-                Text(
-                    text = secondaryText,
-                    style = TextStyle(
-                        color = mutedColor,
-                        fontSize = 9.sp,
-                    ),
-                    maxLines = 1,
-                )
-            }
         } else {
             Image(
                 provider = ImageProvider(R.drawable.ic_stat_usage),

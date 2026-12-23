@@ -179,11 +179,6 @@ private fun SingleWidgetContent(
     val maxProgressCount = if (isTall) 2 else 1
     val progressLines = snapshot.primaryProgressLines(maxCount = maxProgressCount)
     val fallbackText = snapshot.overviewLines().firstOrNull { it is MetricLine.Text } as? MetricLine.Text
-    val secondaryText = UsageDisplayFormatter.formatSecondaryModelsCompact(
-        snapshot = snapshot,
-        settings = settings,
-        includeLabels = true,
-    )
     val a11yDescription = buildString {
         append(snapshot.displayName)
         if (snapshot.accountLabel.isNotBlank()) {
@@ -222,10 +217,6 @@ private fun SingleWidgetContent(
         if (snapshot.serviceStatus?.isOutage == true) {
             append(", ")
             append(context.getString(R.string.components_service_outage_badge))
-        }
-        if (secondaryText != null) {
-            append(", ")
-            append(secondaryText)
         }
     }
 
@@ -352,15 +343,6 @@ private fun SingleWidgetContent(
                     )
                 }
             }
-        }
-        val summaryText = secondaryText
-        if (summaryText != null) {
-            Spacer(GlanceModifier.height(2.dp))
-            Text(
-                text = summaryText,
-                style = TextStyle(color = mutedColor, fontSize = 9.sp),
-                maxLines = 1,
-            )
         }
     }
 }

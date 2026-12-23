@@ -298,26 +298,26 @@ class NotificationStatusLinesTest {
     }
 
     @Test
-    fun antigravitySecondaryModelsAreShownInStripAndPreview() {
+    fun antigravitySecondaryModelsAreHiddenInStripAndPreview() {
         val withWeekly = antigravitySnapshot(includeWeekly = true)
         val selected = selectStatusStripLines(withWeekly, displayMode = UsageDisplayMode.LEFT)!!
         assertEquals("Session", selected.primary.label)
         assertEquals("Weekly", selected.weekly?.label)
         assertNull(selected.monthly)
-        assertEquals("80% / 65%", selected.secondaryText)
+        assertNull(selected.secondaryText)
         assertEquals(listOf("Session", "Weekly"), selected.toList().map { it.label })
 
         val entries = usageStatusEntries(listOf(withWeekly), displayMode = UsageDisplayMode.LEFT)
-        assertEquals("80% / 65%", entries.single().secondaryText)
+        assertNull(entries.single().secondaryText)
         assertEquals(
-            "Antigravity 80% / 50% (80% / 65%)",
+            "Antigravity 80% / 50%",
             formatStatusPreviewText(entries, UsageDisplayMode.LEFT, JAPANESE_OUTAGE_LABEL),
         )
 
         val usedSelected = selectStatusStripLines(withWeekly, displayMode = UsageDisplayMode.USED)!!
-        assertEquals("20% / 35%", usedSelected.secondaryText)
+        assertNull(usedSelected.secondaryText)
         assertEquals(
-            "Antigravity 20% / 50% (20% / 35%)",
+            "Antigravity 20% / 50%",
             formatStatusPreviewText(
                 usageStatusEntries(listOf(withWeekly), displayMode = UsageDisplayMode.USED),
                 UsageDisplayMode.USED,
@@ -327,17 +327,17 @@ class NotificationStatusLinesTest {
     }
 
     @Test
-    fun antigravityWithoutWeeklyShowsPrimaryAndSecondaryOnly() {
+    fun antigravityWithoutWeeklyShowsPrimaryOnly() {
         val snapshot = antigravitySnapshot(includeWeekly = false)
         val selected = selectStatusStripLines(snapshot, displayMode = UsageDisplayMode.LEFT)!!
         assertEquals("Session", selected.primary.label)
         assertNull(selected.weekly)
         assertNull(selected.monthly)
-        assertEquals("80% / 65%", selected.secondaryText)
+        assertNull(selected.secondaryText)
         assertEquals(listOf("Session"), selected.toList().map { it.label })
 
         assertEquals(
-            "Antigravity 80% (80% / 65%)",
+            "Antigravity 80%",
             formatStatusPreviewText(
                 usageStatusEntries(listOf(snapshot), displayMode = UsageDisplayMode.LEFT),
                 UsageDisplayMode.LEFT,
