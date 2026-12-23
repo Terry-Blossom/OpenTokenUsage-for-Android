@@ -1,5 +1,6 @@
 package com.opentokenusage.android
 
+import com.opentokenusage.android.domain.model.MetricFormat
 import com.opentokenusage.android.domain.model.MetricLine
 import com.opentokenusage.android.domain.model.ProviderSnapshot
 import com.opentokenusage.android.domain.model.UsageDisplayMode
@@ -130,5 +131,67 @@ class MiniWidgetTest {
         val claudeDisplay = buildMiniWidgetDisplay(claude, boundAccountId = "c1", displayMode = UsageDisplayMode.USED, needsSetupLabel = JAPANESE_MINI_NEEDS_SETUP)
         assertEquals("28%", claudeDisplay.valueText)
         assertNull(claudeDisplay.secondaryText)
+    }
+
+    @Test
+    fun formatsDollarProgressAsCurrencyAndFallsBackToOverviewTextBalance() {
+        val dollarSnapshot = ProviderSnapshot(
+            accountId = "d1",
+            providerId = "custom",
+            displayName = "DollarPlan",
+            fetchedAtMs = 1_780_000_000_000L,
+            lines = listOf(
+                MetricLine.Progress("Balance", 9.91, 10.0, format = MetricFormat.Dollars, primaryOrder = 1),
+            ),
+        )
+
+        val left = buildMiniWidgetDisplay(
+            dollarSnapshot,
+            boundAccountId = "d1",
+            displayMode = UsageDisplayMode.LEFT,
+            needsSetupLabel = JAPANESE_MINI_NEEDS_SETUP,
+        )
+        assertEquals("$0.09", left.valueText)
+        assertFalse(left.isPercentValue)
+        assertEquals(0.991, left.usedFraction!!, 0.0001)
+
+        val used = buildMiniWidgetDisplay(
+            dollarSnapshot,
+            boundAccountId = "d1",
+            displayMode = UsageDisplayMode.USED,
+            needsSetupLabel = JAPANESE_MINI_NEEDS_SETUP,
+        )
+        assertEquals("$9.91", used.valueText)
+        assertFalse(used.isPercentValue)
+
+        val cerebras = ProviderSnapshot(
+            accountId = "cb1",
+            providerId = "cerebras",
+            displayName = "Cerebras",
+            fetchedAtMs = 1_780_000_000_000L,
+            lines = listOf(MetricLine.Text("残高", "$0.09", scope = "overview")),
+        )
+        val textDisplay = buildMiniWidgetDisplay(
+            cerebras,
+            boundAccountId = "cb1",
+            displayMode = UsageDisplayMode.LEFT,
+            needsSetupLabel = JAPANESE_MINI_NEEDS_SETUP,
+        )
+        assertEquals("$0.09", textDisplay.valueText)
+        assertNull(textDisplay.usedFraction)
+        assertFalse(textDisplay.isPercentValue)
+        assertFalse(textDisplay.hasError)
+
+        val detailOnlyText = cerebras.copy(
+            lines = listOf(MetricLine.Text("残高", "$0.09", scope = "detail")),
+        )
+        val detailDisplay = buildMiniWidgetDisplay(
+            detailOnlyText,
+            boundAccountId = "cb1",
+            displayMode = UsageDisplayMode.LEFT,
+            needsSetupLabel = JAPANESE_MINI_NEEDS_SETUP,
+        )
+        assertEquals("--", detailDisplay.valueText)
+        assertNull(detailDisplay.usedFraction)
     }
 }

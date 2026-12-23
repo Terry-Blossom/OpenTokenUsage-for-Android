@@ -4,6 +4,7 @@ import com.opentokenusage.android.R
 import com.opentokenusage.android.data.network.ProviderStrings
 import com.opentokenusage.android.domain.model.AppSettings
 import com.opentokenusage.android.domain.model.MetricFormat
+import com.opentokenusage.android.domain.model.MetricLine
 import com.opentokenusage.android.domain.model.ProviderSnapshot
 import com.opentokenusage.android.domain.model.ResetTimerMode
 import com.opentokenusage.android.domain.model.UsageDisplayMode
@@ -122,6 +123,37 @@ object UsageDisplayFormatter {
         val value = displayedValue(used, limit, mode)
         val pct = if (limit > 0.0) ((value / limit) * 100.0).roundToInt().coerceIn(0, 100) else 0
         return "$pct%"
+    }
+
+    fun formatCompactStatusValue(
+        line: MetricLine.Progress,
+        settings: AppSettings,
+        cachedRates: Map<String, Double> = emptyMap(),
+    ): String = formatCompactStatusValue(
+        line = line,
+        displayMode = settings.displayMode,
+        displayCurrency = settings.displayCurrency,
+        manualUsdRate = settings.manualUsdRate,
+        cachedRates = cachedRates,
+    )
+
+    fun formatCompactStatusValue(
+        line: MetricLine.Progress,
+        displayMode: UsageDisplayMode,
+        displayCurrency: String = "USD",
+        manualUsdRate: Double? = null,
+        cachedRates: Map<String, Double> = emptyMap(),
+    ): String = when (line.format) {
+        is MetricFormat.Dollars -> CurrencyFormatter.formatUsdAmount(
+            usdAmount = displayedValue(line.used, line.limit, displayMode),
+            currencyCode = displayCurrency,
+            manualRate = manualUsdRate,
+            cachedRates = cachedRates,
+        )
+        is MetricFormat.Count -> formatCompactNumber(
+            displayedValue(line.used, line.limit, displayMode),
+        )
+        is MetricFormat.Percent -> formatPercentShort(line.used, line.limit, displayMode)
     }
 
     /**

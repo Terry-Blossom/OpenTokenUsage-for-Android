@@ -9,6 +9,7 @@ import com.opentokenusage.android.util.formatMonthlyStatusText
 import com.opentokenusage.android.util.formatStatusPreviewText
 import com.opentokenusage.android.util.isMonthlyStatusLine
 import com.opentokenusage.android.util.selectStatusStripLines
+import com.opentokenusage.android.util.selectStatusStripText
 import com.opentokenusage.android.util.statusNotificationLines
 import com.opentokenusage.android.util.statusStripTextSizesSp
 import com.opentokenusage.android.util.usageStatusEntries
@@ -344,5 +345,127 @@ class NotificationStatusLinesTest {
                 JAPANESE_OUTAGE_LABEL,
             ),
         )
+    }
+
+    @Test
+    fun selectsCommandCodeThreeLinesIncludingMonthlyPlanWhenEnabled() {
+        val snapshot = ProviderSnapshot(
+            accountId = "cc1",
+            providerId = "commandcode",
+            displayName = "Command Code",
+            fetchedAtMs = 1L,
+            lines = listOf(
+                MetricLine.Progress("5時間枠 (5h)", 28.0, 100.0, periodDurationMs = 5L * 3600_000L, primaryOrder = 1),
+                MetricLine.Progress("週間枠 (7d)", 40.0, 100.0, periodDurationMs = 7L * dayMs, primaryOrder = 2, period = "weekly"),
+                MetricLine.Progress("月間プラン (30d)", 35.0, 70.0, periodDurationMs = 30L * dayMs, primaryOrder = 3, period = "monthly"),
+            ),
+        )
+
+        val off = selectStatusStripLines(snapshot, includeMonthly = false)!!
+        assertEquals(listOf("5時間枠 (5h)", "週間枠 (7d)"), off.toList().map { it.label })
+        assertEquals(
+            "Command Code 72% / 60%",
+            formatStatusPreviewText(
+                usageStatusEntries(listOf(snapshot), includeMonthly = false, displayMode = UsageDisplayMode.LEFT),
+                UsageDisplayMode.LEFT,
+                JAPANESE_OUTAGE_LABEL,
+            ),
+        )
+
+        val on = selectStatusStripLines(snapshot, includeMonthly = true)!!
+        assertEquals(listOf("5時間枠 (5h)", "週間枠 (7d)", "月間プラン (30d)"), on.toList().map { it.label })
+        assertEquals(
+            "Command Code 72% / 60% / 50%",
+            formatStatusPreviewText(
+                usageStatusEntries(listOf(snapshot), includeMonthly = true, displayMode = UsageDisplayMode.LEFT),
+                UsageDisplayMode.LEFT,
+                JAPANESE_OUTAGE_LABEL,
+            ),
+        )
+        assertEquals(
+            "Command Code 28% / 40% / 50%",
+            formatStatusPreviewText(
+                usageStatusEntries(listOf(snapshot), includeMonthly = true, displayMode = UsageDisplayMode.USED),
+                UsageDisplayMode.USED,
+                JAPANESE_OUTAGE_LABEL,
+            ),
+        )
+    }
+
+    @Test
+    fun formatsDollarProgressAndMonthlyLinesAsCurrency() {
+        val dollarMonthly = MetricLine.Progress(
+            label = "月間プラン (30d)",
+            used = 9.91,
+            limit = 10.0,
+            format = MetricFormat.Dollars,
+            periodDurationMs = 30L * dayMs,
+            period = "monthly",
+        )
+        assertEquals("$0.09", formatMonthlyStatusText(dollarMonthly, UsageDisplayMode.LEFT))
+        assertEquals("$9.91", formatMonthlyStatusText(dollarMonthly, UsageDisplayMode.USED))
+
+        val snapshot = ProviderSnapshot(
+            accountId = "d1",
+            providerId = "custom",
+            displayName = "DollarPlan",
+            fetchedAtMs = 1L,
+            lines = listOf(
+                MetricLine.Progress("Balance", 9.91, 10.0, format = MetricFormat.Dollars, primaryOrder = 1),
+                dollarMonthly.copy(scope = "detail"),
+            ),
+        )
+        assertEquals(
+            "DollarPlan $0.09 / $0.09",
+            formatStatusPreviewText(
+                usageStatusEntries(listOf(snapshot), includeMonthly = true, displayMode = UsageDisplayMode.LEFT),
+                UsageDisplayMode.LEFT,
+                JAPANESE_OUTAGE_LABEL,
+            ),
+        )
+        assertEquals(
+            "DollarPlan $9.91 / $9.91",
+            formatStatusPreviewText(
+                usageStatusEntries(listOf(snapshot), includeMonthly = true, displayMode = UsageDisplayMode.USED),
+                UsageDisplayMode.USED,
+                JAPANESE_OUTAGE_LABEL,
+            ),
+        )
+    }
+
+    @Test
+    fun includesOverviewTextBalanceOnlySnapshotAndExcludesDetailOnlyText() {
+        val cerebras = ProviderSnapshot(
+            accountId = "cb1",
+            providerId = "cerebras",
+            displayName = "Cerebras",
+            fetchedAtMs = 1L,
+            lines = listOf(
+                MetricLine.Text("残高", "$0.09", scope = "overview"),
+            ),
+        )
+        val entry = usageStatusEntries(listOf(cerebras)).single()
+        assertNull(entry.primary)
+        assertEquals("$0.09", entry.primaryText?.value)
+        assertEquals(
+            "Cerebras $0.09",
+            formatStatusPreviewText(
+                usageStatusEntries(listOf(cerebras)),
+                UsageDisplayMode.LEFT,
+                JAPANESE_OUTAGE_LABEL,
+            ),
+        )
+
+        val detailOnly = ProviderSnapshot(
+            accountId = "dt1",
+            providerId = "cerebras",
+            displayName = "Cerebras",
+            fetchedAtMs = 1L,
+            lines = listOf(
+                MetricLine.Text("残高", "$0.09", scope = "detail"),
+            ),
+        )
+        assertNull(selectStatusStripText(detailOnly))
+        assertTrue(usageStatusEntries(listOf(detailOnly)).isEmpty())
     }
 }

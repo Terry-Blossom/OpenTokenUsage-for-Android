@@ -48,10 +48,12 @@ import com.opentokenusage.android.data.network.ProviderStrings
 import com.opentokenusage.android.domain.logic.PaceCalculator
 import com.opentokenusage.android.domain.logic.UsageDisplayFormatter
 import com.opentokenusage.android.domain.model.AppSettings
+import com.opentokenusage.android.domain.model.MetricFormat
 import com.opentokenusage.android.domain.model.MetricLine
 import com.opentokenusage.android.domain.model.ProviderSnapshot
 import com.opentokenusage.android.domain.model.UsageDisplayMode
 import com.opentokenusage.android.ui.theme.ProviderVisuals
+import com.opentokenusage.android.util.selectStatusStripLines
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -90,6 +92,7 @@ class UsageSingleWidget : GlanceAppWidget() {
         }.getOrNull()
 
         val settings = repo?.settings?.value ?: AppSettings()
+        val fxRates = repo?.fxRates?.value.orEmpty()
         val boundAccountId = appWidgetId?.let { repo?.getWidgetBinding(it) }
         val allSnapshots = repo?.orderedDisplaySnapshots().orEmpty()
         val selectedSnapshot = boundAccountId?.let { targetId ->
@@ -106,6 +109,7 @@ class UsageSingleWidget : GlanceAppWidget() {
                 boundAccountId = boundAccountId,
                 snapshot = selectedSnapshot,
                 settings = settings,
+                fxRates = fxRates,
                 nowMs = nowMs,
                 isDark = isDark,
                 strings = strings,
@@ -121,6 +125,7 @@ private fun SingleWidgetContent(
     boundAccountId: String?,
     snapshot: ProviderSnapshot?,
     settings: AppSettings,
+    fxRates: Map<String, Double>,
     nowMs: Long,
     isDark: Boolean,
     strings: ProviderStrings,
@@ -176,8 +181,16 @@ private fun SingleWidgetContent(
     val markerArgb = WidgetPalette.markerColor(isDark)
     val tickArgb = WidgetPalette.tickColor(isDark)
 
-    val maxProgressCount = if (isTall) 2 else 1
-    val progressLines = snapshot.primaryProgressLines(maxCount = maxProgressCount)
+    val progressLines = if (isTall && settings.showMonthlyUsage) {
+        selectStatusStripLines(
+            snapshot = snapshot,
+            includeMonthly = true,
+            displayMode = settings.displayMode,
+        )?.toList()?.takeIf { it.isNotEmpty() } ?: snapshot.primaryProgressLines(maxCount = 2)
+    } else {
+        snapshot.primaryProgressLines(maxCount = if (isTall) 2 else 1)
+    }
+    val compactThreeLines = progressLines.size >= 3
     val fallbackText = snapshot.overviewLines().firstOrNull { it is MetricLine.Text } as? MetricLine.Text
     val a11yDescription = buildString {
         append(snapshot.displayName)
@@ -190,12 +203,16 @@ private fun SingleWidgetContent(
             append(", ")
             append(snapshot.displayLineLabel(p))
             append(" ")
-            val pct = UsageDisplayFormatter.formatPercentShort(p.used, p.limit, settings.displayMode)
+            val compactValue = UsageDisplayFormatter.formatCompactStatusValue(p, settings, fxRates)
             append(
-                if (settings.displayMode == UsageDisplayMode.LEFT) {
-                    context.getString(R.string.widget_percent_remaining_format, pct)
+                if (p.format is MetricFormat.Percent) {
+                    if (settings.displayMode == UsageDisplayMode.LEFT) {
+                        context.getString(R.string.widget_percent_remaining_format, compactValue)
+                    } else {
+                        context.getString(R.string.widget_percent_used_format, compactValue)
+                    }
                 } else {
-                    context.getString(R.string.widget_percent_used_format, pct)
+                    compactValue
                 },
             )
         }
@@ -282,7 +299,16 @@ private fun SingleWidgetContent(
                     nowMs,
                     settings.workdaysOnlyWeeklyPace,
                 )
-                val pctStr = UsageDisplayFormatter.formatPercentShort(p.used, p.limit, settings.displayMode)
+                val compactValue = UsageDisplayFormatter.formatCompactStatusValue(p, settings, fxRates)
+                val valueText = if (p.format is MetricFormat.Percent) {
+                    if (settings.displayMode == UsageDisplayMode.LEFT) {
+                        context.getString(R.string.widget_percent_remaining_format, compactValue)
+                    } else {
+                        context.getString(R.string.widget_percent_used_format, compactValue)
+                    }
+                } else {
+                    compactValue
+                }
                 val lineLabel = snapshot.displayLineLabel(p)
                 val displayedFrac = if (settings.displayMode == UsageDisplayMode.LEFT) {
                     p.remainingFraction.toFloat()
@@ -301,7 +327,7 @@ private fun SingleWidgetContent(
                     threshold1Pct = threshold1Pct,
                     threshold2Pct = threshold2Pct,
                 )
-                Spacer(GlanceModifier.height(4.dp))
+                Spacer(GlanceModifier.height(if (compactThreeLines) 2.dp else 4.dp))
                 Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = if (isTall) lineLabel else "",
@@ -310,11 +336,7 @@ private fun SingleWidgetContent(
                         modifier = GlanceModifier.defaultWeight(),
                     )
                     Text(
-                        text = if (settings.displayMode == UsageDisplayMode.LEFT) {
-                            context.getString(R.string.widget_percent_remaining_format, pctStr)
-                        } else {
-                            context.getString(R.string.widget_percent_used_format, pctStr)
-                        },
+                        text = valueText,
                         style = TextStyle(
                             color = ColorProvider(WidgetPalette.paceColor(pace?.tier, isDark)),
                             fontSize = 11.sp,
@@ -326,7 +348,7 @@ private fun SingleWidgetContent(
                 Image(
                     provider = ImageProvider(bmp),
                     contentDescription = null,
-                    modifier = GlanceModifier.fillMaxWidth().height(8.dp),
+                    modifier = GlanceModifier.fillMaxWidth().height(if (compactThreeLines) 6.dp else 8.dp),
                 )
                 val reset = UsageDisplayFormatter.formatResetTime(
                     p.resetsAtMs,
@@ -335,7 +357,7 @@ private fun SingleWidgetContent(
                     settings.clock24h,
                     strings = strings,
                 )
-                if (reset != null && (isTall || progressLines.size == 1)) {
+                if (reset != null && !compactThreeLines && (isTall || progressLines.size == 1)) {
                     Text(
                         text = reset,
                         style = TextStyle(color = mutedColor, fontSize = 9.sp),

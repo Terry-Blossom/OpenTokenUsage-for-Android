@@ -73,6 +73,31 @@ class MoreClientsAndFormattersTest {
     }
 
     @Test
+    fun formatCompactStatusValueSupportsPercentDollarsAndCount() {
+        val percentLine = MetricLine.Progress("Session", 28.0, 100.0, format = com.opentokenusage.android.domain.model.MetricFormat.Percent)
+        assertEquals("72%", UsageDisplayFormatter.formatCompactStatusValue(percentLine, UsageDisplayMode.LEFT))
+        assertEquals("28%", UsageDisplayFormatter.formatCompactStatusValue(percentLine, UsageDisplayMode.USED))
+
+        val smallDollarLine = MetricLine.Progress("Balance", 9.91, 10.0, format = com.opentokenusage.android.domain.model.MetricFormat.Dollars)
+        assertEquals("$0.09", UsageDisplayFormatter.formatCompactStatusValue(smallDollarLine, UsageDisplayMode.LEFT))
+        assertEquals("$9.91", UsageDisplayFormatter.formatCompactStatusValue(smallDollarLine, UsageDisplayMode.USED))
+
+        val mediumDollarLine = MetricLine.Progress("Balance", 7.5, 20.0, format = com.opentokenusage.android.domain.model.MetricFormat.Dollars)
+        assertEquals("$12.50", UsageDisplayFormatter.formatCompactStatusValue(mediumDollarLine, UsageDisplayMode.LEFT))
+        assertEquals(
+            "¥1,875",
+            UsageDisplayFormatter.formatCompactStatusValue(
+                mediumDollarLine,
+                AppSettings(displayMode = UsageDisplayMode.LEFT, displayCurrency = "JPY", manualUsdRate = 150.0),
+            ),
+        )
+
+        val countLine = MetricLine.Progress("Requests", 12.0, 100.0, format = com.opentokenusage.android.domain.model.MetricFormat.Count("req"))
+        assertEquals("88", UsageDisplayFormatter.formatCompactStatusValue(countLine, UsageDisplayMode.LEFT))
+        assertEquals("12", UsageDisplayFormatter.formatCompactStatusValue(countLine, UsageDisplayMode.USED))
+    }
+
+    @Test
     fun deepSeekMiniMaxSyntheticOpenCodeAmpClientsWork() = runTest {
         // DeepSeek
         server.enqueue(

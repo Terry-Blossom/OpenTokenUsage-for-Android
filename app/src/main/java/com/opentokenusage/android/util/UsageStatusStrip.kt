@@ -23,10 +23,11 @@ internal data class StatusStripLines(
 /** One provider cell in the status strip shared by the notification and the 1x3 widget. */
 internal data class UsageStatusEntry(
     val snapshot: ProviderSnapshot,
-    val primary: MetricLine.Progress,
+    val primary: MetricLine.Progress? = null,
     val weekly: MetricLine.Progress? = null,
     val monthly: MetricLine.Progress? = null,
     val secondaryText: String? = null,
+    val primaryText: MetricLine.Text? = null,
 ) {
     val lines: List<MetricLine.Progress>
         get() = listOfNotNull(primary, weekly, monthly)
@@ -107,9 +108,9 @@ private fun statusEntryFor(
     snapshot: ProviderSnapshot,
     includeMonthly: Boolean,
     displayMode: UsageDisplayMode,
-): UsageStatusEntry? =
+): UsageStatusEntry? {
     selectStatusStripLines(snapshot, includeMonthly, displayMode)?.let { selected ->
-        UsageStatusEntry(
+        return UsageStatusEntry(
             snapshot = snapshot,
             primary = selected.primary,
             weekly = selected.weekly,
@@ -117,6 +118,18 @@ private fun statusEntryFor(
             secondaryText = selected.secondaryText,
         )
     }
+    val primaryText = selectStatusStripText(snapshot) ?: return null
+    return UsageStatusEntry(
+        snapshot = snapshot,
+        primary = null,
+        primaryText = primaryText,
+    )
+}
+
+internal fun selectStatusStripText(snapshot: ProviderSnapshot): MetricLine.Text? =
+    snapshot.overviewLines()
+        .filterIsInstance<MetricLine.Text>()
+        .firstOrNull { it.value.isNotBlank() }
 
 /**
  * Compact warning marker overlaid on a status strip slot: "!" for fetch errors / stale data
@@ -232,7 +245,16 @@ internal fun statusNotificationLines(
 internal fun formatMonthlyStatusText(
     line: MetricLine.Progress,
     displayMode: UsageDisplayMode,
-): String = UsageDisplayFormatter.formatPercentShort(line.used, line.limit, displayMode)
+    displayCurrency: String = "USD",
+    manualUsdRate: Double? = null,
+    cachedRates: Map<String, Double> = emptyMap(),
+): String = UsageDisplayFormatter.formatCompactStatusValue(
+    line = line,
+    displayMode = displayMode,
+    displayCurrency = displayCurrency,
+    manualUsdRate = manualUsdRate,
+    cachedRates = cachedRates,
+)
 
 internal fun formatStatusPreviewText(
     entries: List<UsageStatusEntry>,
@@ -240,11 +262,47 @@ internal fun formatStatusPreviewText(
     outageLabel: String,
     errorLabel: String? = null,
     staleLabel: String? = null,
+    displayCurrency: String = "USD",
+    manualUsdRate: Double? = null,
+    cachedRates: Map<String, Double> = emptyMap(),
 ): String = entries.joinToString(" · ") { entry ->
     val parts = buildList {
-        add(UsageDisplayFormatter.formatPercentShort(entry.primary.used, entry.primary.limit, displayMode))
-        entry.weekly?.let { add(UsageDisplayFormatter.formatPercentShort(it.used, it.limit, displayMode)) }
-        entry.monthly?.let { add(formatMonthlyStatusText(it, displayMode)) }
+        val primary = entry.primary
+        if (primary != null) {
+            add(
+                UsageDisplayFormatter.formatCompactStatusValue(
+                    line = primary,
+                    displayMode = displayMode,
+                    displayCurrency = displayCurrency,
+                    manualUsdRate = manualUsdRate,
+                    cachedRates = cachedRates,
+                ),
+            )
+            entry.weekly?.let {
+                add(
+                    UsageDisplayFormatter.formatCompactStatusValue(
+                        line = it,
+                        displayMode = displayMode,
+                        displayCurrency = displayCurrency,
+                        manualUsdRate = manualUsdRate,
+                        cachedRates = cachedRates,
+                    ),
+                )
+            }
+            entry.monthly?.let {
+                add(
+                    formatMonthlyStatusText(
+                        line = it,
+                        displayMode = displayMode,
+                        displayCurrency = displayCurrency,
+                        manualUsdRate = manualUsdRate,
+                        cachedRates = cachedRates,
+                    ),
+                )
+            }
+        } else {
+            entry.primaryText?.value?.takeIf { it.isNotBlank() }?.let(::add)
+        }
     }
     val marks = buildList {
         if (entry.isOutage) add(outageLabel)
