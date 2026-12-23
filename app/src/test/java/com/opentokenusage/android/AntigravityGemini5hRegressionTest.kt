@@ -717,6 +717,7 @@ class AntigravityGemini5hRegressionTest {
 
         assertEquals(listOf<MetricLine>(legacySession, weekly), snapshot.overviewLines())
         assertEquals(listOf(legacySession, weekly), snapshot.primaryProgressLines(2))
+        assertEquals(listOf<MetricLine>(legacySession, weekly, claude), snapshot.homeOverviewLines())
         assertEquals("Gemini (5h)", snapshot.displayLineLabel(legacySession))
         assertEquals("Gemini (Weekly)", snapshot.displayLineLabel(weekly))
         assertEquals("Claude & GPT (5h)", snapshot.displayLineLabel(claude))

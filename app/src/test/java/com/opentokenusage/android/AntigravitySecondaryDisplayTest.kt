@@ -182,4 +182,44 @@ class AntigravitySecondaryDisplayTest {
         )
         assertNull(UsageDisplayFormatter.formatSecondaryModelsCompact(nonAntigravity, settings, includeLabels = true))
     }
+
+    @Test
+    fun homeOverviewLinesIncludesFourBucketsBeforeTrailingTextWhileKeepingOverviewGeminiOnly() {
+        val session = MetricLine.Progress("Session", 25.0, 100.0, periodDurationMs = fiveHoursMs, primaryOrder = 1)
+        val weekly = MetricLine.Progress("Weekly", 50.0, 100.0, periodDurationMs = weekMs, primaryOrder = 2, period = "weekly")
+        val claude = MetricLine.Progress("Claude", 80.0, 100.0, periodDurationMs = fiveHoursMs, scope = "detail")
+        val claudeWeekly = MetricLine.Progress(
+            "Claude Weekly",
+            65.0,
+            100.0,
+            periodDurationMs = weekMs,
+            period = "weekly",
+            scope = "detail",
+        )
+        val planText = MetricLine.Text("Plan", "Google AI Pro")
+        val hiddenText = MetricLine.Text("Hidden", "secret", scope = "detail")
+        val antigravity = snapshot("antigravity", listOf(session, weekly, claude, claudeWeekly, planText, hiddenText))
+
+        val homeLines = antigravity.homeOverviewLines()
+        assertEquals(
+            listOf<MetricLine>(session, weekly, claude, claudeWeekly, planText),
+            homeLines,
+        )
+        assertEquals(
+            listOf("Gemini (5h)", "Gemini (Weekly)", "Claude & GPT (5h)", "Claude & GPT (Weekly)"),
+            homeLines.filterIsInstance<MetricLine.Progress>().map { antigravity.displayLineLabel(it) },
+        )
+        // overviewLines and primaryProgressLines stay Gemini-only
+        assertEquals(listOf<MetricLine>(session, weekly, planText), antigravity.overviewLines())
+        assertEquals(listOf(session, weekly), antigravity.primaryProgressLines(2))
+
+        // Secondary lines without any main progress lines precede non-progress base lines
+        val secondaryOnly = snapshot("antigravity", listOf(claude, claudeWeekly, planText))
+        assertEquals(listOf<MetricLine>(claude, claudeWeekly, planText), secondaryOnly.homeOverviewLines())
+        assertEquals(listOf<MetricLine>(planText), secondaryOnly.overviewLines())
+
+        // Non-Antigravity providers match overviewLines() exactly
+        val otherProvider = snapshot("claude", listOf(session, weekly, claude, claudeWeekly, planText, hiddenText))
+        assertEquals(otherProvider.overviewLines(), otherProvider.homeOverviewLines())
+    }
 }

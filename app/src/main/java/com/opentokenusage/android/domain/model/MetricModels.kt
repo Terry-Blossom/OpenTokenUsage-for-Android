@@ -160,6 +160,26 @@ data class ProviderSnapshot(
             }
         }
 
+    /**
+     * Lines rendered on the in-app home overview card. Matches [overviewLines], except
+     * Antigravity also includes its secondary model bars (e.g. Claude & GPT) as normal
+     * rows while keeping [overviewLines] / [primaryProgressLines] Gemini-only for
+     * widgets, the notification strip, and the Quick Settings tile.
+     */
+    fun homeOverviewLines(): List<MetricLine> {
+        if (providerId != "antigravity") return overviewLines()
+        val base = overviewLines()
+        val existingLabels = base.filterIsInstance<MetricLine.Progress>().map { it.label }.toSet()
+        val secondary = secondaryModelLines().filter { it.label !in existingLabels }
+        if (secondary.isEmpty()) return base
+        val lastProgressIndex = base.indexOfLast { it is MetricLine.Progress }
+        return if (lastProgressIndex >= 0) {
+            base.take(lastProgressIndex + 1) + secondary + base.drop(lastProgressIndex + 1)
+        } else {
+            secondary + base
+        }
+    }
+
     fun primaryProgressLines(maxCount: Int = 2): List<MetricLine.Progress> =
         overviewLines().filterIsInstance<MetricLine.Progress>()
             .sortedWith(compareBy<MetricLine.Progress> { it.primaryOrder ?: Int.MAX_VALUE })

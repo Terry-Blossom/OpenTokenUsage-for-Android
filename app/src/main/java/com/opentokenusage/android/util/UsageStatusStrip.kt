@@ -215,16 +215,11 @@ internal fun selectStatusStripLines(
     } else {
         null
     }
-    val secondaryText = UsageDisplayFormatter.formatSecondaryModelsCompact(
-        snapshot = snapshot,
-        displayMode = displayMode,
-        includeLabels = false,
-    )
     return StatusStripLines(
         primary = primary,
         weekly = weekly,
         monthly = monthly,
-        secondaryText = secondaryText,
+        secondaryText = null,
     )
 }
 
