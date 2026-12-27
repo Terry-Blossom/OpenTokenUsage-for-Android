@@ -623,8 +623,8 @@
     <string name="provider_hint_command_code">~/.commandcode/auth.json、API Key、または Session Cookie</string>
     <string name="provider_hint_cerebras">ブラウザの開発者ツールで cloud.cerebras.ai の Cookie ヘッダー（cf_clearance 込みを推奨）または authjs.session-token の値をコピーして貼り付けてください。</string>
     <string name="provider_hint_soniox">Soniox の Organization API キー（snx_org_...）で残高と月間利用額を取得します。プロジェクトキーの場合は当月の利用サマリーにフォールバックします。</string>
-    <string name="provider_hint_elevenlabs">ElevenLabs の API キー（xi-api-key ヘッダーで送信）。</string>
-    <string name="provider_hint_deepgram">Deepgram の API キー（プロジェクトおよび残高の参照権限が必要）。</string>
+    <string name="provider_hint_elevenlabs">ElevenLabs の API キー（xi-api-key ヘッダーで送信。制限付きキーは user_read 権限が必要）。</string>
+    <string name="provider_hint_deepgram">Deepgram の API キー（billing:read スコープ、または Admin/Owner 権限が必要）。</string>
     <string name="provider_hint_speechmatics">Speechmatics の API キー。必要に応じて us1.asr.api.speechmatics.com などのリージョンホストを指定できます（既定は eu1）。</string>
 
     <!-- Credential input detected notes -->

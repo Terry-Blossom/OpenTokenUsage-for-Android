@@ -95,6 +95,20 @@ class MoreClientsAndFormattersTest {
         val countLine = MetricLine.Progress("Requests", 12.0, 100.0, format = com.opentokenusage.android.domain.model.MetricFormat.Count("req"))
         assertEquals("88", UsageDisplayFormatter.formatCompactStatusValue(countLine, UsageDisplayMode.LEFT))
         assertEquals("12", UsageDisplayFormatter.formatCompactStatusValue(countLine, UsageDisplayMode.USED))
+
+        val kWholeLine = MetricLine.Progress("Chars", 25_000.0, 100_000.0, format = com.opentokenusage.android.domain.model.MetricFormat.Count())
+        assertEquals("25k", UsageDisplayFormatter.formatCompactStatusValue(kWholeLine, UsageDisplayMode.USED))
+        assertEquals("75k", UsageDisplayFormatter.formatCompactStatusValue(kWholeLine, UsageDisplayMode.LEFT))
+
+        val kFracLine = MetricLine.Progress("Chars", 12_500.0, 100_000.0, format = com.opentokenusage.android.domain.model.MetricFormat.Count())
+        assertEquals("12.5k", UsageDisplayFormatter.formatCompactStatusValue(kFracLine, UsageDisplayMode.USED))
+
+        val mFracLine = MetricLine.Progress("Chars", 1_250_000.0, 2_250_000.0, format = com.opentokenusage.android.domain.model.MetricFormat.Count())
+        assertEquals("1.3M", UsageDisplayFormatter.formatCompactStatusValue(mFracLine, UsageDisplayMode.USED))
+        assertEquals("1M", UsageDisplayFormatter.formatCompactStatusValue(mFracLine, UsageDisplayMode.LEFT))
+
+        val promoteToMLine = MetricLine.Progress("Chars", 999_990.0, 1_000_000.0, format = com.opentokenusage.android.domain.model.MetricFormat.Count())
+        assertEquals("1M", UsageDisplayFormatter.formatCompactStatusValue(promoteToMLine, UsageDisplayMode.USED))
     }
 
     @Test

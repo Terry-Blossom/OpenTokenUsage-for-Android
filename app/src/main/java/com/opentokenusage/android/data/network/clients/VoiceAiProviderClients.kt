@@ -31,9 +31,10 @@ private const val SPEECHMATICS_ROOT_HOST = "asr.api.speechmatics.com"
 
 private fun formatUsd(amount: Double): String = String.format(Locale.US, "$%.2f", amount)
 
-private fun utcMonthBounds(nowMs: Long): Pair<String, String> {
+private fun utcMonthBounds(nowMs: Long): Pair<String, String>? {
     val date = Instant.ofEpochMilli(nowMs).atZone(ZoneOffset.UTC).toLocalDate()
-    return date.withDayOfMonth(1).toString() to date.toString()
+    if (date.dayOfMonth == 1) return null
+    return date.withDayOfMonth(1).toString() to date.minusDays(1).toString()
 }
 
 private fun utcMonthTimeWindow(nowMs: Long): Pair<String, String> {
@@ -127,8 +128,8 @@ class SonioxClient(
         }.getOrNull()
         if (monthlyResp != null && monthlyResp.statusCode in 200..299) {
             val monthly = ProviderHttpSupport.tryParseObject(monthlyResp.bodyText)
-            val totalCost = monthly?.doubleOrNull("total_cost_usd")
-            val budget = monthly?.doubleOrNull("budget_usd")
+            val totalCost = monthly?.doubleOrNull("usage_usd") ?: monthly?.doubleOrNull("total_cost_usd")
+            val budget = monthly?.doubleOrNull("budget_usd") ?: monthly?.doubleOrNull("monthly_budget_usd")
             if (totalCost != null && budget != null && budget > 0.0) {
                 lines += MetricLine.Progress(
                     label = strings.get(R.string.client_label_monthly_plan_30d),
@@ -136,7 +137,7 @@ class SonioxClient(
                     limit = budget,
                     format = MetricFormat.Dollars,
                     periodDurationMs = THIRTY_DAYS_MS,
-                    primaryOrder = 2,
+                    scope = "detail",
                     period = "monthly",
                 )
             } else if (totalCost != null) {
@@ -352,7 +353,11 @@ class SpeechmaticsClient(
     override suspend fun probe(account: ConfiguredAccount, secret: AccountSecret, nowMs: Long): ProbeResult {
         val key = requireApiKey(secret, "Speechmatics", strings)
         val base = overrides.resolve("speechmatics", resolveSpeechmaticsBaseUrl(account.customHost, strings))
-        val (since, until) = utcMonthBounds(nowMs)
+        val bounds = utcMonthBounds(nowMs)
+        val (since, until) = bounds ?: run {
+            val yesterday = Instant.ofEpochMilli(nowMs).atZone(ZoneOffset.UTC).toLocalDate().minusDays(1).toString()
+            yesterday to yesterday
+        }
         val resp = ProviderHttpSupport.get(
             http,
             "$base/v2/usage?since=$since&until=$until",
@@ -360,6 +365,21 @@ class SpeechmaticsClient(
             strings = strings,
         )
         checkHttpErrors(resp.statusCode, "Speechmatics", resp.firstHeader("Retry-After"), strings)
+        if (bounds == null) {
+            return ProbeResult(
+                lines = listOf(
+                    MetricLine.Text(
+                        label = strings.get(R.string.client_label_usage_this_month),
+                        value = "0.00h",
+                    ),
+                    MetricLine.Text(
+                        label = strings.get(R.string.client_label_speechmatics_jobs),
+                        value = "0",
+                        scope = "detail",
+                    ),
+                ),
+            )
+        }
         val root = ProviderHttpSupport.tryParseObject(resp.bodyText)
             ?: throw ProviderProbeException(strings.get(R.string.client_error_speechmatics_parse))
 
