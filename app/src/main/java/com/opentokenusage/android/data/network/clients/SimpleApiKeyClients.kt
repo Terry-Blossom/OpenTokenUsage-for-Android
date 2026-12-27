@@ -37,12 +37,15 @@ internal fun requireApiKey(
     secret: AccountSecret,
     name: String,
     strings: ProviderStrings = ProviderStrings.JAPANESE_FALLBACK,
-): String =
-    secret.apiKey.ifBlank { secret.accessToken }.trim().takeIf { it.isNotEmpty() }
+): String {
+    val raw = secret.apiKey.ifBlank { secret.accessToken }.trim()
+    val stripped = raw.replaceFirst(Regex("""^Bearer\s+""", RegexOption.IGNORE_CASE), "").trim()
+    return stripped.takeIf { it.isNotEmpty() }
         ?: throw ProviderProbeException(
             strings.get(R.string.client_api_key_missing_format, name),
             isAuthError = true,
         )
+}
 
 internal fun checkHttpErrors(
     status: Int,

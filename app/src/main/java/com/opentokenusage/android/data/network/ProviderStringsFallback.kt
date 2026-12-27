@@ -340,7 +340,7 @@ internal val JAPANESE_FALLBACK_TEMPLATES: Map<Int, String> = mapOf(
     R.string.provider_hint_ollama to "同一 LAN 内の Ollama サーバーの HTTPS URL（例: https://192.168.1.100:11434）を入力してください。Android のネットワークセキュリティ設定は LAN の平文 HTTP をブロックするため、TLS または HTTPS リバースプロキシ経由で公開してください。PC 側で OLLAMA_HOST=0.0.0.0:11434 として ollama serve を起動する必要があります。認証キーは不要です。",
     R.string.provider_hint_command_code to "~/.commandcode/auth.json、API Key、または Session Cookie",
     R.string.provider_hint_cerebras to "ブラウザの開発者ツールで cloud.cerebras.ai の Cookie ヘッダー（cf_clearance 込みを推奨）または authjs.session-token の値をコピーして貼り付けてください。",
-    R.string.provider_hint_soniox to "Soniox の Organization API キー（snx_org_...）で残高と月間利用額を取得します。プロジェクトキーの場合は当月の利用サマリーにフォールバックします。",
+    R.string.provider_hint_soniox to "Soniox の Organization API キー（snx_org_...）で残高と月間利用額を取得します（常に api.soniox.com を使用）。プロジェクトキーの場合は下のリージョン設定で当月の利用サマリーを取得します。",
     R.string.provider_hint_elevenlabs to "ElevenLabs の API キー（xi-api-key ヘッダーで送信。制限付きキーは user_read 権限が必要）。",
     R.string.provider_hint_deepgram to "Deepgram の API キー（billing:read スコープ、または Admin/Owner 権限が必要）。",
     R.string.provider_hint_speechmatics to "Speechmatics の API キー。必要に応じて us1.asr.api.speechmatics.com などのリージョンホストを指定できます（既定は eu1）。",

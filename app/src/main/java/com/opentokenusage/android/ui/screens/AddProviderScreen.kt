@@ -75,7 +75,9 @@ import com.opentokenusage.android.data.auth.AntigravityOAuthCoordinator
 import com.opentokenusage.android.data.auth.AntigravityOAuthClientSettings
 import com.opentokenusage.android.data.auth.AntigravityOAuthConfig
 import com.opentokenusage.android.data.auth.AntigravityOAuthUiState
+import com.opentokenusage.android.data.network.clients.SonioxRegion
 import com.opentokenusage.android.domain.logic.CredentialInputParser
+import java.util.Locale
 import com.opentokenusage.android.domain.model.AccountSecret
 import com.opentokenusage.android.domain.model.ConfiguredAccount
 import com.opentokenusage.android.domain.model.CustomBalanceAuthHeader
@@ -704,6 +706,34 @@ private fun ProviderCredentialForm(
                 }
             }
 
+            if (provider == ProviderId.SONIOX) {
+                val selectedSonioxHost = normalizeSonioxHost(customHost)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = stringResource(R.string.add_provider_soniox_region_label),
+                        color = colors.textSecondary,
+                        fontSize = 12.sp,
+                    )
+                    SonioxRegion.entries.chunked(2).forEach { rowRegions ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            rowRegions.forEach { sonioxRegion ->
+                                FilterChip(
+                                    selected = selectedSonioxHost == sonioxRegion.host,
+                                    onClick = { customHost = sonioxRegion.host },
+                                    label = { Text(stringResource(sonioxRegion.labelResId()), fontSize = 12.sp) },
+                                )
+                            }
+                        }
+                    }
+                    Text(
+                        text = stringResource(R.string.add_provider_soniox_region_note),
+                        color = colors.textMuted,
+                        fontSize = 11.sp,
+                        lineHeight = 15.sp,
+                    )
+                }
+            }
+
             if (showManualInputs && provider.authMode != ProviderAuthMode.NONE) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(
@@ -895,13 +925,15 @@ private fun ProviderCredentialForm(
                                 return@launch
                             }
 
-                            val effectiveHost = if (provider == ProviderId.OLLAMA &&
-                                !trimmedHost.startsWith("http://", ignoreCase = true) &&
-                                !trimmedHost.startsWith("https://", ignoreCase = true)
-                            ) {
-                                "https://$trimmedHost"
-                            } else {
-                                trimmedHost
+                            val effectiveHost = when {
+                                provider == ProviderId.OLLAMA &&
+                                    !trimmedHost.startsWith("http://", ignoreCase = true) &&
+                                    !trimmedHost.startsWith("https://", ignoreCase = true) -> "https://$trimmedHost"
+                                provider == ProviderId.SONIOX -> {
+                                    val normalized = normalizeSonioxHost(trimmedHost)
+                                    if (normalized == SonioxRegion.US.host) "" else normalized
+                                }
+                                else -> trimmedHost
                             }
 
                             val customConfig = if (provider == ProviderId.CUSTOM_BALANCE) {
@@ -979,6 +1011,20 @@ private fun ProviderCredentialForm(
             }
         }
     }
+}
+
+private fun normalizeSonioxHost(raw: String): String =
+    raw.trim()
+        .replaceFirst(Regex("""^https://""", RegexOption.IGNORE_CASE), "")
+        .trimEnd('/')
+        .lowercase(Locale.ROOT)
+        .ifBlank { SonioxRegion.US.host }
+
+private fun SonioxRegion.labelResId(): Int = when (this) {
+    SonioxRegion.US -> R.string.add_provider_soniox_region_us
+    SonioxRegion.JP -> R.string.add_provider_soniox_region_jp
+    SonioxRegion.EU -> R.string.add_provider_soniox_region_eu
+    SonioxRegion.IN -> R.string.add_provider_soniox_region_in
 }
 
 @Composable

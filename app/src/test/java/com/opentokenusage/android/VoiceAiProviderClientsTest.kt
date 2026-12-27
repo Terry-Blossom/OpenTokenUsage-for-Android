@@ -7,6 +7,8 @@ import com.opentokenusage.android.data.network.clients.ProviderClientRegistry
 import com.opentokenusage.android.data.network.clients.ProviderEndpointOverrides
 import com.opentokenusage.android.data.network.clients.SonioxClient
 import com.opentokenusage.android.data.network.clients.SpeechmaticsClient
+import com.opentokenusage.android.data.network.clients.requireApiKey
+import com.opentokenusage.android.data.network.clients.resolveSonioxProjectBaseUrl
 import com.opentokenusage.android.data.network.clients.resolveSpeechmaticsBaseUrl
 import com.opentokenusage.android.domain.logic.CredentialInputParser
 import com.opentokenusage.android.domain.model.AccountSecret
@@ -20,7 +22,11 @@ import com.opentokenusage.android.util.selectStatusStripLines
 import com.opentokenusage.android.util.usageStatusEntries
 import com.opentokenusage.android.util.usageStatusIconColor
 import kotlinx.coroutines.test.runTest
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
@@ -336,6 +342,177 @@ class VoiceAiProviderClientsTest {
         } catch (e: ProviderProbeException) {
             assertTrue(e.message.contains("Soniox"))
         }
+
+        // Invalid customHost rejected even when overrides exist
+        try {
+            client.probe(
+                ConfiguredAccount("s", "soniox", customHost = "https://evil.example.com"),
+                AccountSecret(apiKey = "snx_org_x"),
+                fixedNowMs,
+            )
+            fail("Expected host allowlist rejection")
+        } catch (e: ProviderProbeException) {
+            assertTrue(e.message.contains("許可されないホスト"))
+        }
+    }
+
+    @Test
+    fun requireApiKeyAndSonioxStripLeadingBearerPrefix() = runTest {
+        assertEquals("snx_org_123", requireApiKey(AccountSecret(apiKey = "Bearer snx_org_123"), "Soniox"))
+        assertEquals("snx_org_123", requireApiKey(AccountSecret(apiKey = "  bearer   snx_org_123  "), "Soniox"))
+        assertEquals("Bearer snx_org_123", requireApiKey(AccountSecret(apiKey = "Bearer Bearer snx_org_123"), "Soniox"))
+        assertEquals("tok_abc", requireApiKey(AccountSecret(accessToken = "BEARER\ttok_abc"), "Soniox"))
+        try {
+            requireApiKey(AccountSecret(apiKey = "   "), "Soniox")
+            fail("Expected missing key error")
+        } catch (e: ProviderProbeException) {
+            assertTrue(e.isAuthError)
+        }
+
+        server.enqueue(ok("""{"available_balance_usd": "10.00"}"""))
+        server.enqueue(ok("""{"usage_usd": 1.0}"""))
+        val client = SonioxClient(http, overrides("soniox"))
+        client.probe(
+            ConfiguredAccount("s1", ProviderId.SONIOX.id),
+            AccountSecret(apiKey = "Bearer snx_org_secret"),
+            fixedNowMs,
+        )
+        val req = server.takeRequest()
+        assertEquals("Bearer snx_org_secret", req.getHeader("Authorization"))
+        server.takeRequest()
+    }
+
+    @Test
+    fun sonioxHostAllowlistValidatesAllowedRegionsAndRejectsUnsafeHosts() {
+        assertEquals("https://api.soniox.com", resolveSonioxProjectBaseUrl(""))
+        assertEquals("https://api.soniox.com", resolveSonioxProjectBaseUrl("api.soniox.com"))
+        assertEquals("https://api.jp.soniox.com", resolveSonioxProjectBaseUrl("api.jp.soniox.com"))
+        assertEquals("https://api.eu.soniox.com", resolveSonioxProjectBaseUrl("api.eu.soniox.com"))
+        assertEquals("https://api.in.soniox.com", resolveSonioxProjectBaseUrl("api.in.soniox.com"))
+        assertEquals("https://api.jp.soniox.com", resolveSonioxProjectBaseUrl("https://api.jp.soniox.com/"))
+
+        val rejected = listOf(
+            "http://api.jp.soniox.com",
+            "https://evil.example.com",
+            "https://api.jp.soniox.com.evil.com",
+            "https://api.jp.soniox.com:8443",
+            "https://api.jp.soniox.com/x",
+            "https://user:pass@api.soniox.com",
+        )
+        for (bad in rejected) {
+            try {
+                resolveSonioxProjectBaseUrl(bad)
+                fail("Expected host rejection for: $bad")
+            } catch (e: ProviderProbeException) {
+                assertTrue("Unexpected message for $bad: ${e.message}", e.message.contains("許可されないホスト"))
+            }
+        }
+    }
+
+    @Test
+    fun sonioxSurfacesSanitizedRedactedAndTruncatedErrorDetails() = runTest {
+        val client = SonioxClient(http, overrides("soniox"))
+
+        server.enqueue(
+            MockResponse().setResponseCode(401).setBody(
+                """{"error_type":"unauthorized","message":"Invalid\n key snx_org_echoed123 and secret proj_raw_secret_99"}""",
+            ),
+        )
+        try {
+            client.probe(
+                ConfiguredAccount("s", "soniox"),
+                AccountSecret(apiKey = "snx_org_actual999"),
+                fixedNowMs,
+            )
+            fail("Expected 401 with detail")
+        } catch (e: ProviderProbeException) {
+            assertTrue(e.isAuthError)
+            assertEquals(401, e.statusCode)
+            assertTrue("Expected error_type in: ${e.message}", e.message.contains("unauthorized"))
+            assertTrue("Expected collapsed message in: ${e.message}", e.message.contains("Invalid key [redacted]"))
+            assertFalse("Must redact snx_ token: ${e.message}", e.message.contains("snx_org_echoed123"))
+            assertFalse("Must not contain newline: ${e.message}", e.message.contains("\n"))
+        }
+
+        // Redacts raw apiKey (non-snx_ prefix) and caps detail at 160 chars
+        val longTail = "x".repeat(220)
+        server.enqueue(MockResponse().setResponseCode(403).setBody("{}"))
+        server.enqueue(
+            MockResponse().setResponseCode(401).setBody(
+                """{"error_type":"invalid_key","message":"bad proj_custom_key_777 $longTail"}""",
+            ),
+        )
+        try {
+            client.probe(
+                ConfiguredAccount("s", "soniox"),
+                AccountSecret(apiKey = "proj_custom_key_777"),
+                fixedNowMs,
+            )
+            fail("Expected fallback 401 with truncated detail")
+        } catch (e: ProviderProbeException) {
+            assertTrue(e.isAuthError)
+            assertEquals(401, e.statusCode)
+            assertFalse("Must redact raw apiKey: ${e.message}", e.message.contains("proj_custom_key_777"))
+            val detail = e.message.substringAfter(" — ")
+            assertEquals(160, detail.length)
+            assertTrue(detail.startsWith("invalid_key: bad [redacted]"))
+        }
+    }
+
+    @Test
+    fun sonioxRoutesOrgEndpointsToMainHostAndProjectFallbackToSelectedRegion() = runTest {
+        val capturedUrls = mutableListOf<String>()
+        val responses = ArrayDeque<Pair<Int, String>>()
+        val interceptHttp = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                capturedUrls += chain.request().url.toString()
+                val (code, body) = responses.removeFirst()
+                Response.Builder()
+                    .request(chain.request())
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(code)
+                    .message("OK")
+                    .body(body.toResponseBody("application/json".toMediaType()))
+                    .build()
+            }
+            .build()
+        val client = SonioxClient(interceptHttp, ProviderEndpointOverrides())
+
+        // Org key with JP region selected must still call api.soniox.com for /v1/organization/*
+        responses += 200 to """{"available_balance_usd": "12.00"}"""
+        responses += 200 to """{"usage_usd": 1.5}"""
+        val orgResult = client.probe(
+            ConfiguredAccount("s1", ProviderId.SONIOX.id, customHost = "api.jp.soniox.com"),
+            AccountSecret(apiKey = "snx_org_secret"),
+            fixedNowMs,
+        )
+        assertEquals("Organization", orgResult.plan)
+        assertEquals(
+            listOf(
+                "https://api.soniox.com/v1/organization/balance",
+                "https://api.soniox.com/v1/organization/usage/monthly",
+            ),
+            capturedUrls,
+        )
+
+        // Project key with JP region selected tries org balance on api.soniox.com, then summary on api.jp.soniox.com
+        capturedUrls.clear()
+        responses += 401 to """{"error_type":"unauthorized","message":"not an org key"}"""
+        responses += 200 to """{"total":{"total_cost_usd":"3.25"}}"""
+        val projResult = client.probe(
+            ConfiguredAccount("s2", ProviderId.SONIOX.id, customHost = "api.jp.soniox.com"),
+            AccountSecret(apiKey = "proj_secret"),
+            fixedNowMs,
+        )
+        assertEquals("Project", projResult.plan)
+        assertEquals("$3.25", (projResult.lines.single() as MetricLine.Text).value)
+        assertEquals(
+            listOf(
+                "https://api.soniox.com/v1/organization/balance",
+                "https://api.jp.soniox.com/v1/usage/summary?start_time=2026-12-01T00:00:00Z&end_time=2026-12-28T00:00:00Z",
+            ),
+            capturedUrls,
+        )
     }
 
     @Test
