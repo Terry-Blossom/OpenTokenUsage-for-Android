@@ -33,7 +33,7 @@ import java.util.Locale
 import kotlin.math.max
 import kotlin.math.round
 
-private fun requireApiKey(
+internal fun requireApiKey(
     secret: AccountSecret,
     name: String,
     strings: ProviderStrings = ProviderStrings.JAPANESE_FALLBACK,
@@ -44,7 +44,7 @@ private fun requireApiKey(
             isAuthError = true,
         )
 
-private fun checkHttpErrors(
+internal fun checkHttpErrors(
     status: Int,
     providerName: String,
     retryAfterHeader: String? = null,

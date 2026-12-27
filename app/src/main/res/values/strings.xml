@@ -63,6 +63,7 @@
     <!-- Add provider screen -->
     <string name="add_provider_title">Add provider</string>
     <string name="add_provider_search_placeholder">Search providers (e.g. Claude, OpenRouter, Codex)</string>
+    <string name="add_provider_section_voice_ai">Voice AI</string>
     <string name="add_provider_section_custom">Custom</string>
     <string name="add_provider_sub_antigravity">Google sign-in / OAuth token</string>
     <string name="add_provider_sub_custom_balance">Base URL and API key (New API / Sub2API / custom; multiple accounts allowed)</string>
@@ -90,9 +91,11 @@
     <string name="add_provider_preset_label">Preset</string>
     <string name="add_provider_base_url_label">Base URL (e.g. https://api.example.com)</string>
     <string name="add_provider_ollama_url_label">Ollama server URL</string>
+    <string name="add_provider_speechmatics_host_label">Region host (optional, default: eu1)</string>
     <string name="add_provider_host_label">Host name</string>
     <string name="add_provider_base_url_placeholder">https://relay.example.com (trailing /v1 is removed automatically)</string>
     <string name="add_provider_ollama_url_placeholder">https://192.168.1.100:11434 (HTTPS / TLS required)</string>
+    <string name="add_provider_speechmatics_host_placeholder">eu1.asr.api.speechmatics.com</string>
     <string name="add_provider_host_placeholder">github.com</string>
     <string name="add_provider_new_api_user_label">New-Api-User (numeric user ID, optional)</string>
     <string name="add_provider_new_api_user_placeholder">e.g. 1</string>
@@ -334,6 +337,7 @@
     <string name="client_label_oss_monthly_balance">OSS monthly balance</string>
     <string name="client_label_purchased_credits">Purchased credits</string>
     <string name="client_label_ledger_balance">Ledger balance</string>
+    <string name="client_label_speechmatics_jobs">Jobs this month</string>
     <string name="client_unit_times">times</string>
     <string name="client_value_available">Available</string>
     <string name="client_value_available_no_limit">Available (no limit)</string>
@@ -375,6 +379,11 @@
     <string name="client_error_kimi_api_auth">Kimi API authentication failed. Check your API key.</string>
     <string name="client_error_kilo_parse">Failed to parse the Kilo response</string>
     <string name="client_error_codebuff_parse">Failed to parse the Codebuff response</string>
+    <string name="client_error_soniox_parse">Failed to parse the Soniox response</string>
+    <string name="client_error_elevenlabs_parse">Failed to parse the ElevenLabs response</string>
+    <string name="client_error_deepgram_parse">Failed to parse the Deepgram response</string>
+    <string name="client_error_deepgram_no_project">No Deepgram project found for this API key</string>
+    <string name="client_error_speechmatics_parse">Failed to parse the Speechmatics response</string>
     <string name="client_error_github_token_missing">GitHub token is not set</string>
     <string name="client_error_host_not_allowed_format">Host not allowed: %1$s</string>
     <string name="client_error_github_token_invalid">GitHub token is invalid or missing Copilot permission</string>
@@ -614,6 +623,10 @@
     <string name="provider_hint_ollama">Enter the Ollama server HTTPS URL on the same LAN (e.g. https://192.168.1.100:11434). Android network security blocks plain HTTP on LAN, so expose Ollama via TLS or an HTTPS reverse proxy. On the PC, start `ollama serve` with OLLAMA_HOST=0.0.0.0:11434. No auth key needed.</string>
     <string name="provider_hint_command_code">~/.commandcode/auth.json, API Key, or Session Cookie</string>
     <string name="provider_hint_cerebras">Copy the Cookie header (recommended, including cf_clearance) or authjs.session-token value from cloud.cerebras.ai in your browser DevTools.</string>
+    <string name="provider_hint_soniox">Soniox Organization API key (snx_org_...) for credit balance and monthly usage, or a project API key for monthly usage summary.</string>
+    <string name="provider_hint_elevenlabs">ElevenLabs API key (sent via xi-api-key header).</string>
+    <string name="provider_hint_deepgram">Deepgram API key (requires project/balance read access).</string>
+    <string name="provider_hint_speechmatics">Speechmatics API key. Optionally set a region host such as us1.asr.api.speechmatics.com (defaults to eu1).</string>
 
     <!-- Credential input detected notes -->
     <string name="credential_note_devin_toml">Extracted Devin credentials from TOML</string>
