@@ -62,6 +62,7 @@
     <!-- Add provider screen -->
     <string name="add_provider_title">プロバイダーを追加</string>
     <string name="add_provider_search_placeholder">プロバイダーを検索（例: Claude, OpenRouter, Codex）</string>
+    <string name="add_provider_section_voice_ai">音声AI</string>
     <string name="add_provider_section_custom">カスタム</string>
     <string name="add_provider_sub_antigravity">Google ログイン / OAuth トークン</string>
     <string name="add_provider_sub_custom_balance">ベース URL・API キー（New API / Sub2API / 独自・複数登録可）</string>
@@ -89,9 +90,11 @@
     <string name="add_provider_preset_label">プリセット</string>
     <string name="add_provider_base_url_label">ベース URL（例: https://api.example.com）</string>
     <string name="add_provider_ollama_url_label">Ollama サーバー URL</string>
+    <string name="add_provider_speechmatics_host_label">リージョンホスト（任意・既定: eu1）</string>
     <string name="add_provider_host_label">ホスト名</string>
     <string name="add_provider_base_url_placeholder">https://relay.example.com（末尾 /v1 は自動除去）</string>
     <string name="add_provider_ollama_url_placeholder">https://192.168.1.100:11434（HTTPS / TLS 必須）</string>
+    <string name="add_provider_speechmatics_host_placeholder">eu1.asr.api.speechmatics.com</string>
     <string name="add_provider_host_placeholder">github.com</string>
     <string name="add_provider_new_api_user_label">New-Api-User（数値ユーザーID・任意）</string>
     <string name="add_provider_new_api_user_placeholder">例: 1</string>
@@ -333,6 +336,7 @@
     <string name="client_label_oss_monthly_balance">OSS 月間残高</string>
     <string name="client_label_purchased_credits">追加購入クレジット</string>
     <string name="client_label_ledger_balance">台帳残高</string>
+    <string name="client_label_speechmatics_jobs">今月のジョブ数</string>
     <string name="client_unit_times">回</string>
     <string name="client_value_available">利用可能</string>
     <string name="client_value_available_no_limit">利用可能 (上限なし)</string>
@@ -374,6 +378,11 @@
     <string name="client_error_kimi_api_auth">Kimi API の認証に失敗しました。API キーを確認してください。</string>
     <string name="client_error_kilo_parse">Kilo のレスポンス解析に失敗</string>
     <string name="client_error_codebuff_parse">Codebuff のレスポンス解析に失敗</string>
+    <string name="client_error_soniox_parse">Soniox のレスポンス解析に失敗</string>
+    <string name="client_error_elevenlabs_parse">ElevenLabs のレスポンス解析に失敗</string>
+    <string name="client_error_deepgram_parse">Deepgram のレスポンス解析に失敗</string>
+    <string name="client_error_deepgram_no_project">この API キーに紐づく Deepgram プロジェクトが見つかりません</string>
+    <string name="client_error_speechmatics_parse">Speechmatics のレスポンス解析に失敗</string>
     <string name="client_error_github_token_missing">GitHub トークンが未設定です</string>
     <string name="client_error_host_not_allowed_format">許可されないホストです: %1$s</string>
     <string name="client_error_github_token_invalid">GitHub トークンが無効、または Copilot 権限が不足しています</string>
@@ -613,6 +622,10 @@
     <string name="provider_hint_ollama">同一 LAN 内の Ollama サーバーの HTTPS URL（例: https://192.168.1.100:11434）を入力してください。Android のネットワークセキュリティ設定は LAN の平文 HTTP をブロックするため、TLS または HTTPS リバースプロキシ経由で公開してください。PC 側で OLLAMA_HOST=0.0.0.0:11434 として ollama serve を起動する必要があります。認証キーは不要です。</string>
     <string name="provider_hint_command_code">~/.commandcode/auth.json、API Key、または Session Cookie</string>
     <string name="provider_hint_cerebras">ブラウザの開発者ツールで cloud.cerebras.ai の Cookie ヘッダー（cf_clearance 込みを推奨）または authjs.session-token の値をコピーして貼り付けてください。</string>
+    <string name="provider_hint_soniox">Soniox の Organization API キー（snx_org_...）で残高と月間利用額を取得します。プロジェクトキーの場合は当月の利用サマリーにフォールバックします。</string>
+    <string name="provider_hint_elevenlabs">ElevenLabs の API キー（xi-api-key ヘッダーで送信）。</string>
+    <string name="provider_hint_deepgram">Deepgram の API キー（プロジェクトおよび残高の参照権限が必要）。</string>
+    <string name="provider_hint_speechmatics">Speechmatics の API キー。必要に応じて us1.asr.api.speechmatics.com などのリージョンホストを指定できます（既定は eu1）。</string>
 
     <!-- Credential input detected notes -->
     <string name="credential_note_devin_toml">TOML から Devin credentials を抽出しました</string>

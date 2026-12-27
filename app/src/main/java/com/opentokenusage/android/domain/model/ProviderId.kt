@@ -12,9 +12,10 @@ enum class ProviderAuthMode {
     NONE,
 }
 
-/** Partitioned provider catalog separating standard providers from custom balances. */
+/** Partitioned provider catalog separating standard, voice AI, and custom balance entries. */
 data class ProviderCatalogPartition(
     val standard: List<ProviderId>,
+    val voiceAi: List<ProviderId>,
     val custom: List<ProviderId>,
 )
 
@@ -30,6 +31,7 @@ enum class ProviderId(
     val supportsRegion: Boolean = false,
     val supportsCustomHost: Boolean = false,
     val statusPageUrl: String? = null,
+    val isVoiceAi: Boolean = false,
 ) {
     CLAUDE(
         id = "claude",
@@ -263,6 +265,47 @@ enum class ProviderId(
         keyHelpUrl = "https://cloud.cerebras.ai",
         localFileHint = ProviderStrings.JAPANESE_FALLBACK.get(R.string.provider_hint_cerebras),
         localFileHintResId = R.string.provider_hint_cerebras,
+    ),
+    SONIOX(
+        id = "soniox",
+        displayName = "Soniox",
+        brandColorRgb = 0xFF6366F1,
+        authMode = ProviderAuthMode.API_KEY,
+        keyHelpUrl = "https://console.soniox.com",
+        localFileHint = ProviderStrings.JAPANESE_FALLBACK.get(R.string.provider_hint_soniox),
+        localFileHintResId = R.string.provider_hint_soniox,
+        isVoiceAi = true,
+    ),
+    ELEVENLABS(
+        id = "elevenlabs",
+        displayName = "ElevenLabs",
+        brandColorRgb = 0xFF18181B,
+        authMode = ProviderAuthMode.API_KEY,
+        keyHelpUrl = "https://elevenlabs.io/app/settings/api-keys",
+        localFileHint = ProviderStrings.JAPANESE_FALLBACK.get(R.string.provider_hint_elevenlabs),
+        localFileHintResId = R.string.provider_hint_elevenlabs,
+        isVoiceAi = true,
+    ),
+    DEEPGRAM(
+        id = "deepgram",
+        displayName = "Deepgram",
+        brandColorRgb = 0xFF13EF93,
+        authMode = ProviderAuthMode.API_KEY,
+        keyHelpUrl = "https://console.deepgram.com",
+        localFileHint = ProviderStrings.JAPANESE_FALLBACK.get(R.string.provider_hint_deepgram),
+        localFileHintResId = R.string.provider_hint_deepgram,
+        isVoiceAi = true,
+    ),
+    SPEECHMATICS(
+        id = "speechmatics",
+        displayName = "Speechmatics",
+        brandColorRgb = 0xFF0072CE,
+        authMode = ProviderAuthMode.API_KEY,
+        keyHelpUrl = "https://portal.speechmatics.com/manage-access",
+        localFileHint = ProviderStrings.JAPANESE_FALLBACK.get(R.string.provider_hint_speechmatics),
+        localFileHintResId = R.string.provider_hint_speechmatics,
+        supportsCustomHost = true,
+        isVoiceAi = true,
     );
 
     companion object {
@@ -282,8 +325,12 @@ enum class ProviderId(
         }
 
         fun partitionForCatalog(query: String): ProviderCatalogPartition {
-            val (custom, standard) = searchOrdered(query).partition { it == CUSTOM_BALANCE }
-            return ProviderCatalogPartition(standard = standard, custom = custom)
+            val matched = searchOrdered(query)
+            return ProviderCatalogPartition(
+                standard = matched.filter { it != CUSTOM_BALANCE && !it.isVoiceAi },
+                voiceAi = matched.filter { it.isVoiceAi },
+                custom = matched.filter { it == CUSTOM_BALANCE },
+            )
         }
     }
 }

@@ -132,6 +132,10 @@ object CredentialInputParser {
             ProviderId.KILO,
             ProviderId.CODEBUFF,
             ProviderId.CUSTOM_BALANCE,
+            ProviderId.SONIOX,
+            ProviderId.ELEVENLABS,
+            ProviderId.DEEPGRAM,
+            ProviderId.SPEECHMATICS,
         )
 
         if (providerId == ProviderId.ANTIGRAVITY && raw.startsWith("1//")) {

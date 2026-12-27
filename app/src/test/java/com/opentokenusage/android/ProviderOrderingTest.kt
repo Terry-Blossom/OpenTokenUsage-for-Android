@@ -37,22 +37,52 @@ class ProviderOrderingTest {
     }
 
     @Test
-    fun partitionForCatalogSeparatesCustomBalanceFromStandardOnEmptyQuery() {
+    fun partitionForCatalogSeparatesStandardVoiceAiAndCustomOnEmptyQuery() {
         val partition = ProviderId.partitionForCatalog("")
-        val expectedStandard = ProviderId.displayOrdered().filter { it != ProviderId.CUSTOM_BALANCE }
+        val expectedVoiceAi = listOf(
+            ProviderId.DEEPGRAM,
+            ProviderId.ELEVENLABS,
+            ProviderId.SONIOX,
+            ProviderId.SPEECHMATICS,
+        )
+        val expectedStandard = ProviderId.displayOrdered()
+            .filter { it != ProviderId.CUSTOM_BALANCE && !it.isVoiceAi }
 
         assertEquals(expectedStandard, partition.standard)
-        assertFalse(ProviderId.CUSTOM_BALANCE in partition.standard)
+        assertEquals(expectedVoiceAi, partition.voiceAi)
         assertEquals(listOf(ProviderId.CUSTOM_BALANCE), partition.custom)
+        assertFalse(ProviderId.CUSTOM_BALANCE in partition.standard)
+        assertFalse(ProviderId.CUSTOM_BALANCE in partition.voiceAi)
+        assertTrue(partition.standard.none { it.isVoiceAi })
     }
 
     @Test
-    fun partitionForCatalogKeepsBothWhenBothMatch() {
+    fun partitionForCatalogKeepsAllThreeSectionsWhenAllMatch() {
         val partition = ProviderId.partitionForCatalog("c")
 
         assertTrue(partition.standard.isNotEmpty())
-        assertFalse(ProviderId.CUSTOM_BALANCE in partition.standard)
+        assertEquals(listOf(ProviderId.SPEECHMATICS), partition.voiceAi)
         assertEquals(listOf(ProviderId.CUSTOM_BALANCE), partition.custom)
+        assertFalse(ProviderId.CUSTOM_BALANCE in partition.standard)
+        assertTrue(partition.standard.none { it.isVoiceAi })
+    }
+
+    @Test
+    fun partitionForCatalogReturnsStandardAndVoiceAiWithoutCustom() {
+        val partition = ProviderId.partitionForCatalog("deep")
+
+        assertEquals(listOf(ProviderId.DEEPSEEK), partition.standard)
+        assertEquals(listOf(ProviderId.DEEPGRAM), partition.voiceAi)
+        assertTrue(partition.custom.isEmpty())
+    }
+
+    @Test
+    fun partitionForCatalogReturnsOnlyVoiceAiWhenOnlyVoiceAiMatches() {
+        val partition = ProviderId.partitionForCatalog("eleven")
+
+        assertTrue(partition.standard.isEmpty())
+        assertEquals(listOf(ProviderId.ELEVENLABS), partition.voiceAi)
+        assertTrue(partition.custom.isEmpty())
     }
 
     @Test
@@ -60,6 +90,7 @@ class ProviderOrderingTest {
         val partition = ProviderId.partitionForCatalog("custom-balance")
 
         assertTrue(partition.standard.isEmpty())
+        assertTrue(partition.voiceAi.isEmpty())
         assertEquals(listOf(ProviderId.CUSTOM_BALANCE), partition.custom)
     }
 
@@ -68,6 +99,7 @@ class ProviderOrderingTest {
         val partition = ProviderId.partitionForCatalog("claude")
 
         assertEquals(listOf(ProviderId.CLAUDE), partition.standard)
+        assertTrue(partition.voiceAi.isEmpty())
         assertTrue(partition.custom.isEmpty())
     }
 
@@ -76,6 +108,7 @@ class ProviderOrderingTest {
         val partition = ProviderId.partitionForCatalog("zzzz-no-match")
 
         assertTrue(partition.standard.isEmpty())
+        assertTrue(partition.voiceAi.isEmpty())
         assertTrue(partition.custom.isEmpty())
     }
 }

@@ -52,6 +52,10 @@
 | Ollama | HTTPS サーバー URL（認証不要、TLS / HTTPS リバースプロキシ経由の例 `https://192.168.x.x:11434`） | バージョン・インストール済みモデル・読み込み中モデル（`OLLAMA_HOST=0.0.0.0:11434`）。Android のネットワークセキュリティ設定は LAN の平文 HTTP をブロック |
 | Command Code | API キー / Session Cookie / `auth.json` | 5時間枠 / 週間枠・月間クレジット |
 | Cerebras | Session Cookie（`cloud.cerebras.ai`、`cf_clearance` 込み推奨）/ `authjs.session-token` | 残りクレジット残高 |
+| Soniox | API キー（`snx_org_...` またはプロジェクトキー） | 組織残高・月間利用額、またはプロジェクト当月利用サマリー（音声AI） |
+| ElevenLabs | API キー（`xi-api-key`） | 月間文字数使用量・リセット日時（音声AI） |
+| Deepgram | API キー（`Authorization: Token`） | プロジェクト残高の合算（最大 5 件・音声AI） |
+| Speechmatics | API キー（`Authorization: Bearer`） | 当月利用時間・ジョブ数、リージョンホスト指定可（既定 `eu1`・音声AI） |
 
 > 補足: PC 上のローカルファイルに依存し HTTP API を持たないプロバイダー（JetBrains AI Assistant の `AIAssistantQuotaManager2.xml`、Qwen Code の `~/.qwen/usage/*.jsonl` ローカル台帳など）は Android 版では非対応です。
 

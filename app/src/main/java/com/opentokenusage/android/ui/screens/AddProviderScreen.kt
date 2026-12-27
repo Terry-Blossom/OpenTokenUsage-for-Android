@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -149,32 +150,20 @@ fun AddProviderScreen(
                     items(catalog.standard, key = { it.id }) { p ->
                         ProviderCatalogCard(p) { selectedProvider = p }
                     }
-                    if (catalog.custom.isNotEmpty()) {
-                        if (catalog.standard.isNotEmpty()) {
-                            item(key = "section_custom_divider") {
-                                HorizontalDivider(
-                                    modifier = Modifier.padding(top = 6.dp, bottom = 2.dp),
-                                    color = colors.border,
-                                )
-                            }
-                        }
-                        item(key = "section_custom_header") {
-                            Text(
-                                text = stringResource(R.string.add_provider_section_custom),
-                                color = colors.textMuted,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(
-                                    top = if (catalog.standard.isNotEmpty()) 4.dp else 0.dp,
-                                    start = 2.dp,
-                                    bottom = 2.dp,
-                                ),
-                            )
-                        }
-                        items(catalog.custom, key = { it.id }) { p ->
-                            ProviderCatalogCard(p) { selectedProvider = p }
-                        }
-                    }
+                    catalogSection(
+                        keyPrefix = "voice_ai",
+                        titleRes = R.string.add_provider_section_voice_ai,
+                        providers = catalog.voiceAi,
+                        showDivider = catalog.standard.isNotEmpty(),
+                        onSelect = { selectedProvider = it },
+                    )
+                    catalogSection(
+                        keyPrefix = "custom",
+                        titleRes = R.string.add_provider_section_custom,
+                        providers = catalog.custom,
+                        showDivider = catalog.standard.isNotEmpty() || catalog.voiceAi.isNotEmpty(),
+                        onSelect = { selectedProvider = it },
+                    )
                 }
             }
         }
@@ -194,6 +183,42 @@ fun AddProviderScreen(
             onSave = onTestAndSaveNew,
             onUpdate = onUpdateExisting,
         )
+    }
+}
+
+private fun LazyListScope.catalogSection(
+    keyPrefix: String,
+    titleRes: Int,
+    providers: List<ProviderId>,
+    showDivider: Boolean,
+    onSelect: (ProviderId) -> Unit,
+) {
+    if (providers.isEmpty()) return
+    if (showDivider) {
+        item(key = "section_${keyPrefix}_divider") {
+            val colors = LocalOtuColors.current
+            HorizontalDivider(
+                modifier = Modifier.padding(top = 6.dp, bottom = 2.dp),
+                color = colors.border,
+            )
+        }
+    }
+    item(key = "section_${keyPrefix}_header") {
+        val colors = LocalOtuColors.current
+        Text(
+            text = stringResource(titleRes),
+            color = colors.textMuted,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(
+                top = if (showDivider) 4.dp else 0.dp,
+                start = 2.dp,
+                bottom = 2.dp,
+            ),
+        )
+    }
+    items(providers, key = { it.id }) { p ->
+        ProviderCatalogCard(p) { onSelect(p) }
     }
 }
 
@@ -570,6 +595,7 @@ private fun ProviderCredentialForm(
                             when (provider) {
                                 ProviderId.CUSTOM_BALANCE -> stringResource(R.string.add_provider_base_url_label)
                                 ProviderId.OLLAMA -> stringResource(R.string.add_provider_ollama_url_label)
+                                ProviderId.SPEECHMATICS -> stringResource(R.string.add_provider_speechmatics_host_label)
                                 else -> stringResource(R.string.add_provider_host_label)
                             },
                         )
@@ -579,6 +605,7 @@ private fun ProviderCredentialForm(
                             when (provider) {
                                 ProviderId.CUSTOM_BALANCE -> stringResource(R.string.add_provider_base_url_placeholder)
                                 ProviderId.OLLAMA -> stringResource(R.string.add_provider_ollama_url_placeholder)
+                                ProviderId.SPEECHMATICS -> stringResource(R.string.add_provider_speechmatics_host_placeholder)
                                 else -> stringResource(R.string.add_provider_host_placeholder)
                             },
                         )
