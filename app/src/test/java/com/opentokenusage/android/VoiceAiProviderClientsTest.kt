@@ -185,7 +185,10 @@ class VoiceAiProviderClientsTest {
         assertEquals("Project", totalResult.plan)
         assertEquals("$5.50", (totalResult.lines.single() as MetricLine.Text).value)
         server.takeRequest()
-        assertEquals("/v1/usage/summary?since=2026-12-01&until=2026-12-27", server.takeRequest().path)
+        assertEquals(
+            "/v1/usage/summary?start_time=2026-12-01T00:00:00Z&end_time=2026-12-28T00:00:00Z",
+            server.takeRequest().path,
+        )
 
         server.enqueue(MockResponse().setResponseCode(401).setBody("{}"))
         server.enqueue(
@@ -204,6 +207,35 @@ class VoiceAiProviderClientsTest {
             fixedNowMs,
         )
         assertEquals("$3.50", (arrayResult.lines.single() as MetricLine.Text).value)
+        server.takeRequest()
+        server.takeRequest()
+
+        // First day of month must still produce end_time strictly after start_time
+        val firstDayMs = Instant.parse("2026-12-01T00:15:00Z").toEpochMilli()
+        server.enqueue(MockResponse().setResponseCode(403).setBody("{}"))
+        server.enqueue(
+            ok(
+                """{
+                    "total": {
+                        "total_cost_usd": "0.2567250000",
+                        "total_api_cost_usd": "0.10",
+                        "total_playground_cost_usd": "0.10"
+                    }
+                }""",
+            ),
+        )
+        val totalCostResult = client.probe(
+            ConfiguredAccount("s2", ProviderId.SONIOX.id),
+            AccountSecret(apiKey = "proj_key_abc"),
+            firstDayMs,
+        )
+        assertEquals("Project", totalCostResult.plan)
+        assertEquals("$0.26", (totalCostResult.lines.single() as MetricLine.Text).value)
+        server.takeRequest()
+        assertEquals(
+            "/v1/usage/summary?start_time=2026-12-01T00:00:00Z&end_time=2026-12-02T00:00:00Z",
+            server.takeRequest().path,
+        )
     }
 
     @Test

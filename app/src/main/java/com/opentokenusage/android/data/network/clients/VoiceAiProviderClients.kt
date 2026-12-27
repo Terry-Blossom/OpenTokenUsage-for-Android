@@ -36,6 +36,13 @@ private fun utcMonthBounds(nowMs: Long): Pair<String, String> {
     return date.withDayOfMonth(1).toString() to date.toString()
 }
 
+private fun utcMonthTimeWindow(nowMs: Long): Pair<String, String> {
+    val date = Instant.ofEpochMilli(nowMs).atZone(ZoneOffset.UTC).toLocalDate()
+    val start = date.withDayOfMonth(1).atStartOfDay(ZoneOffset.UTC).toInstant().toString()
+    val end = date.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant().toString()
+    return start to end
+}
+
 internal fun resolveSpeechmaticsBaseUrl(
     customHost: String,
     strings: ProviderStrings = ProviderStrings.JAPANESE_FALLBACK,
@@ -149,10 +156,10 @@ class SonioxClient(
         headers: Map<String, String>,
         nowMs: Long,
     ): ProbeResult {
-        val (since, until) = utcMonthBounds(nowMs)
+        val (startTime, endTime) = utcMonthTimeWindow(nowMs)
         val resp = ProviderHttpSupport.get(
             http,
-            "$base/v1/usage/summary?since=$since&until=$until",
+            "$base/v1/usage/summary?start_time=$startTime&end_time=$endTime",
             headers,
             strings = strings,
         )
@@ -175,6 +182,7 @@ class SonioxClient(
 
     private fun parseUsageSummaryCostUsd(root: JsonObject): Double? {
         root.objOrNull("total")?.let { total ->
+            total.doubleOrNull("total_cost_usd")?.let { return it }
             val api = total.doubleOrNull("total_api_cost_usd")
             val playground = total.doubleOrNull("total_playground_cost_usd")
             if (api != null || playground != null) {
