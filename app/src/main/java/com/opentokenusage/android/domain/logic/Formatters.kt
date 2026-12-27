@@ -13,6 +13,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -150,7 +151,7 @@ object UsageDisplayFormatter {
             manualRate = manualUsdRate,
             cachedRates = cachedRates,
         )
-        is MetricFormat.Count -> formatCompactNumber(
+        is MetricFormat.Count -> formatShortCount(
             displayedValue(line.used, line.limit, displayMode),
         )
         is MetricFormat.Percent -> formatPercentShort(line.used, line.limit, displayMode)
@@ -187,6 +188,22 @@ object UsageDisplayFormatter {
     fun formatCompactNumber(value: Double): String {
         if (value % 1.0 == 0.0) return value.toLong().toString()
         return String.format(Locale.US, "%.1f", value)
+    }
+
+    private fun formatShortCount(value: Double): String {
+        val absVal = abs(value)
+        val sign = if (value < 0.0) "-" else ""
+        return when {
+            absVal >= 1_000_000.0 -> {
+                val formatted = String.format(Locale.US, "%.1f", absVal / 1_000_000.0).removeSuffix(".0")
+                "$sign${formatted}M"
+            }
+            absVal >= 1_000.0 -> {
+                val formatted = String.format(Locale.US, "%.1f", absVal / 1_000.0).removeSuffix(".0")
+                if (formatted == "1000") "${sign}1M" else "$sign${formatted}k"
+            }
+            else -> formatCompactNumber(value)
+        }
     }
 
     fun formatDurationJa(ms: Long, strings: ProviderStrings = ProviderStrings.JAPANESE_FALLBACK): String {

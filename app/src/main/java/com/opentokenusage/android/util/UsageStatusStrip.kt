@@ -69,7 +69,7 @@ private const val MONTHLY_MIN_MS = 28L * DAY_MS - 12L * HOUR_MS
 private const val MONTHLY_MAX_MS = 31L * DAY_MS + 12L * HOUR_MS
 
 /** Provider logos drawn with white glyphs need a tint that follows the strip background. */
-private val MONOCHROME_GLYPH_PROVIDERS = setOf("grok", "opencode-go")
+private val MONOCHROME_GLYPH_PROVIDERS = setOf("elevenlabs", "grok", "opencode-go")
 
 /**
  * Picks the same providers, in the same order, for both the persistent notification

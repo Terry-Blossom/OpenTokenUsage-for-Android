@@ -15,6 +15,10 @@ import com.opentokenusage.android.domain.model.MetricFormat
 import com.opentokenusage.android.domain.model.MetricLine
 import com.opentokenusage.android.domain.model.ProviderAuthMode
 import com.opentokenusage.android.domain.model.ProviderId
+import com.opentokenusage.android.domain.model.ProviderSnapshot
+import com.opentokenusage.android.util.selectStatusStripLines
+import com.opentokenusage.android.util.usageStatusEntries
+import com.opentokenusage.android.util.usageStatusIconColor
 import kotlinx.coroutines.test.runTest
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
@@ -135,6 +139,54 @@ class VoiceAiProviderClientsTest {
         assertEquals(50.0, monthly.limit, 0.001)
         assertEquals(MetricFormat.Dollars, monthly.format)
         assertEquals("monthly", monthly.period)
+        assertEquals("detail", monthly.scope)
+        assertNull(monthly.primaryOrder)
+    }
+
+    @Test
+    fun sonioxOrganizationMonthlyUsesOfficialUsageUsdAndDoesNotShadowBalance() = runTest {
+        server.enqueue(ok("""{"available_balance_usd": "185.50"}"""))
+        server.enqueue(
+            ok(
+                """{
+                    "usage_usd": 12.25,
+                    "monthly_budget_usd": "50.00"
+                }""",
+            ),
+        )
+
+        val client = SonioxClient(http, overrides("soniox"))
+        val result = client.probe(
+            ConfiguredAccount("s1", ProviderId.SONIOX.id),
+            AccountSecret(apiKey = "snx_org_secret"),
+            fixedNowMs,
+        )
+
+        val monthly = result.lines[1] as MetricLine.Progress
+        assertEquals(12.25, monthly.used, 0.001)
+        assertEquals(50.0, monthly.limit, 0.001)
+        assertEquals(MetricFormat.Dollars, monthly.format)
+        assertEquals("monthly", monthly.period)
+        assertEquals("detail", monthly.scope)
+
+        val snapshot = ProviderSnapshot(
+            accountId = "s1",
+            providerId = ProviderId.SONIOX.id,
+            displayName = "Soniox",
+            plan = result.plan,
+            lines = result.lines,
+            fetchedAtMs = fixedNowMs,
+        )
+        assertNull(selectStatusStripLines(snapshot))
+        val entry = usageStatusEntries(listOf(snapshot)).single()
+        assertNull(entry.primary)
+        assertEquals("$185.50", entry.primaryText?.value)
+    }
+
+    @Test
+    fun elevenLabsStatusIconUsesMonochromeTintForLightAndDarkBackgrounds() {
+        assertEquals(0xFFFFFFFF.toInt(), usageStatusIconColor("elevenlabs", darkBackground = true))
+        assertEquals(0xFF000000.toInt(), usageStatusIconColor("elevenlabs", darkBackground = false))
     }
 
     @Test
@@ -185,7 +237,10 @@ class VoiceAiProviderClientsTest {
         assertEquals("Project", totalResult.plan)
         assertEquals("$5.50", (totalResult.lines.single() as MetricLine.Text).value)
         server.takeRequest()
-        assertEquals("/v1/usage/summary?since=2026-12-01&until=2026-12-27", server.takeRequest().path)
+        assertEquals(
+            "/v1/usage/summary?start_time=2026-12-01T00:00:00Z&end_time=2026-12-28T00:00:00Z",
+            server.takeRequest().path,
+        )
 
         server.enqueue(MockResponse().setResponseCode(401).setBody("{}"))
         server.enqueue(
@@ -204,6 +259,35 @@ class VoiceAiProviderClientsTest {
             fixedNowMs,
         )
         assertEquals("$3.50", (arrayResult.lines.single() as MetricLine.Text).value)
+        server.takeRequest()
+        server.takeRequest()
+
+        // First day of month must still produce end_time strictly after start_time
+        val firstDayMs = Instant.parse("2026-12-01T00:15:00Z").toEpochMilli()
+        server.enqueue(MockResponse().setResponseCode(403).setBody("{}"))
+        server.enqueue(
+            ok(
+                """{
+                    "total": {
+                        "total_cost_usd": "0.2567250000",
+                        "total_api_cost_usd": "0.10",
+                        "total_playground_cost_usd": "0.10"
+                    }
+                }""",
+            ),
+        )
+        val totalCostResult = client.probe(
+            ConfiguredAccount("s2", ProviderId.SONIOX.id),
+            AccountSecret(apiKey = "proj_key_abc"),
+            firstDayMs,
+        )
+        assertEquals("Project", totalCostResult.plan)
+        assertEquals("$0.26", (totalCostResult.lines.single() as MetricLine.Text).value)
+        server.takeRequest()
+        assertEquals(
+            "/v1/usage/summary?start_time=2026-12-01T00:00:00Z&end_time=2026-12-02T00:00:00Z",
+            server.takeRequest().path,
+        )
     }
 
     @Test
@@ -479,7 +563,7 @@ class VoiceAiProviderClientsTest {
             fixedNowMs,
         )
         val req = server.takeRequest()
-        assertEquals("/v2/usage?since=2026-12-01&until=2026-12-27", req.path)
+        assertEquals("/v2/usage?since=2026-12-01&until=2026-12-26", req.path)
         assertEquals("Bearer sm_key", req.getHeader("Authorization"))
         assertEquals("3.75h", (summaryRes.lines[0] as MetricLine.Text).value)
         assertEquals("10", (summaryRes.lines[1] as MetricLine.Text).value)
@@ -552,6 +636,45 @@ class VoiceAiProviderClientsTest {
             fail("Expected parse error")
         } catch (e: ProviderProbeException) {
             assertTrue(e.message.contains("Speechmatics"))
+        }
+    }
+
+    @Test
+    fun speechmaticsFirstDayOfMonthProbesYesterdayReturnsZeroAndChecksAuth() = runTest {
+        val firstDayMs = Instant.parse("2026-12-01T00:15:00Z").toEpochMilli()
+        server.enqueue(
+            ok(
+                """{
+                    "summary": [
+                        {"duration_hrs": 5.5, "count": 12}
+                    ]
+                }""",
+            ),
+        )
+        val client = SpeechmaticsClient(http, overrides("speechmatics"))
+        val res = client.probe(
+            ConfiguredAccount("sp1", ProviderId.SPEECHMATICS.id),
+            AccountSecret(apiKey = "sm_key"),
+            firstDayMs,
+        )
+        val req = server.takeRequest()
+        assertEquals("/v2/usage?since=2026-11-30&until=2026-11-30", req.path)
+        assertEquals("Bearer sm_key", req.getHeader("Authorization"))
+        assertEquals("0.00h", (res.lines[0] as MetricLine.Text).value)
+        assertEquals("0", (res.lines[1] as MetricLine.Text).value)
+        assertEquals("detail", res.lines[1].scope)
+
+        server.enqueue(MockResponse().setResponseCode(401))
+        try {
+            client.probe(
+                ConfiguredAccount("sp1", ProviderId.SPEECHMATICS.id),
+                AccountSecret(apiKey = "bad_key"),
+                firstDayMs,
+            )
+            fail("Expected 401 on day 1")
+        } catch (e: ProviderProbeException) {
+            assertTrue(e.isAuthError)
+            assertEquals(401, e.statusCode)
         }
     }
 }
