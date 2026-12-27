@@ -1,6 +1,7 @@
 package com.opentokenusage.android.data.network.clients
 
 import com.opentokenusage.android.R
+import com.opentokenusage.android.data.network.HttpResponseData
 import com.opentokenusage.android.data.network.ProviderHttpSupport
 import com.opentokenusage.android.data.network.ProviderProbeException
 import com.opentokenusage.android.data.network.ProviderStrings
@@ -28,6 +29,18 @@ private const val DEEPGRAM_MAX_PROJECTS = 5
 private val DEEPGRAM_PROJECT_ID_REGEX = Regex("^[A-Za-z0-9_-]+$")
 private const val SPEECHMATICS_DEFAULT_BASE_URL = "https://eu1.asr.api.speechmatics.com"
 private const val SPEECHMATICS_ROOT_HOST = "asr.api.speechmatics.com"
+internal const val SONIOX_MAIN_BASE_URL = "https://api.soniox.com"
+
+internal enum class SonioxRegion(val host: String) {
+    US("api.soniox.com"),
+    JP("api.jp.soniox.com"),
+    EU("api.eu.soniox.com"),
+    IN("api.in.soniox.com"),
+}
+
+private val SONIOX_REGION_HOST_SET = SonioxRegion.entries.map { it.host }.toSet()
+private val SONIOX_KEY_REGEX = Regex("snx_[A-Za-z0-9_]+")
+private const val SONIOX_ERROR_DETAIL_MAX_CHARS = 160
 
 private fun formatUsd(amount: Double): String = String.format(Locale.US, "$%.2f", amount)
 
@@ -44,12 +57,14 @@ private fun utcMonthTimeWindow(nowMs: Long): Pair<String, String> {
     return start to end
 }
 
-internal fun resolveSpeechmaticsBaseUrl(
+private fun parseAllowedHttpsHost(
     customHost: String,
-    strings: ProviderStrings = ProviderStrings.JAPANESE_FALLBACK,
+    defaultBaseUrl: String,
+    strings: ProviderStrings,
+    isAllowed: (String) -> Boolean,
 ): String {
     val trimmed = customHost.trim()
-    if (trimmed.isEmpty()) return SPEECHMATICS_DEFAULT_BASE_URL
+    if (trimmed.isEmpty()) return defaultBaseUrl
     if (trimmed.startsWith("http://", ignoreCase = true)) {
         throw ProviderProbeException(strings.get(R.string.client_error_host_not_allowed_format, trimmed))
     }
@@ -57,17 +72,66 @@ internal fun resolveSpeechmaticsBaseUrl(
     val parsed = candidate.toHttpUrlOrNull()
         ?: throw ProviderProbeException(strings.get(R.string.client_error_host_not_allowed_format, trimmed))
     val host = parsed.host.lowercase(Locale.ROOT).trimEnd('.')
-    val hostAllowed = host == SPEECHMATICS_ROOT_HOST || host.endsWith(".$SPEECHMATICS_ROOT_HOST")
     val hasExtraComponents = parsed.username.isNotEmpty() ||
         parsed.password.isNotEmpty() ||
         parsed.encodedQuery != null ||
         parsed.encodedFragment != null ||
         (parsed.encodedPath.isNotEmpty() && parsed.encodedPath != "/") ||
         parsed.port != 443
-    if (parsed.scheme != "https" || !hostAllowed || hasExtraComponents) {
+    if (parsed.scheme != "https" || !isAllowed(host) || hasExtraComponents) {
         throw ProviderProbeException(strings.get(R.string.client_error_host_not_allowed_format, trimmed))
     }
     return "https://$host"
+}
+
+internal fun resolveSpeechmaticsBaseUrl(
+    customHost: String,
+    strings: ProviderStrings = ProviderStrings.JAPANESE_FALLBACK,
+): String = parseAllowedHttpsHost(customHost, SPEECHMATICS_DEFAULT_BASE_URL, strings) { host ->
+    host == SPEECHMATICS_ROOT_HOST || host.endsWith(".$SPEECHMATICS_ROOT_HOST")
+}
+
+internal fun resolveSonioxProjectBaseUrl(
+    customHost: String,
+    strings: ProviderStrings = ProviderStrings.JAPANESE_FALLBACK,
+): String = parseAllowedHttpsHost(customHost, SONIOX_MAIN_BASE_URL, strings) { host ->
+    host in SONIOX_REGION_HOST_SET
+}
+
+private fun checkSonioxHttpErrors(
+    resp: HttpResponseData,
+    apiKey: String,
+    strings: ProviderStrings,
+) {
+    if (resp.statusCode in 200..299) return
+    if (resp.statusCode == 429) {
+        checkHttpErrors(resp.statusCode, "Soniox", resp.firstHeader("Retry-After"), strings)
+    }
+    val isAuth = resp.statusCode == 401 || resp.statusCode == 403
+    val baseMessage = if (isAuth) {
+        strings.get(R.string.client_error_auth_http_format, "Soniox", resp.statusCode)
+    } else {
+        strings.get(R.string.client_error_fetch_http_format, "Soniox", resp.statusCode)
+    }
+    val detail = extractSonioxErrorDetail(resp.bodyText, apiKey)
+    val message = if (detail.isNotEmpty()) "$baseMessage — $detail" else baseMessage
+    throw ProviderProbeException(message, isAuthError = isAuth, statusCode = resp.statusCode)
+}
+
+private fun extractSonioxErrorDetail(bodyText: String, apiKey: String): String {
+    val obj = ProviderHttpSupport.tryParseObject(bodyText) ?: return ""
+    val errorType = obj.strOrNull("error_type")?.trim().orEmpty()
+    val msg = obj.strOrNull("message")?.trim().orEmpty()
+    val combined = listOf(errorType, msg).filter { it.isNotEmpty() }.joinToString(": ")
+    if (combined.isEmpty()) return ""
+    val collapsed = combined.replace(Regex("""\s+"""), " ")
+    val redactedKey = if (apiKey.length >= 4) collapsed.replace(apiKey, "[redacted]") else collapsed
+    val redacted = redactedKey.replace(SONIOX_KEY_REGEX, "[redacted]").trim()
+    return if (redacted.length > SONIOX_ERROR_DETAIL_MAX_CHARS) {
+        redacted.take(SONIOX_ERROR_DETAIL_MAX_CHARS)
+    } else {
+        redacted
+    }
 }
 
 class SonioxClient(
@@ -77,19 +141,20 @@ class SonioxClient(
 ) : ProviderClient {
     override suspend fun probe(account: ConfiguredAccount, secret: AccountSecret, nowMs: Long): ProbeResult {
         val key = requireApiKey(secret, "Soniox", strings)
-        val base = overrides.resolve("soniox", "https://api.soniox.com")
+        val projectBase = overrides.resolve("soniox", resolveSonioxProjectBaseUrl(account.customHost, strings))
+        val orgBase = overrides.resolve("soniox", SONIOX_MAIN_BASE_URL)
         val headers = mapOf("Authorization" to "Bearer $key", "Accept" to "application/json")
 
-        val balResp = ProviderHttpSupport.get(http, "$base/v1/organization/balance", headers, strings = strings)
+        val balResp = ProviderHttpSupport.get(http, "$orgBase/v1/organization/balance", headers, strings = strings)
         if (balResp.statusCode == 429) {
-            checkHttpErrors(balResp.statusCode, "Soniox", balResp.firstHeader("Retry-After"), strings)
+            checkSonioxHttpErrors(balResp, key, strings)
         }
 
         if ((balResp.statusCode == 401 || balResp.statusCode == 403) && !key.startsWith("snx_org_")) {
-            return probeProjectUsageSummary(base, headers, nowMs)
+            return probeProjectUsageSummary(projectBase, headers, nowMs, key)
         }
 
-        checkHttpErrors(balResp.statusCode, "Soniox", balResp.firstHeader("Retry-After"), strings)
+        checkSonioxHttpErrors(balResp, key, strings)
         val root = ProviderHttpSupport.tryParseObject(balResp.bodyText)
             ?: throw ProviderProbeException(strings.get(R.string.client_error_soniox_parse))
         val available = root.doubleOrNull("available_balance_usd")
@@ -124,7 +189,7 @@ class SonioxClient(
         }
 
         val monthlyResp = runCatchingCancellable {
-            ProviderHttpSupport.get(http, "$base/v1/organization/usage/monthly", headers, strings = strings)
+            ProviderHttpSupport.get(http, "$orgBase/v1/organization/usage/monthly", headers, strings = strings)
         }.getOrNull()
         if (monthlyResp != null && monthlyResp.statusCode in 200..299) {
             val monthly = ProviderHttpSupport.tryParseObject(monthlyResp.bodyText)
@@ -156,6 +221,7 @@ class SonioxClient(
         base: String,
         headers: Map<String, String>,
         nowMs: Long,
+        apiKey: String,
     ): ProbeResult {
         val (startTime, endTime) = utcMonthTimeWindow(nowMs)
         val resp = ProviderHttpSupport.get(
@@ -164,7 +230,7 @@ class SonioxClient(
             headers,
             strings = strings,
         )
-        checkHttpErrors(resp.statusCode, "Soniox", resp.firstHeader("Retry-After"), strings)
+        checkSonioxHttpErrors(resp, apiKey, strings)
         val root = ProviderHttpSupport.tryParseObject(resp.bodyText)
             ?: throw ProviderProbeException(strings.get(R.string.client_error_soniox_parse))
         val totalCost = parseUsageSummaryCostUsd(root)

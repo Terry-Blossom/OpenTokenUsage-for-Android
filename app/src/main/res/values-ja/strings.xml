@@ -91,6 +91,12 @@
     <string name="add_provider_base_url_label">ベース URL（例: https://api.example.com）</string>
     <string name="add_provider_ollama_url_label">Ollama サーバー URL</string>
     <string name="add_provider_speechmatics_host_label">リージョンホスト（任意・既定: eu1）</string>
+    <string name="add_provider_soniox_region_label">リージョン（Project API キー用）</string>
+    <string name="add_provider_soniox_region_note">Organization キー（snx_org_...）は常に US / Global（api.soniox.com）に接続します。</string>
+    <string name="add_provider_soniox_region_us">US / Global</string>
+    <string name="add_provider_soniox_region_jp">Japan</string>
+    <string name="add_provider_soniox_region_eu">EU</string>
+    <string name="add_provider_soniox_region_in">India</string>
     <string name="add_provider_host_label">ホスト名</string>
     <string name="add_provider_base_url_placeholder">https://relay.example.com（末尾 /v1 は自動除去）</string>
     <string name="add_provider_ollama_url_placeholder">https://192.168.1.100:11434（HTTPS / TLS 必須）</string>
@@ -622,7 +628,7 @@
     <string name="provider_hint_ollama">同一 LAN 内の Ollama サーバーの HTTPS URL（例: https://192.168.1.100:11434）を入力してください。Android のネットワークセキュリティ設定は LAN の平文 HTTP をブロックするため、TLS または HTTPS リバースプロキシ経由で公開してください。PC 側で OLLAMA_HOST=0.0.0.0:11434 として ollama serve を起動する必要があります。認証キーは不要です。</string>
     <string name="provider_hint_command_code">~/.commandcode/auth.json、API Key、または Session Cookie</string>
     <string name="provider_hint_cerebras">ブラウザの開発者ツールで cloud.cerebras.ai の Cookie ヘッダー（cf_clearance 込みを推奨）または authjs.session-token の値をコピーして貼り付けてください。</string>
-    <string name="provider_hint_soniox">Soniox の Organization API キー（snx_org_...）で残高と月間利用額を取得します。プロジェクトキーの場合は当月の利用サマリーにフォールバックします。</string>
+    <string name="provider_hint_soniox">Soniox の Organization API キー（snx_org_...）で残高と月間利用額を取得します（常に api.soniox.com を使用）。プロジェクトキーの場合は下のリージョン設定で当月の利用サマリーを取得します。</string>
     <string name="provider_hint_elevenlabs">ElevenLabs の API キー（xi-api-key ヘッダーで送信。制限付きキーは user_read 権限が必要）。</string>
     <string name="provider_hint_deepgram">Deepgram の API キー（billing:read スコープ、または Admin/Owner 権限が必要）。</string>
     <string name="provider_hint_speechmatics">Speechmatics の API キー。必要に応じて us1.asr.api.speechmatics.com などのリージョンホストを指定できます（既定は eu1）。</string>
