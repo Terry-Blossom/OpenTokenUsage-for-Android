@@ -45,7 +45,7 @@ class DataLayerLocalizationTest {
     private val dataKeyPrefixes = listOf(
         "http_", "client_", "auth_", "repo_", "update_",
         "format_", "account_option_", "settings_option_", "provider_hint_",
-        "credential_note_", "backup_error_", "diagnosis_",
+        "credential_note_", "backup_error_", "cred_sync_error_", "diagnosis_",
     )
 
     private class MarkerStrings : ProviderStrings {

@@ -225,6 +225,27 @@
     <string name="settings_backup_import_accounts_updated">（アカウント更新 %1$d 件）</string>
     <string name="settings_backup_import_success_format">設定をインポートしました%1$s</string>
     <string name="settings_backup_import_failed">インポートに失敗しました</string>
+    <string name="settings_cred_sync_title">暗号化認証情報の同期（.otubak）</string>
+    <string name="settings_cred_sync_description">APIキー・トークン・Cookie をパスフレーズで AES-256-GCM 暗号化した .otubak ファイルとして書き出し・読み込みできます。他の Android 端末や Windows 版 OpenTokenUsage と互換性があります。</string>
+    <string name="settings_cred_sync_export">認証情報を書き出し</string>
+    <string name="settings_cred_sync_import">認証情報を読み込み</string>
+    <string name="settings_cred_sync_export_dialog_title">認証情報を暗号化して書き出し</string>
+    <string name="settings_cred_sync_import_dialog_title">暗号化認証情報を読み込み</string>
+    <string name="settings_cred_sync_passphrase_label">パスフレーズ（8文字以上）</string>
+    <string name="settings_cred_sync_passphrase_confirm_label">パスフレーズ（確認）</string>
+    <string name="settings_cred_sync_show_passphrase">パスフレーズを表示</string>
+    <string name="settings_cred_sync_hide_passphrase">パスフレーズを隠す</string>
+    <string name="settings_cred_sync_passphrase_too_short">パスフレーズは 8 文字以上で入力してください。</string>
+    <string name="settings_cred_sync_passphrase_mismatch">パスフレーズが一致しません。</string>
+    <string name="settings_cred_sync_include_rotating">ローテーション式トークンを含める（Claude / Codex 等）</string>
+    <string name="settings_cred_sync_rotating_warning">警告: ローテーション式トークン（Claude / Codex / Kiro / Factory / Grok OAuth / Kimi / Muse / Antigravity）を複数端末で同時更新すると、片方がログアウトすることがあります。Grok/Cursor の API キー（crsr_）は常に含まれます。</string>
+    <string name="settings_cred_sync_dialog_export_confirm">保存先を選択</string>
+    <string name="settings_cred_sync_dialog_import_confirm">読み込む</string>
+    <string name="settings_cred_sync_export_success_format">書き出し %1$d 件 / スキップ %2$d 件</string>
+    <string name="settings_cred_sync_export_failed_format">認証情報の書き出しに失敗しました: %1$s</string>
+    <string name="settings_cred_sync_import_success_format">取り込み %1$d 件（新規 %2$d・更新 %3$d）/ ローテーション除外 %4$d 件</string>
+    <string name="settings_cred_sync_import_unsupported_suffix_format"> / 未対応除外 %1$d 件</string>
+    <string name="settings_cred_sync_import_failed">認証情報の読み込みに失敗しました。</string>
     <string name="settings_section_updates">アプリの更新</string>
     <string name="settings_update_check_failed">更新を確認できませんでした</string>
     <string name="settings_update_installer_failed">インストーラーを起動できませんでした</string>
@@ -658,6 +679,22 @@
     <string name="backup_error_schema_version_newer_format">このファイルは新しいバージョン (v%1$d) で作成されています。アプリを更新してから読み込んでください。</string>
     <string name="backup_error_format_error">形式エラー</string>
     <string name="backup_error_load_failed_format">設定の読み込みに失敗しました: %1$s</string>
+
+    <!-- Encrypted credential sync errors -->
+    <string name="cred_sync_error_empty_file">認証情報同期ファイルが空です。</string>
+    <string name="cred_sync_error_file_too_large">認証情報同期ファイルが上限サイズ（2 MiB）を超えています。</string>
+    <string name="cred_sync_error_passphrase_too_short">パスフレーズは 8 文字以上で入力してください。</string>
+    <string name="cred_sync_error_invalid_json">認証情報同期ファイルの JSON 形式が正しくありません。</string>
+    <string name="cred_sync_error_invalid_format">このファイルは OpenTokenUsage の認証情報同期ファイルではありません。</string>
+    <string name="cred_sync_error_unsupported_version_format">このファイルは新しい形式バージョン (v%1$d) で作成されています。アプリを更新してから読み込んでください。</string>
+    <string name="cred_sync_error_invalid_version">認証情報同期ファイルのバージョン情報が不正です。</string>
+    <string name="cred_sync_error_unsupported_kdf">未対応の鍵導出方式です。</string>
+    <string name="cred_sync_error_invalid_iterations">鍵導出の反復回数が許容範囲外です。</string>
+    <string name="cred_sync_error_unsupported_cipher">未対応の暗号化方式です。</string>
+    <string name="cred_sync_error_invalid_encoding">暗号化データが破損しているか、形式が不正です。</string>
+    <string name="cred_sync_error_decrypt_failed">復号に失敗しました。パスフレーズを確認するか、ファイルが破損・改ざんされていないか確認してください。</string>
+    <string name="cred_sync_error_payload_invalid">復号された認証情報データの形式が正しくありません。</string>
+    <string name="cred_sync_error_encrypt_failed">認証情報の暗号化に失敗しました。</string>
 
     <!-- Fetch failure diagnosis -->
     <string name="diagnosis_service_outage">サービス側の障害の可能性</string>

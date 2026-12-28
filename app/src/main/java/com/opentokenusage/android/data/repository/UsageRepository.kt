@@ -22,6 +22,7 @@ import com.opentokenusage.android.data.storage.RateLimitGateStore
 import com.opentokenusage.android.data.update.AppUpdater
 import com.opentokenusage.android.data.update.AvailableUpdate
 import com.opentokenusage.android.domain.logic.BackgroundRefreshPolicy
+import com.opentokenusage.android.domain.logic.CredentialSyncCodec
 import com.opentokenusage.android.domain.logic.SettingsBackupCodec
 import com.opentokenusage.android.domain.logic.SmartRefreshPolicy
 import com.opentokenusage.android.domain.logic.SmartRefreshState
@@ -30,6 +31,8 @@ import com.opentokenusage.android.domain.logic.UsageDisplayFormatter
 import com.opentokenusage.android.domain.model.AccountSecret
 import com.opentokenusage.android.domain.model.AppSettings
 import com.opentokenusage.android.domain.model.ConfiguredAccount
+import com.opentokenusage.android.domain.model.CredentialSyncExportResult
+import com.opentokenusage.android.domain.model.CredentialSyncImportSummary
 import com.opentokenusage.android.domain.model.CustomBalanceConfig
 import com.opentokenusage.android.domain.model.MetricLine
 import com.opentokenusage.android.domain.model.MiniMaxRegion
@@ -374,6 +377,61 @@ class UsageRepository(
         UsageRefreshScheduler.syncSchedule(
             context = context,
             settings = merged.settings,
+            hasAccounts = merged.accounts.isNotEmpty(),
+        )
+        updateWidgets()
+        return Result.success(merged.summary)
+    }
+
+    /** Exports configured credentials as a passphrase-encrypted `.otubak` v1 envelope JSON. */
+    suspend fun exportCredentialSyncFile(
+        passphrase: String,
+        includeRotatingTokens: Boolean,
+    ): Result<CredentialSyncExportResult> {
+        initialize()
+        val currentAccounts = _accounts.value
+        val secretsByAccountId = buildMap {
+            for (account in currentAccounts) {
+                secretsStore.getSecret(account.id)?.let { put(account.id, it) }
+            }
+        }
+        return CredentialSyncCodec.exportEncryptedJson(
+            accounts = currentAccounts,
+            secretsByAccountId = secretsByAccountId,
+            passphrase = passphrase,
+            includeRotatingTokens = includeRotatingTokens,
+            strings = strings,
+        )
+    }
+
+    /** Decrypts and merges credentials from a `.otubak` v1 envelope JSON into local storage. */
+    suspend fun importCredentialSyncFile(
+        rawText: String,
+        passphrase: String,
+        includeRotatingTokens: Boolean,
+    ): Result<CredentialSyncImportSummary> {
+        initialize()
+        val payload = CredentialSyncCodec.decryptPayload(
+            rawText = rawText,
+            passphrase = passphrase,
+            strings = strings,
+        ).getOrElse { return Result.failure(it) }
+        val merged = CredentialSyncCodec.mergeCredentials(
+            currentAccounts = _accounts.value,
+            payload = payload,
+            includeRotatingTokens = includeRotatingTokens,
+        )
+        for ((accountId, secret) in merged.secretsToSave) {
+            secretsStore.saveSecret(accountId, secret)
+            gateStore.clear(accountId)
+            notificationHelper.cancelAuthRequiredNotification(accountId)
+            smartRefreshStates.remove(accountId)
+        }
+        _accounts.value = merged.accounts
+        stores.saveAccounts(merged.accounts)
+        UsageRefreshScheduler.syncSchedule(
+            context = context,
+            settings = _settings.value,
             hasAccounts = merged.accounts.isNotEmpty(),
         )
         updateWidgets()
