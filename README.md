@@ -56,6 +56,11 @@ Android companion app and home-screen widgets inspired by [PowerUserZ/OpenTokenU
 | ElevenLabs | API key (`xi-api-key`) | Monthly character usage & reset time (Voice AI) |
 | Deepgram | API key (`Authorization: Token`) | Summed project balances across up to 5 projects (Voice AI) |
 | Speechmatics | API key (`Authorization: Bearer`) | Monthly usage hours & job count; optional region host (`eu1` default, Voice AI) |
+| Groq | API key (`gsk_...`) | RPD/TPM via rate-limit headers (1 minimal 1-token chat request per refresh) |
+| SambaNova | API key | RPD/TPM via rate-limit headers (1 minimal 1-token chat request per refresh) |
+| SiliconFlow | API key | Global (`.com`, `$`) / China (`.cn`, `¥`) auto-detection; balance & status |
+| OpenAI API | Admin API key (`sk-admin-...`) | Organization monthly cost (separate from Codex OAuth) |
+| Anthropic API | Admin API key (`sk-ant-admin-...`) | Organization monthly cost report (separate from Claude OAuth) |
 
 > Note: Desktop-only providers that read local PC files rather than an HTTP API (such as JetBrains AI Assistant's `AIAssistantQuotaManager2.xml` and Qwen Code's local `~/.qwen/usage/*.jsonl` ledger) are not supported on Android.
 

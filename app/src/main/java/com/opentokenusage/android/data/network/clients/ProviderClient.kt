@@ -132,6 +132,11 @@ class ProviderClientRegistry(
         ProviderId.ELEVENLABS.id to ElevenLabsClient(httpClient, overrides, strings = strings),
         ProviderId.DEEPGRAM.id to DeepgramClient(httpClient, overrides, strings = strings),
         ProviderId.SPEECHMATICS.id to SpeechmaticsClient(httpClient, overrides, strings = strings),
+        ProviderId.GROQ.id to GroqClient(httpClient, overrides, strings = strings),
+        ProviderId.SAMBANOVA.id to SambaNovaClient(httpClient, overrides, strings = strings),
+        ProviderId.SILICONFLOW.id to SiliconFlowClient(httpClient, overrides, strings = strings),
+        ProviderId.OPENAI_API.id to OpenAiApiClient(httpClient, overrides, strings = strings),
+        ProviderId.ANTHROPIC_API.id to AnthropicApiClient(httpClient, overrides, strings = strings),
         ProviderId.ANTIGRAVITY.id to AntigravityClient(
             httpClient,
             overrides,
