@@ -56,6 +56,11 @@
 | ElevenLabs | API キー（`xi-api-key`） | 月間文字数使用量・リセット日時（音声AI） |
 | Deepgram | API キー（`Authorization: Token`） | プロジェクト残高の合算（最大 5 件・音声AI） |
 | Speechmatics | API キー（`Authorization: Bearer`） | 当月利用時間・ジョブ数、リージョンホスト指定可（既定 `eu1`・音声AI） |
+| Groq | API キー（`gsk_...`） | レート制限ヘッダー経由で RPD/TPM（更新ごとに最小 1 トークン送信） |
+| SambaNova | API キー | レート制限ヘッダー経由で RPD/TPM（更新ごとに最小 1 トークン送信） |
+| SiliconFlow | API キー | グローバル (`.com`, `$`) / 中国 (`.cn`, `¥`) 自動判定・残高・ステータス |
+| OpenAI API | Admin API キー（`sk-admin-...`） | 組織の今月の利用額（Codex OAuth とは別） |
+| Anthropic API | Admin API キー（`sk-ant-admin-...`） | 組織の今月の利用額レポート（Claude OAuth とは別） |
 
 > 補足: PC 上のローカルファイルに依存し HTTP API を持たないプロバイダー（JetBrains AI Assistant の `AIAssistantQuotaManager2.xml`、Qwen Code の `~/.qwen/usage/*.jsonl` ローカル台帳など）は Android 版では非対応です。
 

@@ -136,6 +136,11 @@ object CredentialInputParser {
             ProviderId.ELEVENLABS,
             ProviderId.DEEPGRAM,
             ProviderId.SPEECHMATICS,
+            ProviderId.GROQ,
+            ProviderId.SAMBANOVA,
+            ProviderId.SILICONFLOW,
+            ProviderId.OPENAI_API,
+            ProviderId.ANTHROPIC_API,
         )
 
         if (providerId == ProviderId.ANTIGRAVITY && raw.startsWith("1//")) {

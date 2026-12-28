@@ -411,6 +411,11 @@
     <string name="client_error_deepgram_parse">Failed to parse the Deepgram response</string>
     <string name="client_error_deepgram_no_project">No Deepgram project found for this API key</string>
     <string name="client_error_speechmatics_parse">Failed to parse the Speechmatics response</string>
+    <string name="client_error_models_parse_format">Failed to parse the %1$s models response</string>
+    <string name="client_error_rate_limit_headers_missing_format">Rate limit headers are missing in the %1$s response</string>
+    <string name="client_error_siliconflow_parse">Failed to parse the SiliconFlow response</string>
+    <string name="client_error_openai_api_parse">Failed to parse the OpenAI API response</string>
+    <string name="client_error_anthropic_api_parse">Failed to parse the Anthropic API response</string>
     <string name="client_error_github_token_missing">GitHub token is not set</string>
     <string name="client_error_host_not_allowed_format">Host not allowed: %1$s</string>
     <string name="client_error_github_token_invalid">GitHub token is invalid or missing Copilot permission</string>
@@ -654,6 +659,11 @@
     <string name="provider_hint_elevenlabs">ElevenLabs API key (sent via xi-api-key header; restricted keys require user_read permission).</string>
     <string name="provider_hint_deepgram">Deepgram API key (requires billing:read scope, or Admin/Owner role).</string>
     <string name="provider_hint_speechmatics">Speechmatics API key. Optionally set a region host such as us1.asr.api.speechmatics.com (defaults to eu1).</string>
+    <string name="provider_hint_groq">Groq API key (gsk_...). Each refresh sends 1 minimal 1-token chat request to read rate-limit headers (RPD/TPM).</string>
+    <string name="provider_hint_sambanova">SambaNova API key. Each refresh sends 1 minimal 1-token chat request to read rate-limit headers (RPD/TPM).</string>
+    <string name="provider_hint_siliconflow">SiliconFlow API key. Automatically detects Global (.com, USD) and China (.cn, CNY) endpoints.</string>
+    <string name="provider_hint_openai_api">OpenAI Admin API key (sk-admin-...). Requires organization cost API access (separate from Codex OAuth).</string>
+    <string name="provider_hint_anthropic_api">Anthropic Admin API key (sk-ant-admin-...). Requires organization cost report access (separate from Claude OAuth).</string>
 
     <!-- Credential input detected notes -->
     <string name="credential_note_devin_toml">Extracted Devin credentials from TOML</string>

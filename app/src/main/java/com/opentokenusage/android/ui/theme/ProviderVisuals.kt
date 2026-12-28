@@ -9,6 +9,7 @@ object ProviderVisuals {
     @DrawableRes
     fun iconRes(providerId: String): Int = when (providerId.lowercase()) {
         "amp" -> R.drawable.ic_provider_amp
+        "anthropic-api" -> R.drawable.ic_provider_anthropic_api
         "antigravity" -> R.drawable.ic_provider_antigravity
         "cerebras" -> R.drawable.ic_provider_cerebras
         "claude" -> R.drawable.ic_provider_claude
@@ -24,15 +25,19 @@ object ProviderVisuals {
         "elevenlabs" -> R.drawable.ic_provider_elevenlabs
         "factory" -> R.drawable.ic_provider_factory
         "grok" -> R.drawable.ic_provider_grok
+        "groq" -> R.drawable.ic_provider_groq
         "kilo" -> R.drawable.ic_provider_kilo
         "kimi", "kimi-api" -> R.drawable.ic_provider_kimi
         "kiro" -> R.drawable.ic_provider_kiro
         "minimax" -> R.drawable.ic_provider_minimax
         "muse" -> R.drawable.ic_provider_muse
         "ollama" -> R.drawable.ic_provider_ollama
+        "openai-api" -> R.drawable.ic_provider_openai_api
         "opencode-go" -> R.drawable.ic_provider_opencode_go
         "openkodo" -> R.drawable.ic_provider_openkodo
         "openrouter" -> R.drawable.ic_provider_openrouter
+        "sambanova" -> R.drawable.ic_provider_sambanova
+        "siliconflow" -> R.drawable.ic_provider_siliconflow
         "soniox" -> R.drawable.ic_provider_soniox
         "speechmatics" -> R.drawable.ic_provider_speechmatics
         "synthetic" -> R.drawable.ic_provider_synthetic

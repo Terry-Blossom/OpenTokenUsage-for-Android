@@ -410,6 +410,11 @@
     <string name="client_error_deepgram_parse">Deepgram のレスポンス解析に失敗</string>
     <string name="client_error_deepgram_no_project">この API キーに紐づく Deepgram プロジェクトが見つかりません</string>
     <string name="client_error_speechmatics_parse">Speechmatics のレスポンス解析に失敗</string>
+    <string name="client_error_models_parse_format">%1$s のモデル一覧レスポンス解析に失敗</string>
+    <string name="client_error_rate_limit_headers_missing_format">%1$s のレスポンスにレート制限ヘッダーが見つかりません</string>
+    <string name="client_error_siliconflow_parse">SiliconFlow のレスポンス解析に失敗</string>
+    <string name="client_error_openai_api_parse">OpenAI API のレスポンス解析に失敗</string>
+    <string name="client_error_anthropic_api_parse">Anthropic API のレスポンス解析に失敗</string>
     <string name="client_error_github_token_missing">GitHub トークンが未設定です</string>
     <string name="client_error_host_not_allowed_format">許可されないホストです: %1$s</string>
     <string name="client_error_github_token_invalid">GitHub トークンが無効、または Copilot 権限が不足しています</string>
@@ -653,6 +658,11 @@
     <string name="provider_hint_elevenlabs">ElevenLabs の API キー（xi-api-key ヘッダーで送信。制限付きキーは user_read 権限が必要）。</string>
     <string name="provider_hint_deepgram">Deepgram の API キー（billing:read スコープ、または Admin/Owner 権限が必要）。</string>
     <string name="provider_hint_speechmatics">Speechmatics の API キー。必要に応じて us1.asr.api.speechmatics.com などのリージョンホストを指定できます（既定は eu1）。</string>
+    <string name="provider_hint_groq">Groq の API キー（gsk_...）。更新ごとにレート制限ヘッダー（RPD/TPM）取得のため最小の 1 トークンチャットリクエストを 1 回送信します。</string>
+    <string name="provider_hint_sambanova">SambaNova の API キー。更新ごとにレート制限ヘッダー（RPD/TPM）取得のため最小の 1 トークンチャットリクエストを 1 回送信します。</string>
+    <string name="provider_hint_siliconflow">SiliconFlow の API キー。グローバル (.com / USD) と中国 (.cn / CNY) を自動判定します。</string>
+    <string name="provider_hint_openai_api">OpenAI の Admin API キー（sk-admin-...）。組織のコスト API アクセス権限が必要です（Codex OAuth とは別）。</string>
+    <string name="provider_hint_anthropic_api">Anthropic の Admin API キー（sk-ant-admin-...）。組織のコストレポート権限が必要です（Claude OAuth とは別）。</string>
 
     <!-- Credential input detected notes -->
     <string name="credential_note_devin_toml">TOML から Devin credentials を抽出しました</string>

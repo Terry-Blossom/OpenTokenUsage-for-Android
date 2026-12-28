@@ -128,7 +128,7 @@ class Issue24UiIntegrationTest {
     @Test
     fun readmesListEveryProviderIdIncludingVoiceAiProviders() {
         val expectedNames = ProviderId.entries.map { it.displayName }
-        assertEquals(30, expectedNames.size)
+        assertEquals(35, expectedNames.size)
         assertTrue(expectedNames.contains("OpenKodo"))
         assertTrue(expectedNames.contains("Command Code"))
         assertTrue(expectedNames.contains("Cerebras"))
@@ -136,6 +136,11 @@ class Issue24UiIntegrationTest {
         assertTrue(expectedNames.contains("ElevenLabs"))
         assertTrue(expectedNames.contains("Deepgram"))
         assertTrue(expectedNames.contains("Speechmatics"))
+        assertTrue(expectedNames.contains("Groq"))
+        assertTrue(expectedNames.contains("SambaNova"))
+        assertTrue(expectedNames.contains("SiliconFlow"))
+        assertTrue(expectedNames.contains("OpenAI API"))
+        assertTrue(expectedNames.contains("Anthropic API"))
 
         for ((path, heading) in listOf(
             "README.md" to "## Supported Providers",
@@ -149,7 +154,7 @@ class Issue24UiIntegrationTest {
                 .filter { it.startsWith("|") }
                 .drop(2) // header + separator
                 .filter { it.isNotEmpty() }
-            assertEquals("$path should list 30 providers", 30, rows.size)
+            assertEquals("$path should list 35 providers", 35, rows.size)
             val table = rows.joinToString("\n")
             for (name in expectedNames) {
                 assertTrue("$path is missing provider '$name'", table.contains("| $name |"))
@@ -161,6 +166,11 @@ class Issue24UiIntegrationTest {
             assertTrue("$path is missing ElevenLabs", table.contains("| ElevenLabs |"))
             assertTrue("$path is missing Deepgram", table.contains("| Deepgram |"))
             assertTrue("$path is missing Speechmatics", table.contains("| Speechmatics |"))
+            assertTrue("$path is missing Groq", table.contains("| Groq |"))
+            assertTrue("$path is missing SambaNova", table.contains("| SambaNova |"))
+            assertTrue("$path is missing SiliconFlow", table.contains("| SiliconFlow |"))
+            assertTrue("$path is missing OpenAI API", table.contains("| OpenAI API |"))
+            assertTrue("$path is missing Anthropic API", table.contains("| Anthropic API |"))
         }
     }
 }
