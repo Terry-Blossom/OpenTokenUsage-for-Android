@@ -226,6 +226,27 @@
     <string name="settings_backup_import_accounts_updated"> (accounts updated: %1$d)</string>
     <string name="settings_backup_import_success_format">Settings imported%1$s</string>
     <string name="settings_backup_import_failed">Import failed</string>
+    <string name="settings_cred_sync_title">Encrypted credential sync (.otubak)</string>
+    <string name="settings_cred_sync_description">Exports and imports API keys, tokens, and cookies in an AES-256-GCM passphrase-encrypted .otubak file compatible with other Android devices and Windows OpenTokenUsage.</string>
+    <string name="settings_cred_sync_export">Export credentials</string>
+    <string name="settings_cred_sync_import">Import credentials</string>
+    <string name="settings_cred_sync_export_dialog_title">Export encrypted credentials</string>
+    <string name="settings_cred_sync_import_dialog_title">Import encrypted credentials</string>
+    <string name="settings_cred_sync_passphrase_label">Passphrase (8+ chars)</string>
+    <string name="settings_cred_sync_passphrase_confirm_label">Confirm passphrase</string>
+    <string name="settings_cred_sync_show_passphrase">Show passphrase</string>
+    <string name="settings_cred_sync_hide_passphrase">Hide passphrase</string>
+    <string name="settings_cred_sync_passphrase_too_short">Passphrase must be at least 8 characters.</string>
+    <string name="settings_cred_sync_passphrase_mismatch">Passphrases do not match.</string>
+    <string name="settings_cred_sync_include_rotating">Include rotating tokens (Claude, Codex, etc.)</string>
+    <string name="settings_cred_sync_rotating_warning">Warning: Refreshing rotating tokens (Claude, Codex, Kiro, Factory, Grok OAuth, Kimi, Muse, Antigravity) on multiple devices may log out one of them. Grok/Cursor API keys (crsr_) are always included.</string>
+    <string name="settings_cred_sync_dialog_export_confirm">Choose file</string>
+    <string name="settings_cred_sync_dialog_import_confirm">Import</string>
+    <string name="settings_cred_sync_export_success_format">Exported %1$d credentials (skipped %2$d rotating).</string>
+    <string name="settings_cred_sync_export_failed_format">Credential export failed: %1$s</string>
+    <string name="settings_cred_sync_import_success_format">Imported %1$d credentials (added %2$d, updated %3$d) / skipped rotating %4$d.</string>
+    <string name="settings_cred_sync_import_unsupported_suffix_format"> / unsupported skipped %1$d</string>
+    <string name="settings_cred_sync_import_failed">Credential import failed.</string>
     <string name="settings_section_updates">App updates</string>
     <string name="settings_update_check_failed">Could not check for updates</string>
     <string name="settings_update_installer_failed">Could not launch the installer</string>
@@ -659,6 +680,22 @@
     <string name="backup_error_schema_version_newer_format">This file was created with a newer version (v%1$d). Update the app before importing.</string>
     <string name="backup_error_format_error">format error</string>
     <string name="backup_error_load_failed_format">Failed to load settings: %1$s</string>
+
+    <!-- Encrypted credential sync errors -->
+    <string name="cred_sync_error_empty_file">The credential sync file is empty.</string>
+    <string name="cred_sync_error_file_too_large">The credential sync file exceeds the 2 MiB size limit.</string>
+    <string name="cred_sync_error_passphrase_too_short">Passphrase must be at least 8 characters.</string>
+    <string name="cred_sync_error_invalid_json">The credential sync file format is invalid.</string>
+    <string name="cred_sync_error_invalid_format">This file is not an OpenTokenUsage credential sync file.</string>
+    <string name="cred_sync_error_unsupported_version_format">This file was created with a newer format version (v%1$d). Update the app before importing.</string>
+    <string name="cred_sync_error_invalid_version">Invalid credential sync format version.</string>
+    <string name="cred_sync_error_unsupported_kdf">Unsupported key derivation algorithm.</string>
+    <string name="cred_sync_error_invalid_iterations">Invalid key derivation iteration count.</string>
+    <string name="cred_sync_error_unsupported_cipher">Unsupported encryption algorithm.</string>
+    <string name="cred_sync_error_invalid_encoding">The encrypted file data is corrupted or truncated.</string>
+    <string name="cred_sync_error_decrypt_failed">Decryption failed. Check your passphrase and make sure the file has not been modified.</string>
+    <string name="cred_sync_error_payload_invalid">The decrypted credential data is invalid.</string>
+    <string name="cred_sync_error_encrypt_failed">Failed to encrypt credential data.</string>
 
     <!-- Fetch failure diagnosis -->
     <string name="diagnosis_service_outage">Possible service-side outage</string>
