@@ -359,7 +359,7 @@ internal val JAPANESE_FALLBACK_TEMPLATES: Map<Int, String> = mapOf(
     R.string.provider_hint_command_code to "~/.commandcode/auth.json、API Key、または Session Cookie",
     R.string.provider_hint_cerebras to "ブラウザの開発者ツールで cloud.cerebras.ai の Cookie ヘッダー（cf_clearance 込みを推奨）または authjs.session-token の値をコピーして貼り付けてください。",
     R.string.provider_hint_opendesign to "open-design.ai の Control Key（vela_ctrl_...）、Cookie ヘッダー、または __Secure-better-auth.session_token の値を貼り付けてください。",
-    R.string.provider_hint_soniox to "Soniox の Organization API キー（snx_org_...）で残高と月間利用額を取得します（常に api.soniox.com を使用）。プロジェクトキーの場合は下のリージョン設定で当月の利用サマリーを取得します。",
+    R.string.provider_hint_soniox to "残高表示には Organization API キー（snx_org_...）が必要です（常に api.soniox.com を使用し、残高と月間利用額を取得）。Project キーは当月の利用額のみ表示します（下のリージョン設定を使用）。",
     R.string.provider_hint_elevenlabs to "ElevenLabs の API キー（xi-api-key ヘッダーで送信。制限付きキーは user_read 権限が必要）。",
     R.string.provider_hint_deepgram to "Deepgram の API キー（billing:read スコープ、または Admin/Owner 権限が必要）。",
     R.string.provider_hint_speechmatics to "Speechmatics の API キー。必要に応じて us1.asr.api.speechmatics.com などのリージョンホストを指定できます（既定は eu1）。",
