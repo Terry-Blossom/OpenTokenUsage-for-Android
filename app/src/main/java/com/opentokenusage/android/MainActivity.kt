@@ -61,6 +61,7 @@ class MainActivity : ComponentActivity() {
         val container = (application as OpenTokenUsageApp).container
         val repo = container.repository
         val antigravityOAuth = container.antigravityOAuthCoordinator
+        val openDesignDeviceAuth = container.openDesignDeviceAuthCoordinator
 
         setContent {
             val navController = rememberNavController()
@@ -208,6 +209,7 @@ class MainActivity : ComponentActivity() {
                                 editingAccount = editingAccount,
                                 initialSecret = loadedSecret,
                                 antigravityOAuth = antigravityOAuth,
+                                openDesignDeviceAuth = openDesignDeviceAuth,
                                 antigravityOAuthSettings = antigravityOAuthSettings,
                                 onSaveAntigravityOAuthSettings = { id, secret ->
                                     container.antigravityOAuthSettings.save(id, secret, container.providerStrings)

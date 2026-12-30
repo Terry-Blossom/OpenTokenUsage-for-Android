@@ -172,6 +172,16 @@
     <string name="add_provider_oauth_settings_save">Save OAuth settings</string>
     <string name="add_provider_oauth_redirect_uri_note_format">Google OAuth redirect URI: %1$s</string>
     <string name="add_provider_oauth_callback_placeholder">http://localhost:51121/oauth-callback?code=...</string>
+    <string name="add_provider_opendesign_login_title">Sign in with a browser</string>
+    <string name="add_provider_opendesign_login_subtitle_default">Sign in on open-design.ai in your browser to link your account automatically.</string>
+    <string name="add_provider_opendesign_login_subtitle_starting">Preparing browser sign-in...</string>
+    <string name="add_provider_opendesign_login_subtitle_waiting">Approve sign-in in your browser and confirm that the code below matches.</string>
+    <string name="add_provider_opendesign_login_code_label">Verification code</string>
+    <string name="add_provider_opendesign_login_security_note">Stores an OpenDesign Control Key (vela_ctrl_...) only. The inference key (sk-amr-...) is discarded. OpenDesign\'s web UI does not currently let you revoke individual keys.</string>
+    <string name="add_provider_opendesign_login_start">Sign in with browser</string>
+    <string name="add_provider_opendesign_login_relogin">Sign in with browser again</string>
+    <string name="add_provider_opendesign_login_starting">Starting...</string>
+    <string name="add_provider_opendesign_login_completing">Saving account...</string>
 
     <!-- Settings screen -->
     <string name="settings_title">Settings</string>
@@ -548,6 +558,16 @@
     <string name="auth_error_google_token_fetch_failed">Failed to obtain the Google token.</string>
     <string name="auth_error_no_browser">No compatible browser found</string>
     <string name="auth_error_open_browser_format">Could not open the browser: %1$s</string>
+    <string name="auth_error_opendesign_start_failed">Could not start OpenDesign sign-in.</string>
+    <string name="auth_error_opendesign_start_http_format">Could not start OpenDesign sign-in (HTTP %1$d)</string>
+    <string name="auth_error_opendesign_start_invalid">Invalid OpenDesign sign-in response.</string>
+    <string name="auth_error_opendesign_poll_failed">Could not verify OpenDesign sign-in status.</string>
+    <string name="auth_error_opendesign_poll_http_format">Could not verify OpenDesign sign-in status (HTTP %1$d)</string>
+    <string name="auth_error_opendesign_poll_invalid">Invalid OpenDesign approval response.</string>
+    <string name="auth_error_opendesign_denied">OpenDesign sign-in was cancelled or denied.</string>
+    <string name="auth_error_opendesign_expired">OpenDesign sign-in timed out. Please try again.</string>
+    <string name="auth_error_opendesign_invalid_control_key">OpenDesign did not return a valid Control Key.</string>
+    <string name="auth_error_opendesign_disallowed_url">Refused to open an unapproved sign-in URL.</string>
     <string name="auth_callback_title_success">Authentication complete</string>
     <string name="auth_callback_title_denied">Authentication rejected</string>
     <string name="auth_callback_title_aborted">Authentication interrupted</string>

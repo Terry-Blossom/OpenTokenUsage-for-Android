@@ -5,6 +5,8 @@ import com.opentokenusage.android.data.auth.AntigravityOAuthClient
 import com.opentokenusage.android.data.auth.AntigravityOAuthConfig
 import com.opentokenusage.android.data.auth.AntigravityOAuthCoordinator
 import com.opentokenusage.android.data.auth.AntigravityOAuthSettingsStore
+import com.opentokenusage.android.data.auth.OpenDesignDeviceAuthClient
+import com.opentokenusage.android.data.auth.OpenDesignDeviceAuthCoordinator
 import com.opentokenusage.android.data.network.ProviderHttpSupport
 import com.opentokenusage.android.data.network.ProviderStatusClient
 import com.opentokenusage.android.data.network.ProviderStrings
@@ -59,6 +61,19 @@ class AppContainer(application: Application) {
     }
     val antigravityOAuthCoordinator by lazy {
         AntigravityOAuthCoordinator(application, antigravityOAuthClient, strings = providerStrings)
+    }
+    val openDesignDeviceAuthClient by lazy {
+        OpenDesignDeviceAuthClient(
+            http = httpClient,
+            strings = providerStrings,
+        )
+    }
+    val openDesignDeviceAuthCoordinator by lazy {
+        OpenDesignDeviceAuthCoordinator(
+            authClient = openDesignDeviceAuthClient,
+            cliVersion = BuildConfig.VERSION_NAME,
+            strings = providerStrings,
+        )
     }
 
     val providerStatusClient by lazy { ProviderStatusClient(httpClient) }

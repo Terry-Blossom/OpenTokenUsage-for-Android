@@ -1,9 +1,6 @@
 package com.opentokenusage.android.data.auth
 
 import android.content.Context
-import android.content.Intent
-import android.net.Uri
-import android.os.Bundle
 import com.opentokenusage.android.R
 import com.opentokenusage.android.data.network.ProviderStrings
 import com.opentokenusage.android.data.network.runCatchingCancellable
@@ -215,14 +212,7 @@ class AntigravityOAuthCoordinator(
     }
 
     private fun openBrowser(context: Context, url: String) {
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
-            // Hint Custom Tabs support when available without requiring androidx.browser dependency.
-            putExtra("android.support.customtabs.extra.SESSION", null as Bundle?)
-            if (context !is android.app.Activity) {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-        }
-        runCatching { context.startActivity(intent) }.onFailure { err ->
+        BrowserLauncher.open(context, url).onFailure { err ->
             stopActiveWait()
             _state.value = AntigravityOAuthUiState.Error(
                 strings.get(
