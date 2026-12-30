@@ -3,6 +3,7 @@ package com.opentokenusage.android
 import com.opentokenusage.android.data.network.ProviderProbeException
 import com.opentokenusage.android.data.network.clients.AnthropicApiClient
 import com.opentokenusage.android.data.network.clients.GroqClient
+import com.opentokenusage.android.data.network.clients.MAX_COST_REPORT_PAGES
 import com.opentokenusage.android.data.network.clients.OpenAiApiClient
 import com.opentokenusage.android.data.network.clients.ProviderClientRegistry
 import com.opentokenusage.android.data.network.clients.ProviderEndpointOverrides
@@ -14,6 +15,7 @@ import com.opentokenusage.android.domain.model.AccountSecret
 import com.opentokenusage.android.domain.model.ConfiguredAccount
 import com.opentokenusage.android.domain.model.MetricFormat
 import com.opentokenusage.android.domain.model.MetricLine
+import com.opentokenusage.android.domain.model.MiniMaxRegion
 import com.opentokenusage.android.domain.model.ProviderAuthMode
 import com.opentokenusage.android.domain.model.ProviderId
 import com.opentokenusage.android.ui.theme.ProviderVisuals
@@ -102,6 +104,9 @@ class MajorApiProvidersTest {
             assertEquals("", parsed.secret.accessToken)
         }
         assertEquals(36, ProviderId.entries.size)
+        assertTrue(ProviderId.MINIMAX.supportsRegion)
+        assertTrue(ProviderId.SILICONFLOW.supportsRegion)
+        assertFalse(ProviderId.OPENAI_API.supportsRegion)
     }
 
     @Test
@@ -257,7 +262,7 @@ class MajorApiProvidersTest {
     }
 
     @Test
-    fun siliconFlowParsesGlobalUsdAndFallsBackToCnOn401() = runTest {
+    fun siliconFlowUsesSelectedRegionEndpointOnlyWithoutCrossDomainFallback() = runTest {
         val dualOverrides = ProviderEndpointOverrides(
             mapOf(
                 "siliconflow-global" to baseUrl(server),
@@ -265,9 +270,10 @@ class MajorApiProvidersTest {
             ),
         )
         val client = SiliconFlowClient(http, dualOverrides)
-        val account = ConfiguredAccount("sf1", ProviderId.SILICONFLOW.id)
+        val globalAccount = ConfiguredAccount("sf-global", ProviderId.SILICONFLOW.id, region = MiniMaxRegion.GLOBAL)
+        val cnAccount = ConfiguredAccount("sf-cn", ProviderId.SILICONFLOW.id, region = MiniMaxRegion.CN)
 
-        // Global .com success
+        // Global .com success: only the .com endpoint is called.
         server.enqueue(
             MockResponse().setResponseCode(200).setBody(
                 """
@@ -282,7 +288,7 @@ class MajorApiProvidersTest {
                 """.trimIndent(),
             ),
         )
-        val globalResult = client.probe(account, AccountSecret(apiKey = "sf-global"), fixedNowMs)
+        val globalResult = client.probe(globalAccount, AccountSecret(apiKey = "sf-global"), fixedNowMs)
         assertEquals("Global", globalResult.plan)
         assertEquals("/v1/user/info", server.takeRequest().path)
         assertEquals("$12.50", (globalResult.lines[0] as MetricLine.Text).value)
@@ -290,43 +296,79 @@ class MajorApiProvidersTest {
         assertEquals("$10.00", (globalResult.lines[1] as MetricLine.Text).value)
         assertEquals("$2.50", (globalResult.lines[2] as MetricLine.Text).value)
         assertEquals("normal", (globalResult.lines[3] as MetricLine.Text).value)
+        assertEquals(0, cnServer.requestCount)
 
-        // 401 on .com -> fallback to .cn (CNY ¥)
-        server.enqueue(MockResponse().setResponseCode(401))
+        // CN account sends only to .cn even when .com would accept the key.
+        val globalRequestsBeforeCn = server.requestCount
         cnServer.enqueue(
             MockResponse().setResponseCode(200).setBody(
                 """{"data":{"totalBalance":88.4,"chargeBalance":80.0,"balance":8.4,"status":"active"}}""",
             ),
         )
-        val cnResult = client.probe(account, AccountSecret(apiKey = "sf-cn"), fixedNowMs)
+        val cnResult = client.probe(cnAccount, AccountSecret(apiKey = "sf-cn"), fixedNowMs)
         assertEquals("CN", cnResult.plan)
-        assertEquals("/v1/user/info", server.takeRequest().path)
         assertEquals("/v1/user/info", cnServer.takeRequest().path)
         assertEquals("¥88.40", (cnResult.lines[0] as MetricLine.Text).value)
         assertEquals("¥80.00", (cnResult.lines[1] as MetricLine.Text).value)
         assertEquals("¥8.40", (cnResult.lines[2] as MetricLine.Text).value)
         assertEquals("active", (cnResult.lines[3] as MetricLine.Text).value)
+        assertEquals(globalRequestsBeforeCn, server.requestCount)
+
+        // 401 on .cn must not fall back to .com.
+        val cnRequestsBefore401 = cnServer.requestCount
+        cnServer.enqueue(MockResponse().setResponseCode(401))
+        try {
+            client.probe(cnAccount, AccountSecret(apiKey = "bad-cn"), fixedNowMs)
+            fail("Expected auth error on .cn")
+        } catch (e: ProviderProbeException) {
+            assertTrue(e.isAuthError)
+            assertEquals(401, e.statusCode)
+        }
+        assertEquals(cnRequestsBefore401 + 1, cnServer.requestCount)
+        assertEquals(globalRequestsBeforeCn, server.requestCount)
+
+        // 401 on .com must not fall back to .cn.
+        val cnRequestsBeforeGlobal401 = cnServer.requestCount
+        val globalRequestsBefore401 = server.requestCount
+        server.enqueue(MockResponse().setResponseCode(401))
+        try {
+            client.probe(globalAccount, AccountSecret(apiKey = "bad-global"), fixedNowMs)
+            fail("Expected auth error on .com")
+        } catch (e: ProviderProbeException) {
+            assertTrue(e.isAuthError)
+            assertEquals(401, e.statusCode)
+        }
+        assertEquals(globalRequestsBefore401 + 1, server.requestCount)
+        assertEquals(cnRequestsBeforeGlobal401, cnServer.requestCount)
 
         // Parse error on .com
         server.enqueue(MockResponse().setResponseCode(200).setBody("""{"data":{}}"""))
         try {
-            client.probe(account, AccountSecret(apiKey = "sf-global"), fixedNowMs)
+            client.probe(globalAccount, AccountSecret(apiKey = "sf-global"), fixedNowMs)
             fail("Expected parse error")
         } catch (e: ProviderProbeException) {
             assertFalse(e.isAuthError)
             assertTrue(e.message.contains("SiliconFlow"))
         }
+    }
 
-        // 401 on both endpoints
-        server.enqueue(MockResponse().setResponseCode(401))
-        cnServer.enqueue(MockResponse().setResponseCode(401))
-        try {
-            client.probe(account, AccountSecret(apiKey = "bad"), fixedNowMs)
-            fail("Expected auth error on both endpoints")
-        } catch (e: ProviderProbeException) {
-            assertTrue(e.isAuthError)
-            assertEquals(401, e.statusCode)
-        }
+    @Test
+    fun siliconFlowLegacyOverrideKeySendsSingleRequest() = runTest {
+        val client = SiliconFlowClient(http, overrides("siliconflow"))
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """{"data":{"totalBalance":3.5}}""",
+            ),
+        )
+        val result = client.probe(
+            ConfiguredAccount("sf-legacy", ProviderId.SILICONFLOW.id, region = MiniMaxRegion.CN),
+            AccountSecret(apiKey = "sf-legacy-key"),
+            fixedNowMs,
+        )
+        assertEquals("Global", result.plan)
+        assertEquals("$3.50", (result.lines.single() as MetricLine.Text).value)
+        assertEquals(1, server.requestCount)
+        assertEquals(0, cnServer.requestCount)
     }
 
     @Test
@@ -477,5 +519,117 @@ class MajorApiProvidersTest {
             assertFalse(e.isAuthError)
             assertTrue(e.message.contains("Anthropic API"))
         }
+    }
+
+    @Test
+    fun openAiApiAddsDetailNoteWhenCostReportPagesHitLimit() = runTest {
+        val client = OpenAiApiClient(http, overrides("openai-api"))
+        val account = ConfiguredAccount("oa1", ProviderId.OPENAI_API.id)
+        repeat(MAX_COST_REPORT_PAGES) { page ->
+            server.enqueue(
+                MockResponse().setResponseCode(200).setBody(
+                    """
+                    {
+                      "data": [{"results": [{"amount": {"value": 1.25, "currency": "usd"}}]}],
+                      "has_more": true,
+                      "next_page": "page-${page + 2}"
+                    }
+                    """.trimIndent(),
+                ),
+            )
+        }
+
+        val result = client.probe(account, AccountSecret(apiKey = "sk-admin-test"), fixedNowMs)
+        assertEquals(2, result.lines.size)
+        val usage = result.lines[0] as MetricLine.Text
+        assertEquals("$6.25", usage.value)
+        val note = result.lines[1] as MetricLine.Text
+        assertEquals("注記", note.label)
+        assertEquals("一部のみ集計（5ページ上限に到達）", note.value)
+        assertEquals("detail", note.scope)
+        assertEquals(MAX_COST_REPORT_PAGES, server.requestCount)
+        assertEquals(
+            "/v1/organization/costs?start_time=$expectedMonthStartEpochSec&limit=31",
+            server.takeRequest().path,
+        )
+        assertEquals(
+            "/v1/organization/costs?start_time=$expectedMonthStartEpochSec&limit=31&page=page-2",
+            server.takeRequest().path,
+        )
+        repeat(MAX_COST_REPORT_PAGES - 2) { server.takeRequest() }
+    }
+
+    @Test
+    fun anthropicApiAddsDetailNoteWhenCostReportPagesHitLimit() = runTest {
+        val client = AnthropicApiClient(http, overrides("anthropic-api"))
+        val account = ConfiguredAccount("aa1", ProviderId.ANTHROPIC_API.id)
+        repeat(MAX_COST_REPORT_PAGES) { page ->
+            server.enqueue(
+                MockResponse().setResponseCode(200).setBody(
+                    """
+                    {
+                      "data": [{"results": [{"amount": "100.000000"}]}],
+                      "has_more": true,
+                      "next_page": "p${page + 2}"
+                    }
+                    """.trimIndent(),
+                ),
+            )
+        }
+
+        val result = client.probe(account, AccountSecret(apiKey = "sk-ant-admin-test"), fixedNowMs)
+        assertEquals(2, result.lines.size)
+        val usage = result.lines[0] as MetricLine.Text
+        assertEquals("$5.00", usage.value)
+        val note = result.lines[1] as MetricLine.Text
+        assertEquals("注記", note.label)
+        assertEquals("一部のみ集計（5ページ上限に到達）", note.value)
+        assertEquals("detail", note.scope)
+        assertEquals(MAX_COST_REPORT_PAGES, server.requestCount)
+        assertEquals(
+            "/v1/organizations/cost_report?starting_at=$expectedMonthStartIso&limit=31",
+            server.takeRequest().path,
+        )
+        assertEquals(
+            "/v1/organizations/cost_report?starting_at=$expectedMonthStartIso&limit=31&page=p2",
+            server.takeRequest().path,
+        )
+        repeat(MAX_COST_REPORT_PAGES - 2) { server.takeRequest() }
+    }
+
+    @Test
+    fun costReportOmitsLimitNoteWhenLastPageCompletesWithinLimit() = runTest {
+        val client = OpenAiApiClient(http, overrides("openai-api"))
+        val account = ConfiguredAccount("oa1", ProviderId.OPENAI_API.id)
+        repeat(MAX_COST_REPORT_PAGES - 1) { page ->
+            server.enqueue(
+                MockResponse().setResponseCode(200).setBody(
+                    """
+                    {
+                      "data": [{"results": [{"amount": {"value": 1.0, "currency": "usd"}}]}],
+                      "has_more": true,
+                      "next_page": "page-${page + 2}"
+                    }
+                    """.trimIndent(),
+                ),
+            )
+        }
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """
+                {
+                  "data": [{"results": [{"amount": {"value": 1.0, "currency": "usd"}}]}],
+                  "has_more": false,
+                  "next_page": null
+                }
+                """.trimIndent(),
+            ),
+        )
+
+        val result = client.probe(account, AccountSecret(apiKey = "sk-admin-test"), fixedNowMs)
+        assertEquals(1, result.lines.size)
+        assertEquals("$5.00", (result.lines.single() as MetricLine.Text).value)
+        assertEquals(MAX_COST_REPORT_PAGES, server.requestCount)
+        repeat(MAX_COST_REPORT_PAGES) { server.takeRequest() }
     }
 }

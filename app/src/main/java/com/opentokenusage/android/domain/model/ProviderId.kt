@@ -333,6 +333,7 @@ enum class ProviderId(
         keyHelpUrl = "https://cloud.siliconflow.com/account/ak",
         localFileHint = ProviderStrings.JAPANESE_FALLBACK.get(R.string.provider_hint_siliconflow),
         localFileHintResId = R.string.provider_hint_siliconflow,
+        supportsRegion = true,
     ),
     OPENAI_API(
         id = "openai-api",

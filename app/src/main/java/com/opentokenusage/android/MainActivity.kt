@@ -290,12 +290,7 @@ class MainActivity : ComponentActivity() {
                                 },
                                 onExportSettingsJson = { repo.exportSettingsBackupJson() },
                                 onImportSettingsJson = { raw -> repo.importSettingsBackupJson(raw) },
-                                onExportCredentialSync = { passphrase, includeRotating ->
-                                    repo.exportCredentialSyncFile(passphrase, includeRotating)
-                                },
-                                onImportCredentialSync = { raw, passphrase, includeRotating ->
-                                    repo.importCredentialSyncFile(raw, passphrase, includeRotating)
-                                },
+                                credentialSyncCoordinator = container.credentialSyncCoordinator,
                                 onUpdateCheckCompleted = {
                                     scope.launch { repo.noteUpdateCheckCompleted() }
                                 },

@@ -176,7 +176,7 @@ object CredentialSyncCodec {
                 IllegalArgumentException(strings.get(R.string.cred_sync_error_passphrase_too_short)),
             )
         }
-        if (iterations !in EncryptedCredentialEnvelope.MIN_ITERATIONS..EncryptedCredentialEnvelope.MAX_ITERATIONS) {
+        if (iterations !in EncryptedCredentialEnvelope.MIN_ENCRYPT_ITERATIONS..EncryptedCredentialEnvelope.MAX_ITERATIONS) {
             return Result.failure(
                 IllegalArgumentException(strings.get(R.string.cred_sync_error_invalid_iterations)),
             )
@@ -398,7 +398,13 @@ object CredentialSyncCodec {
             val trimmedLabel = entry.label.trim()
             val incomingCustomBalance = sanitizeCustomBalance(entry.customBalance)
             val incomingCustomHost = entry.customHost.trim()
-            val incomingRegionIsCn = entry.region.trim().equals("CN", ignoreCase = true)
+            val incomingRegion = when (entry.region.trim().uppercase(Locale.ROOT)) {
+                "CN" -> MiniMaxRegion.CN
+                "GLOBAL" -> MiniMaxRegion.GLOBAL
+                else -> null
+            }
+            val incomingRegionIsCn = incomingRegion == MiniMaxRegion.CN
+            val providerSupportsRegion = ProviderId.fromId(normalizedProvider)?.supportsRegion == true
 
             val matchedIdx = findMatchingIndex(
                 accounts = orderedCurrent,
@@ -411,8 +417,13 @@ object CredentialSyncCodec {
             if (matchedIdx >= 0) {
                 matchableIndices.remove(matchedIdx)
                 val existing = orderedCurrent[matchedIdx]
+                val mergedRegion = when {
+                    providerSupportsRegion -> incomingRegion ?: existing.region
+                    incomingRegionIsCn -> MiniMaxRegion.CN
+                    else -> existing.region
+                }
                 orderedCurrent[matchedIdx] = existing.copy(
-                    region = if (incomingRegionIsCn) MiniMaxRegion.CN else existing.region,
+                    region = mergedRegion,
                     customHost = incomingCustomHost.ifEmpty { existing.customHost },
                     customBalance = incomingCustomBalance ?: existing.customBalance,
                 )
