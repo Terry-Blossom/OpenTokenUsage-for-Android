@@ -171,6 +171,16 @@
     <string name="add_provider_oauth_settings_save">OAuth設定を保存</string>
     <string name="add_provider_oauth_redirect_uri_note_format">Google OAuth のリダイレクトURIは %1$s を使用します。</string>
     <string name="add_provider_oauth_callback_placeholder">http://localhost:51121/oauth-callback?code=...</string>
+    <string name="add_provider_opendesign_login_title">ブラウザでログイン</string>
+    <string name="add_provider_opendesign_login_subtitle_default">ブラウザで open-design.ai にログインすると、自動でアカウントを連携します。</string>
+    <string name="add_provider_opendesign_login_subtitle_starting">ブラウザログインを準備しています...</string>
+    <string name="add_provider_opendesign_login_subtitle_waiting">ブラウザで下のコードが一致することを確認し、ログインを承認してください。</string>
+    <string name="add_provider_opendesign_login_code_label">確認コード</string>
+    <string name="add_provider_opendesign_login_security_note">OpenDesign の認証キー（vela_ctrl_...）を発行して保存します。推論用キー（sk-amr-...）は保存しません。現在 OpenDesign 側の Web 画面では発行済みキーの個別失効はできません。</string>
+    <string name="add_provider_opendesign_login_start">ブラウザでログイン</string>
+    <string name="add_provider_opendesign_login_relogin">ブラウザで再ログイン</string>
+    <string name="add_provider_opendesign_login_starting">準備中...</string>
+    <string name="add_provider_opendesign_login_completing">アカウントを保存中...</string>
 
     <!-- Settings screen -->
     <string name="settings_title">設定</string>
@@ -547,6 +557,16 @@
     <string name="auth_error_google_token_fetch_failed">Google トークン取得に失敗しました。</string>
     <string name="auth_error_no_browser">対応ブラウザが見つかりません</string>
     <string name="auth_error_open_browser_format">ブラウザを開けませんでした: %1$s</string>
+    <string name="auth_error_opendesign_start_failed">OpenDesign のログインを開始できませんでした。</string>
+    <string name="auth_error_opendesign_start_http_format">OpenDesign のログイン開始に失敗しました (HTTP %1$d)</string>
+    <string name="auth_error_opendesign_start_invalid">OpenDesign のログイン開始レスポンスが不正です。</string>
+    <string name="auth_error_opendesign_poll_failed">OpenDesign の承認状態を確認できませんでした。</string>
+    <string name="auth_error_opendesign_poll_http_format">OpenDesign の承認状態確認に失敗しました (HTTP %1$d)</string>
+    <string name="auth_error_opendesign_poll_invalid">OpenDesign の承認レスポンスが不正です。</string>
+    <string name="auth_error_opendesign_denied">OpenDesign のログインがキャンセルまたは拒否されました。</string>
+    <string name="auth_error_opendesign_expired">OpenDesign のログインがタイムアウトしました。再度お試しください。</string>
+    <string name="auth_error_opendesign_invalid_control_key">OpenDesign から有効な Control Key が返されませんでした。</string>
+    <string name="auth_error_opendesign_disallowed_url">許可されていないログイン URL のため開けませんでした。</string>
     <string name="auth_callback_title_success">認証完了</string>
     <string name="auth_callback_title_denied">認証を拒否しました</string>
     <string name="auth_callback_title_aborted">認証を中断しました</string>

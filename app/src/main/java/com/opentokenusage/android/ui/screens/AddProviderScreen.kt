@@ -64,6 +64,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -75,6 +76,8 @@ import com.opentokenusage.android.data.auth.AntigravityOAuthCoordinator
 import com.opentokenusage.android.data.auth.AntigravityOAuthClientSettings
 import com.opentokenusage.android.data.auth.AntigravityOAuthConfig
 import com.opentokenusage.android.data.auth.AntigravityOAuthUiState
+import com.opentokenusage.android.data.auth.OpenDesignDeviceAuthCoordinator
+import com.opentokenusage.android.data.auth.OpenDesignDeviceAuthUiState
 import com.opentokenusage.android.data.network.clients.SonioxRegion
 import com.opentokenusage.android.domain.logic.CredentialInputParser
 import java.util.Locale
@@ -98,6 +101,7 @@ fun AddProviderScreen(
     editingAccount: ConfiguredAccount?,
     initialSecret: AccountSecret?,
     antigravityOAuth: AntigravityOAuthCoordinator? = null,
+    openDesignDeviceAuth: OpenDesignDeviceAuthCoordinator? = null,
     antigravityOAuthSettings: AntigravityOAuthClientSettings = AntigravityOAuthClientSettings(),
     onSaveAntigravityOAuthSettings: suspend (String, String) -> Unit = { _, _ -> },
     onTestAndSaveNew: suspend (ProviderId, String, MiniMaxRegion, String, AccountSecret, Boolean, CustomBalanceConfig?) -> Result<ConfiguredAccount>,
@@ -176,10 +180,12 @@ fun AddProviderScreen(
             editingAccount = editingAccount,
             initialSecret = initialSecret,
             antigravityOAuth = antigravityOAuth,
+            openDesignDeviceAuth = openDesignDeviceAuth,
             antigravityOAuthSettings = antigravityOAuthSettings,
             onSaveAntigravityOAuthSettings = onSaveAntigravityOAuthSettings,
             onBack = {
                 if (provider == ProviderId.ANTIGRAVITY) antigravityOAuth?.cancel()
+                if (provider == ProviderId.OPENDESIGN) openDesignDeviceAuth?.cancel()
                 if (editingAccount != null || preselectedProviderId != null) onBack() else selectedProvider = null
             },
             onSave = onTestAndSaveNew,
@@ -276,6 +282,7 @@ private fun ProviderCredentialForm(
     editingAccount: ConfiguredAccount?,
     initialSecret: AccountSecret?,
     antigravityOAuth: AntigravityOAuthCoordinator?,
+    openDesignDeviceAuth: OpenDesignDeviceAuthCoordinator?,
     antigravityOAuthSettings: AntigravityOAuthClientSettings,
     onSaveAntigravityOAuthSettings: suspend (String, String) -> Unit,
     onBack: () -> Unit,
@@ -334,7 +341,10 @@ private fun ProviderCredentialForm(
     var isSubmitting by remember { mutableStateOf(false) }
     var manualCallbackInput by remember { mutableStateOf("") }
     var showManualInputs by remember(provider, editingAccount) {
-        mutableStateOf(provider != ProviderId.ANTIGRAVITY || editingAccount != null)
+        mutableStateOf(
+            (provider != ProviderId.ANTIGRAVITY && provider != ProviderId.OPENDESIGN) ||
+                editingAccount != null,
+        )
     }
     // Credentials are masked by default; the eye toggle reveals them on explicit request.
     var primaryCredentialVisible by remember(provider, editingAccount) { mutableStateOf(false) }
@@ -346,10 +356,59 @@ private fun ProviderCredentialForm(
         remember { mutableStateOf<AntigravityOAuthUiState>(AntigravityOAuthUiState.Idle) }
     }
 
+    val openDesignAuthState by if (provider == ProviderId.OPENDESIGN && openDesignDeviceAuth != null) {
+        openDesignDeviceAuth.state.collectAsStateWithLifecycle()
+    } else {
+        remember { mutableStateOf<OpenDesignDeviceAuthUiState>(OpenDesignDeviceAuthUiState.Idle) }
+    }
+
     if (provider == ProviderId.ANTIGRAVITY) {
         BackHandler {
             antigravityOAuth?.cancel()
             onBack()
+        }
+    } else if (provider == ProviderId.OPENDESIGN) {
+        BackHandler {
+            openDesignDeviceAuth?.cancel()
+            onBack()
+        }
+    }
+
+    LaunchedEffect(openDesignAuthState) {
+        if (provider != ProviderId.OPENDESIGN || openDesignDeviceAuth == null) return@LaunchedEffect
+        when (val st = openDesignAuthState) {
+            is OpenDesignDeviceAuthUiState.Success -> {
+                primaryInput = st.secret.apiKey
+                val labelHint = st.accountLabelHint.orEmpty()
+                val effectiveAlias = alias.trim().ifBlank { labelHint }
+                if (alias.isBlank() && labelHint.isNotBlank()) {
+                    alias = labelHint
+                }
+                errorMsg = null
+                isSubmitting = true
+                try {
+                    if (editingAccount == null) {
+                        val res = onSave(provider, effectiveAlias, region, customHost.trim(), st.secret, true, null)
+                        openDesignDeviceAuth.reset()
+                        if (res.isSuccess) {
+                            onBack()
+                        } else {
+                            showManualInputs = true
+                            errorMsg = res.exceptionOrNull()?.message ?: context.getString(R.string.add_provider_connection_test_failed)
+                        }
+                    } else {
+                        onUpdate(editingAccount.id, effectiveAlias, region, customHost.trim(), st.secret, null)
+                        openDesignDeviceAuth.reset()
+                        onBack()
+                    }
+                } finally {
+                    isSubmitting = false
+                }
+            }
+            is OpenDesignDeviceAuthUiState.Error -> {
+                errorMsg = st.message
+            }
+            else -> Unit
         }
     }
 
@@ -454,7 +513,10 @@ private fun ProviderCredentialForm(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (provider != ProviderId.ANTIGRAVITY && (provider.localFileHint.isNotBlank() || provider.keyHelpUrl.isNotBlank())) {
+            val showSourceGuide = provider != ProviderId.ANTIGRAVITY &&
+                (provider != ProviderId.OPENDESIGN || showManualInputs) &&
+                (provider.localFileHint.isNotBlank() || provider.keyHelpUrl.isNotBlank())
+            if (showSourceGuide) {
                 Surface(
                     shape = RoundedCornerShape(10.dp),
                     color = colors.card,
@@ -544,6 +606,48 @@ private fun ProviderCredentialForm(
                         val pasted = clipboard.getText()?.text.orEmpty()
                         if (pasted.isNotBlank()) manualCallbackInput = pasted
                     },
+                )
+
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { showManualInputs = !showManualInputs },
+                    shape = RoundedCornerShape(8.dp),
+                    color = colors.card,
+                    border = BorderStroke(1.dp, colors.border),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.add_provider_manual_input_toggle),
+                            color = colors.textSecondary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        Icon(
+                            imageVector = if (showManualInputs) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                            contentDescription = null,
+                            tint = colors.textMuted,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            }
+
+            if (provider == ProviderId.OPENDESIGN && openDesignDeviceAuth != null) {
+                OpenDesignBrowserLoginCard(
+                    authState = openDesignAuthState,
+                    isEditing = editingAccount != null,
+                    isSubmitting = isSubmitting,
+                    onStartLogin = {
+                        errorMsg = null
+                        openDesignDeviceAuth.startLogin(context)
+                    },
+                    onReopenBrowser = { openDesignDeviceAuth.reopenBrowser(context) },
+                    onCancelLogin = { openDesignDeviceAuth.cancel() },
                 )
 
                 Surface(
@@ -1301,6 +1405,155 @@ private fun AntigravityGoogleLoginCard(
                     fontSize = 10.sp,
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun OpenDesignBrowserLoginCard(
+    authState: OpenDesignDeviceAuthUiState,
+    isEditing: Boolean,
+    isSubmitting: Boolean,
+    onStartLogin: () -> Unit,
+    onReopenBrowser: () -> Unit,
+    onCancelLogin: () -> Unit,
+) {
+    val colors = LocalOtuColors.current
+    val isStarting = authState is OpenDesignDeviceAuthUiState.Starting
+    val isWaiting = authState is OpenDesignDeviceAuthUiState.WaitingForApproval
+
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = colors.card,
+        border = BorderStroke(1.dp, colors.border),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.add_provider_opendesign_login_title),
+                color = colors.textPrimary,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            val subtitle = when (authState) {
+                is OpenDesignDeviceAuthUiState.Starting ->
+                    stringResource(R.string.add_provider_opendesign_login_subtitle_starting)
+                is OpenDesignDeviceAuthUiState.WaitingForApproval ->
+                    stringResource(R.string.add_provider_opendesign_login_subtitle_waiting)
+                else ->
+                    stringResource(R.string.add_provider_opendesign_login_subtitle_default)
+            }
+            Text(subtitle, color = colors.textSecondary, fontSize = 12.sp, lineHeight = 17.sp)
+
+            when {
+                isStarting || isSubmitting -> {
+                    Button(
+                        enabled = false,
+                        onClick = {},
+                        modifier = Modifier.fillMaxWidth().height(44.dp),
+                        shape = RoundedCornerShape(8.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = colors.accent),
+                    ) {
+                        val busyText = if (isSubmitting) {
+                            stringResource(R.string.add_provider_opendesign_login_completing)
+                        } else {
+                            stringResource(R.string.add_provider_opendesign_login_starting)
+                        }
+                        CircularProgressIndicator(
+                            modifier = Modifier
+                                .size(16.dp)
+                                .semantics { contentDescription = busyText },
+                            strokeWidth = 2.dp,
+                            color = colors.textPrimary,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(busyText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                isWaiting -> {
+                    val waiting = authState as OpenDesignDeviceAuthUiState.WaitingForApproval
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(8.dp),
+                        color = colors.elevatedSurface,
+                        border = BorderStroke(1.dp, colors.border),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(vertical = 10.dp, horizontal = 12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.add_provider_opendesign_login_code_label),
+                                color = colors.textMuted,
+                                fontSize = 11.sp,
+                            )
+                            Text(
+                                text = waiting.userCode,
+                                color = colors.textPrimary,
+                                fontSize = 24.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = FontFamily.Monospace,
+                                letterSpacing = 3.sp,
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        OutlinedButton(
+                            onClick = onReopenBrowser,
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(1.dp, colors.border),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.add_provider_google_login_reopen_browser), fontSize = 12.sp)
+                        }
+                        OutlinedButton(
+                            onClick = onCancelLogin,
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(1.dp, colors.border),
+                        ) {
+                            Text(stringResource(R.string.common_cancel), fontSize = 12.sp)
+                        }
+                    }
+                }
+                else -> {
+                    Button(
+                        onClick = onStartLogin,
+                        modifier = Modifier.fillMaxWidth().height(44.dp),
+                        shape = RoundedCornerShape(8.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = colors.accent),
+                    ) {
+                        Icon(Icons.AutoMirrored.Outlined.Login, contentDescription = null, modifier = Modifier.size(17.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = if (isEditing) {
+                                stringResource(R.string.add_provider_opendesign_login_relogin)
+                            } else {
+                                stringResource(R.string.add_provider_opendesign_login_start)
+                            },
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+            }
+
+            Text(
+                text = stringResource(R.string.add_provider_opendesign_login_security_note),
+                color = colors.textMuted,
+                fontSize = 11.sp,
+                lineHeight = 15.sp,
+            )
         }
     }
 }
