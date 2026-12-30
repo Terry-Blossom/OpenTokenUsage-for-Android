@@ -18,9 +18,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -293,6 +296,8 @@ fun ProviderCard(
     onCardClick: () -> Unit,
     onToggleResetMode: () -> Unit,
     modifier: Modifier = Modifier,
+    isPinned: Boolean = false,
+    onTogglePin: (() -> Unit)? = null,
 ) {
     val colors = LocalOtuColors.current
     val formatterStrings = rememberProviderStrings()
@@ -396,6 +401,23 @@ fun ProviderCard(
                     Spacer(Modifier.width(6.dp))
                     ServiceOutageBadge()
                     Spacer(Modifier.width(4.dp))
+                }
+
+                if (onTogglePin != null) {
+                    IconButton(
+                        onClick = onTogglePin,
+                        modifier = Modifier.size(30.dp),
+                    ) {
+                        Icon(
+                            imageVector = if (isPinned) Icons.Filled.Star else Icons.Outlined.StarOutline,
+                            contentDescription = stringResource(
+                                if (isPinned) R.string.a11y_unpin_provider else R.string.a11y_pin_provider,
+                            ),
+                            tint = if (isPinned) colors.paceYellow else colors.textMuted,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    Spacer(Modifier.width(2.dp))
                 }
 
                 Icon(

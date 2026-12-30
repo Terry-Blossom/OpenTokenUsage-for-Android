@@ -72,6 +72,7 @@
     <string name="add_provider_sub_cursor_grok">crsr_ API key / token</string>
     <string name="add_provider_sub_command_code">API key / Session Cookie / auth.json</string>
     <string name="add_provider_sub_cerebras">Session Cookie (cloud.cerebras.ai)</string>
+    <string name="add_provider_sub_opendesign">Session Cookie or Control Key (vela_ctrl_...)</string>
     <string name="add_provider_sub_none">No authentication (LAN URL)</string>
     <string name="add_provider_sub_api_key">Connect with an API key</string>
     <string name="add_provider_sub_oauth_or_json">OAuth token / auth JSON</string>
@@ -122,10 +123,12 @@
     <string name="add_provider_primary_label_api_key">API key</string>
     <string name="add_provider_primary_label_token_or_json">Token or auth JSON</string>
     <string name="add_provider_primary_label_cerebras">Cookie header or authjs.session-token</string>
+    <string name="add_provider_primary_label_opendesign">Cookie header, session token, or Control Key</string>
     <string name="add_provider_paste">Paste</string>
     <string name="add_provider_primary_placeholder_cursor_grok">crsr_... / Bearer Token / full auth JSON</string>
     <string name="add_provider_primary_placeholder_command_code">user_... / Session Cookie / full auth.json</string>
     <string name="add_provider_primary_placeholder_cerebras">authjs.session-token=...; cf_clearance=...</string>
+    <string name="add_provider_primary_placeholder_opendesign">vela_ctrl_... or __Secure-better-auth.session_token=...</string>
     <string name="add_provider_primary_placeholder_default">sk-... / Bearer Token / full auth JSON</string>
     <string name="add_provider_hide_credentials">Hide credential</string>
     <string name="add_provider_show_credentials">Show credential</string>
@@ -266,6 +269,7 @@
 
     <!-- Widgets -->
     <string name="widget_empty_no_providers">No providers connected</string>
+    <string name="widget_empty_no_pinned">Tap ☆ on providers to pin</string>
     <string name="widget_overview_empty_hint">Tap to add an API key or OAuth token</string>
     <string name="widget_percent_remaining_format">%1$s left</string>
     <string name="widget_percent_used_format">%1$s used</string>
@@ -512,6 +516,9 @@
     <string name="client_error_cerebras_action_missing">Could not find Cerebras billing actions (the page layout may have changed)</string>
     <string name="client_error_cerebras_customer_missing">Could not find a Cerebras billing customer ID</string>
     <string name="client_error_cerebras_auth_expired">Cerebras session has expired. Please update your Session Cookie.</string>
+    <string name="client_error_opendesign_credentials_missing">OpenDesign Session Cookie or Control Key is not set</string>
+    <string name="client_error_opendesign_parse">Failed to parse the OpenDesign response</string>
+    <string name="client_error_opendesign_unavailable">OpenDesign coding plan usage is unavailable for this workspace</string>
     <string name="client_error_custom_balance_token_missing">Custom balances API key is not set</string>
     <string name="client_error_custom_balance_parse">Failed to parse the Custom balances response</string>
     <string name="client_error_custom_balance_api_error">Custom balances response returned an error</string>
@@ -655,6 +662,7 @@
     <string name="provider_hint_ollama">Enter the Ollama server HTTPS URL on the same LAN (e.g. https://192.168.1.100:11434). Android network security blocks plain HTTP on LAN, so expose Ollama via TLS or an HTTPS reverse proxy. On the PC, start `ollama serve` with OLLAMA_HOST=0.0.0.0:11434. No auth key needed.</string>
     <string name="provider_hint_command_code">~/.commandcode/auth.json, API Key, or Session Cookie</string>
     <string name="provider_hint_cerebras">Copy the Cookie header (recommended, including cf_clearance) or authjs.session-token value from cloud.cerebras.ai in your browser DevTools.</string>
+    <string name="provider_hint_opendesign">Paste an OpenDesign Control Key (vela_ctrl_...), Cookie header, or __Secure-better-auth.session_token value from open-design.ai.</string>
     <string name="provider_hint_soniox">Soniox Organization API key (snx_org_...) for credit balance and monthly usage (always uses api.soniox.com), or a project API key for monthly usage summary (select region below).</string>
     <string name="provider_hint_elevenlabs">ElevenLabs API key (sent via xi-api-key header; restricted keys require user_read permission).</string>
     <string name="provider_hint_deepgram">Deepgram API key (requires billing:read scope, or Admin/Owner role).</string>
@@ -671,6 +679,8 @@
     <string name="credential_note_cursor_api_key">Recognized a Cursor API key</string>
     <string name="credential_note_command_code_session_cookie">Recognized a Command Code Session Cookie</string>
     <string name="credential_note_cerebras_session_cookie">Recognized a Cerebras Session Cookie</string>
+    <string name="credential_note_opendesign_control_key">Recognized an OpenDesign Control Key</string>
+    <string name="credential_note_opendesign_session_cookie">Recognized an OpenDesign Session Cookie</string>
     <string name="credential_note_command_code_api_key">Recognized a Command Code API key</string>
     <string name="credential_note_google_refresh_token">Recognized a Google Refresh Token</string>
     <string name="credential_note_claude_json">Loaded Claude auth JSON</string>
@@ -725,4 +735,9 @@
     <string name="detail_refresh_failed">Could not refresh this provider</string>
     <string name="status_preview_error_label">⚠ Error</string>
     <string name="status_preview_stale_label">⚠ Stale</string>
+
+    <!-- Star pinning -->
+    <string name="a11y_pin_provider">Pin to notification and widgets</string>
+    <string name="a11y_unpin_provider">Unpin from notification and widgets</string>
+    <string name="overview_pin_limit_reached">You can star up to 4 providers</string>
 </resources>

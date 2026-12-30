@@ -34,6 +34,7 @@ object ProviderVisuals {
         "ollama" -> R.drawable.ic_provider_ollama
         "openai-api" -> R.drawable.ic_provider_openai_api
         "opencode-go" -> R.drawable.ic_provider_opencode_go
+        "opendesign" -> R.drawable.ic_provider_opendesign
         "openkodo" -> R.drawable.ic_provider_openkodo
         "openrouter" -> R.drawable.ic_provider_openrouter
         "sambanova" -> R.drawable.ic_provider_sambanova
@@ -49,13 +50,17 @@ object ProviderVisuals {
         val raw = ProviderId.fromId(providerId)?.brandColorRgb ?: 0xFF0078D4
         val c = Color(raw)
         // Ensure monochrome or near-black brand colors stay crisp against dark OLED surfaces
-        return if (isDark && raw == 0xFF4B5563) Color(0xFF9CA3AF) else c
+        return when {
+            isDark && raw == 0xFF4B5563 -> Color(0xFF9CA3AF)
+            isDark && raw == 0xFF111827 -> Color(0xFFE5E7EB)
+            else -> c
+        }
     }
 
     fun iconTint(providerId: String, isDark: Boolean): Color =
         when (providerId.lowercase()) {
             "grok", "opencode-go" -> Color(0xFF000000)
-            "codex", "cursor", "devin", "elevenlabs", "factory", "kimi", "kimi-api", "ollama", "synthetic", "zai" ->
+            "codex", "cursor", "devin", "elevenlabs", "factory", "kimi", "kimi-api", "ollama", "opendesign", "synthetic", "zai" ->
                 if (isDark) Color(0xFFF3F4F6) else Color(0xFF18181B)
             else -> barColor(providerId, isDark)
         }

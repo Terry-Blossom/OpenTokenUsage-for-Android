@@ -65,8 +65,10 @@ class UsageStatusStripWidget : GlanceAppWidget() {
 
         val settings = repo?.settings?.value ?: AppSettings()
         val fxRates = repo?.fxRates?.value.orEmpty()
+        val allSnapshots = repo?.orderedDisplaySnapshots().orEmpty()
+        val pinnedSnapshots = settings.pinnedSnapshots(allSnapshots)
         val slots = usageStatusSlots(
-            snapshots = repo?.orderedDisplaySnapshots().orEmpty(),
+            snapshots = pinnedSnapshots,
             includeMonthly = settings.showMonthlyUsage,
             displayMode = settings.displayMode,
         )
@@ -76,6 +78,7 @@ class UsageStatusStripWidget : GlanceAppWidget() {
             StatusStripContent(
                 context = context,
                 slots = slots,
+                hasAccounts = allSnapshots.isNotEmpty(),
                 settings = settings,
                 fxRates = fxRates,
                 isDark = isDark,
@@ -88,6 +91,7 @@ class UsageStatusStripWidget : GlanceAppWidget() {
 private fun StatusStripContent(
     context: Context,
     slots: List<UsageStatusSlot>,
+    hasAccounts: Boolean,
     settings: AppSettings,
     fxRates: Map<String, Double>,
     isDark: Boolean,
@@ -111,7 +115,9 @@ private fun StatusStripContent(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (slots.isEmpty()) {
-            val emptyLabel = context.getString(R.string.widget_empty_no_providers)
+            val emptyLabel = context.getString(
+                if (hasAccounts) R.string.widget_empty_no_pinned else R.string.widget_empty_no_providers,
+            )
             Box(
                 modifier = GlanceModifier
                     .fillMaxSize()

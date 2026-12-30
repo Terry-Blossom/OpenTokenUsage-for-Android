@@ -52,6 +52,7 @@ Android companion app and home-screen widgets inspired by [PowerUserZ/OpenTokenU
 | Ollama | HTTPS server URL (no auth, e.g. `https://192.168.x.x:11434` via TLS / HTTPS reverse proxy) | Server version, installed models, loaded models (`OLLAMA_HOST=0.0.0.0:11434`). Android network security blocks LAN cleartext HTTP |
 | Command Code | API key / session cookie / `auth.json` | 5h / weekly windows & monthly credits |
 | Cerebras | Session cookie (`cloud.cerebras.ai`, `cf_clearance` recommended) / `authjs.session-token` | Remaining credit balance |
+| OpenDesign | Session cookie (`__Secure-better-auth.session_token`) or Control Key (`vela_ctrl_...`) | 5h / weekly coding plan windows & optional wallet balance |
 | Soniox | API key (`snx_org_...` or project key) | Organization balance & monthly usage, or project monthly usage summary (Voice AI) |
 | ElevenLabs | API key (`xi-api-key`) | Monthly character usage & reset time (Voice AI) |
 | Deepgram | API key (`Authorization: Token`) | Summed project balances across up to 5 projects (Voice AI) |

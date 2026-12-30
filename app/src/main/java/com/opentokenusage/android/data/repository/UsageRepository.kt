@@ -155,6 +155,11 @@ class UsageRepository(
                         cleanedSettings = cleanedSettings.withAccountAlertThresholds(account.id, null)
                     }
                 }
+                val removedIds = removedUnsupportedAccounts.map { it.id }.toSet() + removedSnapshotIds
+                val remainingPinned = cleanedSettings.pinnedAccountIds.filterNot { it in removedIds }
+                if (remainingPinned != cleanedSettings.pinnedAccountIds) {
+                    cleanedSettings = cleanedSettings.copy(pinnedAccountIds = remainingPinned)
+                }
                 if (cleanedSettings != _settings.value) {
                     _settings.value = cleanedSettings
                     stores.saveSettings(cleanedSettings)
@@ -333,14 +338,47 @@ class UsageRepository(
             stores.saveSnapshots(_snapshots.value)
         }
 
-        if (_settings.value.accountAlertThresholds.containsKey(accountId)) {
-            val cleanedSettings = _settings.value.withAccountAlertThresholds(accountId, null)
+        val currentSettings = _settings.value
+        var cleanedSettings = currentSettings
+        if (cleanedSettings.accountAlertThresholds.containsKey(accountId)) {
+            cleanedSettings = cleanedSettings.withAccountAlertThresholds(accountId, null)
+        }
+        if (accountId in cleanedSettings.pinnedAccountIds) {
+            cleanedSettings = cleanedSettings.copy(
+                pinnedAccountIds = cleanedSettings.pinnedAccountIds.filterNot { it == accountId },
+            )
+        }
+        if (cleanedSettings != currentSettings) {
             _settings.value = cleanedSettings
             stores.saveSettings(cleanedSettings)
         }
 
         UsageRefreshScheduler.syncSchedule(context, _settings.value, hasAccounts = updated.isNotEmpty())
         updateWidgets()
+    }
+
+    /**
+     * Toggles star pinning for [accountId]. Returns false without modifying state if adding
+     * another account would exceed [AppSettings.MAX_PINNED_ACCOUNTS].
+     */
+    suspend fun togglePinnedAccount(accountId: String): Boolean {
+        initialize()
+        val updated = stateMutex.withLock {
+            val current = _settings.value
+            val pinned = current.pinnedAccountIds
+            val nextPinned = if (accountId in pinned) {
+                pinned.filterNot { it == accountId }
+            } else {
+                if (pinned.size >= AppSettings.MAX_PINNED_ACCOUNTS) return@withLock null
+                (pinned + accountId).distinct()
+            }
+            val nextSettings = current.copy(pinnedAccountIds = nextPinned)
+            _settings.value = nextSettings
+            stores.saveSettings(nextSettings)
+            nextSettings
+        } ?: return false
+        updateWidgets()
+        return true
     }
 
     suspend fun updateSettings(transform: (AppSettings) -> AppSettings) {

@@ -353,6 +353,15 @@ enum class ProviderId(
         localFileHint = ProviderStrings.JAPANESE_FALLBACK.get(R.string.provider_hint_anthropic_api),
         localFileHintResId = R.string.provider_hint_anthropic_api,
         statusPageUrl = "https://status.claude.com",
+    ),
+    OPENDESIGN(
+        id = "opendesign",
+        displayName = "OpenDesign",
+        brandColorRgb = 0xFF111827,
+        authMode = ProviderAuthMode.SESSION_OR_OAUTH,
+        keyHelpUrl = "https://open-design.ai/cloud/dashboard",
+        localFileHint = ProviderStrings.JAPANESE_FALLBACK.get(R.string.provider_hint_opendesign),
+        localFileHintResId = R.string.provider_hint_opendesign,
     );
 
     companion object {

@@ -302,14 +302,15 @@ class NotificationHelper(private val context: Context) {
         snapshots: List<ProviderSnapshot>,
         settings: AppSettings,
     ) {
-        if (!settings.persistentNotificationEnabled || snapshots.isEmpty()) {
+        val pinned = settings.pinnedSnapshots(snapshots)
+        if (!settings.persistentNotificationEnabled || pinned.isEmpty()) {
             cancelPersistentNotificationIfNeeded()
             return
         }
         if (!canPostNotifications()) return
 
         val rows = usageStatusEntries(
-            snapshots = snapshots,
+            snapshots = pinned,
             includeMonthly = settings.showMonthlyUsage,
             displayMode = settings.displayMode,
         )
@@ -435,7 +436,7 @@ class NotificationHelper(private val context: Context) {
             displayCurrency = settings.displayCurrency,
             manualUsdRate = settings.manualUsdRate,
         )
-        val updatedAt = snapshots.maxOfOrNull { it.fetchedAtMs }
+        val updatedAt = pinned.maxOfOrNull { it.fetchedAtMs }
             ?.takeIf { it > 0L }
             ?.let {
                 context.getString(

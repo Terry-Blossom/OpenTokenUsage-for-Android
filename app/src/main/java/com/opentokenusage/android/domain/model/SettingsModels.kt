@@ -69,7 +69,14 @@ data class AppSettings(
     val overviewMaxLines: Int = 4,
     val autoCheckAppUpdates: Boolean = true,
     val wifiOnlyRefresh: Boolean = false,
+    val pinnedAccountIds: List<String> = emptyList(),
 ) {
+    fun pinnedSnapshots(snapshots: List<ProviderSnapshot>): List<ProviderSnapshot> {
+        if (pinnedAccountIds.isEmpty()) return emptyList()
+        val pinnedSet = pinnedAccountIds.toSet()
+        return snapshots.filter { it.accountId in pinnedSet }.take(MAX_PINNED_ACCOUNTS)
+    }
+
     fun effectiveAlertThresholds(accountId: String): Pair<Int, Int> {
         val override = accountAlertThresholds[accountId]
         val t1 = (override?.threshold1 ?: alertThreshold1).coerceIn(1, 99)
@@ -91,5 +98,9 @@ data class AppSettings(
             )
         }
         return copy(accountAlertThresholds = updated)
+    }
+
+    companion object {
+        const val MAX_PINNED_ACCOUNTS = 4
     }
 }

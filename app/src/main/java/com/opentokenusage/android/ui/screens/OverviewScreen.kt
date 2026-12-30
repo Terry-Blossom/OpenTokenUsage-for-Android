@@ -95,6 +95,7 @@ fun OverviewScreen(
     onDismissUpdate: (String) -> Unit,
     onToggleDisplayMode: () -> Unit,
     onToggleResetMode: () -> Unit,
+    onTogglePin: suspend (String) -> Boolean,
 ) {
     val colors = LocalOtuColors.current
     val context = LocalContext.current
@@ -114,6 +115,7 @@ fun OverviewScreen(
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val refreshFailedMessage = stringResource(R.string.overview_refresh_failed)
+    val pinLimitMessage = stringResource(R.string.overview_pin_limit_reached)
     val refreshingDescription = stringResource(R.string.a11y_refreshing)
 
     fun triggerRefreshAll() {
@@ -286,6 +288,15 @@ fun OverviewScreen(
                                 settings = settings,
                                 cachedRates = fxRates,
                                 nowMs = nowMs,
+                                isPinned = snap.accountId in settings.pinnedAccountIds,
+                                onTogglePin = {
+                                    scope.launch {
+                                        if (!onTogglePin(snap.accountId)) {
+                                            snackbarHostState.currentSnackbarData?.dismiss()
+                                            snackbarHostState.showSnackbar(pinLimitMessage)
+                                        }
+                                    }
+                                },
                                 onCardClick = { onOpenDetail(snap.accountId) },
                                 onToggleResetMode = onToggleResetMode,
                             )
