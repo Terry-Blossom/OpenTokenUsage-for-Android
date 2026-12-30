@@ -683,7 +683,7 @@
     <string name="provider_hint_command_code">~/.commandcode/auth.json, API Key, or Session Cookie</string>
     <string name="provider_hint_cerebras">Copy the Cookie header (recommended, including cf_clearance) or authjs.session-token value from cloud.cerebras.ai in your browser DevTools.</string>
     <string name="provider_hint_opendesign">Paste an OpenDesign Control Key (vela_ctrl_...), Cookie header, or __Secure-better-auth.session_token value from open-design.ai.</string>
-    <string name="provider_hint_soniox">Soniox Organization API key (snx_org_...) for credit balance and monthly usage (always uses api.soniox.com), or a project API key for monthly usage summary (select region below).</string>
+    <string name="provider_hint_soniox">Organization API key (snx_org_...) is required for balance display (always uses api.soniox.com for credit balance and monthly usage). Project API keys show monthly usage summary only (select region below).</string>
     <string name="provider_hint_elevenlabs">ElevenLabs API key (sent via xi-api-key header; restricted keys require user_read permission).</string>
     <string name="provider_hint_deepgram">Deepgram API key (requires billing:read scope, or Admin/Owner role).</string>
     <string name="provider_hint_speechmatics">Speechmatics API key. Optionally set a region host such as us1.asr.api.speechmatics.com (defaults to eu1).</string>
