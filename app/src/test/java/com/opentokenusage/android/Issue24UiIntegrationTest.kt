@@ -128,7 +128,8 @@ class Issue24UiIntegrationTest {
     @Test
     fun readmesListEveryProviderIdIncludingVoiceAiProviders() {
         val expectedNames = ProviderId.entries.map { it.displayName }
-        assertEquals(35, expectedNames.size)
+        assertEquals(36, expectedNames.size)
+        assertTrue(expectedNames.contains("OpenDesign"))
         assertTrue(expectedNames.contains("OpenKodo"))
         assertTrue(expectedNames.contains("Command Code"))
         assertTrue(expectedNames.contains("Cerebras"))
@@ -154,7 +155,7 @@ class Issue24UiIntegrationTest {
                 .filter { it.startsWith("|") }
                 .drop(2) // header + separator
                 .filter { it.isNotEmpty() }
-            assertEquals("$path should list 35 providers", 35, rows.size)
+            assertEquals("$path should list 36 providers", 36, rows.size)
             val table = rows.joinToString("\n")
             for (name in expectedNames) {
                 assertTrue("$path is missing provider '$name'", table.contains("| $name |"))
@@ -171,6 +172,7 @@ class Issue24UiIntegrationTest {
             assertTrue("$path is missing SiliconFlow", table.contains("| SiliconFlow |"))
             assertTrue("$path is missing OpenAI API", table.contains("| OpenAI API |"))
             assertTrue("$path is missing Anthropic API", table.contains("| Anthropic API |"))
+            assertTrue("$path is missing OpenDesign", table.contains("| OpenDesign |"))
         }
     }
 }

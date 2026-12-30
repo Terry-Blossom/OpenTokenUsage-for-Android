@@ -183,6 +183,7 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 },
+                                onTogglePin = { id -> repo.togglePinnedAccount(id) },
                             )
                         }
 

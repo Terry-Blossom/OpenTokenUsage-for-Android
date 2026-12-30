@@ -134,7 +134,8 @@ class UsageOverviewWidget : GlanceAppWidget() {
         repo?.initialize()
 
         val settings = repo?.settings?.value ?: AppSettings()
-        val snapshots = repo?.orderedDisplaySnapshots().orEmpty()
+        val allSnapshots = repo?.orderedDisplaySnapshots().orEmpty()
+        val snapshots = settings.pinnedSnapshots(allSnapshots)
         val lastSyncMs = repo?.lastSyncMs?.value
         val fxRates = repo?.fxRates?.value.orEmpty()
         val nowMs = System.currentTimeMillis()
@@ -146,6 +147,7 @@ class UsageOverviewWidget : GlanceAppWidget() {
                 context = context,
                 settings = settings,
                 snapshots = snapshots,
+                hasAccounts = allSnapshots.isNotEmpty(),
                 lastSyncMs = lastSyncMs,
                 fxRates = fxRates,
                 nowMs = nowMs,
@@ -161,6 +163,7 @@ private fun OverviewWidgetContent(
     context: Context,
     settings: AppSettings,
     snapshots: List<ProviderSnapshot>,
+    hasAccounts: Boolean,
     lastSyncMs: Long?,
     fxRates: Map<String, Double>,
     nowMs: Long,
@@ -223,8 +226,11 @@ private fun OverviewWidgetContent(
 
         if (snapshots.isEmpty()) {
             // Strict empty state: never pre-populate placeholder or fake metrics.
-            val emptyDescription = "${context.getString(R.string.widget_empty_no_providers)}. " +
-                context.getString(R.string.widget_overview_empty_hint)
+            val emptyTitle = context.getString(
+                if (hasAccounts) R.string.widget_empty_no_pinned else R.string.widget_empty_no_providers,
+            )
+            val emptyHint = if (hasAccounts) null else context.getString(R.string.widget_overview_empty_hint)
+            val emptyDescription = if (emptyHint != null) "$emptyTitle. $emptyHint" else emptyTitle
             Column(
                 modifier = GlanceModifier
                     .fillMaxSize()
@@ -237,14 +243,16 @@ private fun OverviewWidgetContent(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
-                    text = context.getString(R.string.widget_empty_no_providers),
+                    text = emptyTitle,
                     style = TextStyle(color = primaryColor, fontSize = 13.sp, fontWeight = FontWeight.Bold),
                 )
-                Spacer(GlanceModifier.height(4.dp))
-                Text(
-                    text = context.getString(R.string.widget_overview_empty_hint),
-                    style = TextStyle(color = mutedColor, fontSize = 11.sp),
-                )
+                if (emptyHint != null) {
+                    Spacer(GlanceModifier.height(4.dp))
+                    Text(
+                        text = emptyHint,
+                        style = TextStyle(color = mutedColor, fontSize = 11.sp),
+                    )
+                }
             }
         } else {
             LazyColumn(modifier = GlanceModifier.fillMaxSize()) {

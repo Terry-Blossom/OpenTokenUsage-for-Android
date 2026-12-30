@@ -71,6 +71,7 @@
     <string name="add_provider_sub_cursor_grok">crsr_ APIキー / トークン</string>
     <string name="add_provider_sub_command_code">APIキー / Session Cookie / auth.json</string>
     <string name="add_provider_sub_cerebras">Session Cookie（cloud.cerebras.ai）</string>
+    <string name="add_provider_sub_opendesign">Session Cookie または Control Key（vela_ctrl_...）</string>
     <string name="add_provider_sub_none">認証不要（LAN URL 指定）</string>
     <string name="add_provider_sub_api_key">APIキーで接続</string>
     <string name="add_provider_sub_oauth_or_json">OAuthトークン / 認証JSON</string>
@@ -121,10 +122,12 @@
     <string name="add_provider_primary_label_api_key">API キー</string>
     <string name="add_provider_primary_label_token_or_json">トークン または 認証JSON</string>
     <string name="add_provider_primary_label_cerebras">Cookie ヘッダー または authjs.session-token</string>
+    <string name="add_provider_primary_label_opendesign">Cookie ヘッダー、セッショントークン、または Control Key</string>
     <string name="add_provider_paste">貼り付け</string>
     <string name="add_provider_primary_placeholder_cursor_grok">crsr_... / Bearer Token / 認証JSON全体</string>
     <string name="add_provider_primary_placeholder_command_code">user_... / Session Cookie / auth.json全体</string>
     <string name="add_provider_primary_placeholder_cerebras">authjs.session-token=...; cf_clearance=...</string>
+    <string name="add_provider_primary_placeholder_opendesign">vela_ctrl_... または __Secure-better-auth.session_token=...</string>
     <string name="add_provider_primary_placeholder_default">sk-... / Bearer Token / 認証JSON全体</string>
     <string name="add_provider_hide_credentials">認証情報を隠す</string>
     <string name="add_provider_show_credentials">認証情報を表示</string>
@@ -265,6 +268,7 @@
 
     <!-- Widgets -->
     <string name="widget_empty_no_providers">プロバイダー未接続</string>
+    <string name="widget_empty_no_pinned">☆で表示するプロバイダを選択</string>
     <string name="widget_overview_empty_hint">タップして API キーまたは OAuth トークンを追加</string>
     <string name="widget_percent_remaining_format">残り %1$s</string>
     <string name="widget_percent_used_format">%1$s 使用</string>
@@ -511,6 +515,9 @@
     <string name="client_error_cerebras_action_missing">Cerebras の課金アクションを検出できませんでした（画面構成が変更された可能性があります）</string>
     <string name="client_error_cerebras_customer_missing">Cerebras の課金顧客 ID が見つかりません</string>
     <string name="client_error_cerebras_auth_expired">Cerebras のセッションが期限切れです。Session Cookie を更新してください。</string>
+    <string name="client_error_opendesign_credentials_missing">OpenDesign の Session Cookie または Control Key が未設定です</string>
+    <string name="client_error_opendesign_parse">OpenDesign のレスポンス解析に失敗</string>
+    <string name="client_error_opendesign_unavailable">このワークスペースでは OpenDesign のコーディングプラン利用状況を取得できません</string>
     <string name="client_error_custom_balance_token_missing">Custom balances の API キーが未設定です</string>
     <string name="client_error_custom_balance_parse">Custom balances のレスポンス解析に失敗</string>
     <string name="client_error_custom_balance_api_error">Custom balances のレスポンスがエラーを返しました</string>
@@ -654,6 +661,7 @@
     <string name="provider_hint_ollama">同一 LAN 内の Ollama サーバーの HTTPS URL（例: https://192.168.1.100:11434）を入力してください。Android のネットワークセキュリティ設定は LAN の平文 HTTP をブロックするため、TLS または HTTPS リバースプロキシ経由で公開してください。PC 側で OLLAMA_HOST=0.0.0.0:11434 として ollama serve を起動する必要があります。認証キーは不要です。</string>
     <string name="provider_hint_command_code">~/.commandcode/auth.json、API Key、または Session Cookie</string>
     <string name="provider_hint_cerebras">ブラウザの開発者ツールで cloud.cerebras.ai の Cookie ヘッダー（cf_clearance 込みを推奨）または authjs.session-token の値をコピーして貼り付けてください。</string>
+    <string name="provider_hint_opendesign">open-design.ai の Control Key（vela_ctrl_...）、Cookie ヘッダー、または __Secure-better-auth.session_token の値を貼り付けてください。</string>
     <string name="provider_hint_soniox">Soniox の Organization API キー（snx_org_...）で残高と月間利用額を取得します（常に api.soniox.com を使用）。プロジェクトキーの場合は下のリージョン設定で当月の利用サマリーを取得します。</string>
     <string name="provider_hint_elevenlabs">ElevenLabs の API キー（xi-api-key ヘッダーで送信。制限付きキーは user_read 権限が必要）。</string>
     <string name="provider_hint_deepgram">Deepgram の API キー（billing:read スコープ、または Admin/Owner 権限が必要）。</string>
@@ -670,6 +678,8 @@
     <string name="credential_note_cursor_api_key">Cursor API キーを認識しました</string>
     <string name="credential_note_command_code_session_cookie">Command Code Session Cookie を認識しました</string>
     <string name="credential_note_cerebras_session_cookie">Cerebras Session Cookie を認識しました</string>
+    <string name="credential_note_opendesign_control_key">OpenDesign Control Key を認識しました</string>
+    <string name="credential_note_opendesign_session_cookie">OpenDesign Session Cookie を認識しました</string>
     <string name="credential_note_command_code_api_key">Command Code API キーを認識しました</string>
     <string name="credential_note_google_refresh_token">Google Refresh Token を認識しました</string>
     <string name="credential_note_claude_json">Claude 認証 JSON を読み込みました</string>
@@ -724,4 +734,9 @@
     <string name="detail_refresh_failed">このプロバイダーを更新できませんでした</string>
     <string name="status_preview_error_label">⚠エラー</string>
     <string name="status_preview_stale_label">⚠古いデータ</string>
+
+    <!-- Star pinning -->
+    <string name="a11y_pin_provider">通知とウィジェットに固定</string>
+    <string name="a11y_unpin_provider">通知とウィジェットの固定を解除</string>
+    <string name="overview_pin_limit_reached">☆は最大 4 つまで選択できます</string>
 </resources>

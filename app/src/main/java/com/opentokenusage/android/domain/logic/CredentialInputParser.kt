@@ -96,6 +96,22 @@ object CredentialInputParser {
             )
         }
 
+        if (providerId == ProviderId.OPENDESIGN) {
+            if (raw.startsWith("vela_ctrl_")) {
+                return ParsedCredentialInput(
+                    secret = AccountSecret(apiKey = raw),
+                    detectedNote = note(R.string.credential_note_opendesign_control_key),
+                    detectedNoteResId = R.string.credential_note_opendesign_control_key,
+                )
+            }
+            val cleanedCookie = stripCookiePrefix(raw)
+            return ParsedCredentialInput(
+                secret = AccountSecret(sessionCookie = cleanedCookie),
+                detectedNote = note(R.string.credential_note_opendesign_session_cookie),
+                detectedNoteResId = R.string.credential_note_opendesign_session_cookie,
+            )
+        }
+
         if (providerId == ProviderId.COMMAND_CODE) {
             val cleanedCookie = raw.removePrefix("Cookie:").removePrefix("cookie:").trim()
             val looksLikeCookie = raw.startsWith("Cookie:", ignoreCase = true) ||
@@ -311,6 +327,48 @@ object CredentialInputParser {
                     detectedNote = note(R.string.credential_note_cerebras_session_cookie),
                     detectedNoteResId = R.string.credential_note_cerebras_session_cookie,
                 )
+            }
+            ProviderId.OPENDESIGN -> {
+                val rawKey = (
+                    root.str("controlKey")
+                        ?: root.str("control_key")
+                        ?: root.str("apiKey")
+                        ?: root.str("api_key")
+                    ).orEmpty()
+                val rawCookie = (
+                    root.str("cookie")
+                        ?: root.str("sessionCookie")
+                        ?: root.str("session_cookie")
+                        ?: root.str("__Secure-better-auth.session_token")
+                    ).orEmpty().let(::stripCookiePrefix)
+                val rawToken = (root.str("accessToken") ?: root.str("access_token") ?: root.str("token")).orEmpty()
+                when {
+                    rawKey.startsWith("vela_ctrl_") -> ParsedCredentialInput(
+                        secret = AccountSecret(apiKey = rawKey),
+                        detectedNote = note(R.string.credential_note_opendesign_control_key),
+                        detectedNoteResId = R.string.credential_note_opendesign_control_key,
+                    )
+                    rawToken.startsWith("vela_ctrl_") -> ParsedCredentialInput(
+                        secret = AccountSecret(apiKey = rawToken),
+                        detectedNote = note(R.string.credential_note_opendesign_control_key),
+                        detectedNoteResId = R.string.credential_note_opendesign_control_key,
+                    )
+                    rawCookie.isNotEmpty() -> ParsedCredentialInput(
+                        secret = AccountSecret(sessionCookie = rawCookie),
+                        detectedNote = note(R.string.credential_note_opendesign_session_cookie),
+                        detectedNoteResId = R.string.credential_note_opendesign_session_cookie,
+                    )
+                    rawKey.isNotEmpty() -> ParsedCredentialInput(
+                        secret = AccountSecret(apiKey = rawKey),
+                        detectedNote = note(R.string.credential_note_opendesign_control_key),
+                        detectedNoteResId = R.string.credential_note_opendesign_control_key,
+                    )
+                    else -> ParsedCredentialInput(
+                        secret = AccountSecret(sessionCookie = stripCookiePrefix(rawToken)),
+                        detectedNote = note(R.string.credential_note_opendesign_session_cookie),
+                        detectedNoteResId = R.string.credential_note_opendesign_session_cookie,
+                    )
+                }
             }
             ProviderId.COMMAND_CODE -> {
                 val apiKey = (

@@ -101,7 +101,7 @@ class MajorApiProvidersTest {
             assertEquals("sk-test-${provider.id}", parsed.secret.apiKey)
             assertEquals("", parsed.secret.accessToken)
         }
-        assertEquals(35, ProviderId.entries.size)
+        assertEquals(36, ProviderId.entries.size)
     }
 
     @Test

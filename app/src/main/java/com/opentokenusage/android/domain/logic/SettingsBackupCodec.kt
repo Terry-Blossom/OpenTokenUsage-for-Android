@@ -277,5 +277,10 @@ object SettingsBackupCodec {
                 .mapValues { (_, t) -> sanitizeThresholds(t) }
                 .filterValues { it != null && !it.isEmpty() }
                 .mapValues { (_, t) -> t!! },
+            pinnedAccountIds = settings.pinnedAccountIds
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .distinct()
+                .take(AppSettings.MAX_PINNED_ACCOUNTS),
         )
 }

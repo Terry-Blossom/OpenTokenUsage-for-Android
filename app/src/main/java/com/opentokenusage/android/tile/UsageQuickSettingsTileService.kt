@@ -159,9 +159,10 @@ class UsageQuickSettingsTileService : TileService() {
         val repo = app.container.repository
         val (snapshots, settings, refreshing, fxRates) = withContext(Dispatchers.IO) {
             repo.initialize()
+            val settings = repo.settings.value
             TileRepositoryState(
-                snapshots = repo.orderedDisplaySnapshots(),
-                settings = repo.settings.value,
+                snapshots = settings.pinnedSnapshots(repo.orderedDisplaySnapshots()),
+                settings = settings,
                 refreshing = repo.isRefreshing.value,
                 fxRates = repo.fxRates.value,
             )

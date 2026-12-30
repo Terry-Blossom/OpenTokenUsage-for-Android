@@ -128,6 +128,7 @@ class ProviderClientRegistry(
         ProviderId.OLLAMA.id to OllamaClient(httpClient, overrides, strings = strings),
         ProviderId.COMMAND_CODE.id to CommandCodeClient(httpClient, overrides, strings = strings),
         ProviderId.CEREBRAS.id to CerebrasClient(httpClient, overrides, strings = strings),
+        ProviderId.OPENDESIGN.id to OpenDesignClient(httpClient, overrides, strings = strings),
         ProviderId.SONIOX.id to SonioxClient(httpClient, overrides, strings = strings),
         ProviderId.ELEVENLABS.id to ElevenLabsClient(httpClient, overrides, strings = strings),
         ProviderId.DEEPGRAM.id to DeepgramClient(httpClient, overrides, strings = strings),
