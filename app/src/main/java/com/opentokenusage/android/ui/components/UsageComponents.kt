@@ -58,7 +58,10 @@ import com.opentokenusage.android.domain.model.UsageDisplayMode
 import com.opentokenusage.android.domain.model.diagnoseFetchFailure
 import com.opentokenusage.android.ui.rememberProviderStrings
 import com.opentokenusage.android.ui.theme.LocalOtuColors
+import com.opentokenusage.android.ui.theme.OtuMonoStyle
+import com.opentokenusage.android.ui.theme.OtuShapes
 import com.opentokenusage.android.ui.theme.ProviderVisuals
+import com.opentokenusage.android.ui.theme.otuCardShadow
 
 /**
  * Renders an OpenTokenUsage-faithful horizontal progress bar with uniform-pace
@@ -191,9 +194,9 @@ fun ServiceOutageBadge(
     val badgeDescription = stringResource(R.string.components_service_outage_badge)
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(4.dp))
+            .clip(OtuShapes.chip)
             .background(colors.warningBg)
-            .border(1.dp, colors.warningBorder, RoundedCornerShape(4.dp))
+            .border(1.dp, colors.warningBorder, OtuShapes.chip)
             .padding(horizontal = 6.dp, vertical = 2.dp)
             .clearAndSetSemantics { contentDescription = badgeDescription },
         verticalAlignment = Alignment.CenterVertically,
@@ -243,10 +246,10 @@ fun FetchErrorBanner(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(7.dp))
+            .clip(OtuShapes.control)
             .background(colors.warningBg)
-            .border(1.dp, colors.warningBorder, RoundedCornerShape(7.dp))
-            .padding(horizontal = 10.dp, vertical = 7.dp)
+            .border(1.dp, colors.warningBorder, OtuShapes.control)
+            .padding(horizontal = 12.dp, vertical = 9.dp)
             .clearAndSetSemantics { contentDescription = bannerDescription },
         verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -303,7 +306,7 @@ fun ProviderCard(
     val formatterStrings = rememberProviderStrings()
     val tint = ProviderVisuals.iconTint(snapshot.providerId, colors.isDark)
     val barColor = ProviderVisuals.barColor(snapshot.providerId, colors.isDark)
-    val tnumStyle = TextStyle(fontFeatureSettings = "tnum")
+    val tnumStyle = OtuMonoStyle
     val cardStateDescription = when {
         !snapshot.errorMessage.isNullOrBlank() && snapshot.isStale ->
             stringResource(R.string.a11y_stale_data)
@@ -320,16 +323,17 @@ fun ProviderCard(
     Surface(
         modifier = modifier
             .fillMaxWidth()
+            .otuCardShadow(colors, OtuShapes.card)
             .semantics {
                 if (cardStateDescription != null) stateDescription = cardStateDescription
             }
             .clickable(onClickLabel = detailsLabel, onClick = onCardClick),
-        shape = RoundedCornerShape(10.dp),
+        shape = OtuShapes.card,
         color = colors.card,
-        border = BorderStroke(1.dp, colors.border),
+        border = BorderStroke(0.75.dp, colors.border.copy(alpha = if (colors.isDark) 1f else 0.7f)),
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             // Card Header
@@ -340,9 +344,9 @@ fun ProviderCard(
                 Box(
                     modifier = Modifier
                         .size(28.dp)
-                        .clip(RoundedCornerShape(7.dp))
+                        .clip(OtuShapes.chip)
                         .background(colors.elevatedSurface)
-                        .border(1.dp, colors.border, RoundedCornerShape(7.dp)),
+                        .border(0.75.dp, colors.border, OtuShapes.chip),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -380,13 +384,14 @@ fun ProviderCard(
                         if (!snapshot.plan.isNullOrBlank()) {
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(4.dp))
+                                    .clip(OtuShapes.chip)
                                     .background(colors.elevatedSurface)
-                                    .border(1.dp, colors.border, RoundedCornerShape(4.dp))
+                                    .border(0.75.dp, colors.border, OtuShapes.chip)
                                     .padding(horizontal = 6.dp, vertical = 1.dp),
                             ) {
                                 Text(
                                     text = snapshot.plan,
+                                    style = tnumStyle,
                                     color = colors.textSecondary,
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Medium,
@@ -576,7 +581,7 @@ fun ProviderCard(
                                                     color = colors.textMuted,
                                                     fontSize = 10.sp,
                                                     modifier = Modifier
-                                                        .clip(RoundedCornerShape(4.dp))
+                                                        .clip(OtuShapes.chip)
                                                         .clickable(onClick = onToggleResetMode)
                                                         .padding(horizontal = 3.dp, vertical = 1.dp),
                                                 )
@@ -630,13 +635,14 @@ fun ProviderCard(
                                     )
                                     Box(
                                         modifier = Modifier
-                                            .clip(RoundedCornerShape(4.dp))
+                                            .clip(OtuShapes.chip)
                                             .background(colors.elevatedSurface)
-                                            .border(1.dp, colors.border, RoundedCornerShape(4.dp))
+                                            .border(0.75.dp, colors.border, OtuShapes.chip)
                                             .padding(horizontal = 7.dp, vertical = 2.dp),
                                     ) {
                                         Text(
                                             text = line.text,
+                                            style = tnumStyle,
                                             color = colors.textPrimary,
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.Medium,
