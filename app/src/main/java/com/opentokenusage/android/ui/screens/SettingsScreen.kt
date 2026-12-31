@@ -102,7 +102,10 @@ import com.opentokenusage.android.domain.model.ResetTimerMode
 import com.opentokenusage.android.domain.model.SettingsBackupImportSummary
 import com.opentokenusage.android.domain.model.UsageDisplayMode
 import com.opentokenusage.android.ui.theme.LocalOtuColors
+import com.opentokenusage.android.ui.theme.OtuDisplayFont
+import com.opentokenusage.android.ui.theme.OtuShapes
 import com.opentokenusage.android.ui.theme.ProviderVisuals
+import com.opentokenusage.android.ui.theme.otuCardShadow
 import com.opentokenusage.android.widget.UsageMiniWidgetReceiver
 import com.opentokenusage.android.widget.UsageOverviewWidgetReceiver
 import com.opentokenusage.android.widget.UsageSingleWidgetReceiver
@@ -438,7 +441,15 @@ fun SettingsScreen(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.settings_title), color = colors.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) },
+                title = {
+                    Text(
+                        stringResource(R.string.settings_title),
+                        color = colors.textPrimary,
+                        fontFamily = OtuDisplayFont,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Normal,
+                    )
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = stringResource(R.string.common_back), tint = colors.textPrimary)
@@ -469,7 +480,7 @@ fun SettingsScreen(
                 ) {
                     OutlinedButton(
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(8.dp),
+                        shape = OtuShapes.control,
                         border = BorderStroke(1.dp, colors.border),
                         onClick = { requestPin(UsageOverviewWidgetReceiver::class.java) },
                     ) {
@@ -479,7 +490,7 @@ fun SettingsScreen(
                     }
                     OutlinedButton(
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(8.dp),
+                        shape = OtuShapes.control,
                         border = BorderStroke(1.dp, colors.border),
                         onClick = { requestPin(UsageSingleWidgetReceiver::class.java) },
                     ) {
@@ -494,7 +505,7 @@ fun SettingsScreen(
                 ) {
                     OutlinedButton(
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(8.dp),
+                        shape = OtuShapes.control,
                         border = BorderStroke(1.dp, colors.border),
                         onClick = { requestPin(UsageMiniWidgetReceiver::class.java) },
                     ) {
@@ -504,7 +515,7 @@ fun SettingsScreen(
                     }
                     OutlinedButton(
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(8.dp),
+                        shape = OtuShapes.control,
                         border = BorderStroke(1.dp, colors.border),
                         onClick = { requestPin(UsageStatusStripWidgetReceiver::class.java) },
                     ) {
@@ -789,7 +800,7 @@ fun SettingsScreen(
                 ) {
                     OutlinedButton(
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(8.dp),
+                        shape = OtuShapes.control,
                         border = BorderStroke(1.dp, colors.border),
                         enabled = !backupBusy,
                         onClick = { exportDocumentLauncher.launch("opentokenusage-settings.json") },
@@ -800,7 +811,7 @@ fun SettingsScreen(
                     }
                     OutlinedButton(
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(8.dp),
+                        shape = OtuShapes.control,
                         border = BorderStroke(1.dp, colors.border),
                         enabled = !backupBusy,
                         onClick = {
@@ -838,7 +849,7 @@ fun SettingsScreen(
                 ) {
                     OutlinedButton(
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(8.dp),
+                        shape = OtuShapes.control,
                         border = BorderStroke(1.dp, colors.border),
                         enabled = !backupBusy,
                         onClick = {
@@ -856,7 +867,7 @@ fun SettingsScreen(
                     }
                     OutlinedButton(
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(8.dp),
+                        shape = OtuShapes.control,
                         border = BorderStroke(1.dp, colors.border),
                         enabled = !backupBusy,
                         onClick = { credSyncImportDocumentLauncher.launch(arrayOf("*/*")) },
@@ -944,7 +955,7 @@ fun SettingsScreen(
                         }
                         OutlinedButton(
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(8.dp),
+                            shape = OtuShapes.control,
                             border = BorderStroke(1.dp, colors.border),
                             onClick = { downloadAndInstall(state.update) },
                         ) {
@@ -980,7 +991,7 @@ fun SettingsScreen(
                 }
                 OutlinedButton(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = OtuShapes.control,
                     border = BorderStroke(1.dp, colors.border),
                     enabled = updateState !is UpdateUiState.Checking && updateState !is UpdateUiState.Downloading,
                     onClick = { checkForUpdates() },
@@ -1280,13 +1291,15 @@ private fun SettingsSection(
 ) {
     val colors = LocalOtuColors.current
     Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(10.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .otuCardShadow(colors, OtuShapes.card),
+        shape = OtuShapes.card,
         color = colors.card,
-        border = BorderStroke(1.dp, colors.border),
+        border = BorderStroke(0.75.dp, colors.border.copy(alpha = if (colors.isDark) 1f else 0.7f)),
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
+            modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(

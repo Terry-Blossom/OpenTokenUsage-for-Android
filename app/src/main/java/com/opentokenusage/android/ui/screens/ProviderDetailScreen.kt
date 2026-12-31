@@ -81,7 +81,11 @@ import com.opentokenusage.android.ui.components.UsageSparklineChart
 import com.opentokenusage.android.ui.components.parseLineColorOrNull
 import com.opentokenusage.android.ui.rememberProviderStrings
 import com.opentokenusage.android.ui.theme.LocalOtuColors
+import com.opentokenusage.android.ui.theme.OtuDisplayFont
+import com.opentokenusage.android.ui.theme.OtuMonoStyle
+import com.opentokenusage.android.ui.theme.OtuShapes
 import com.opentokenusage.android.ui.theme.ProviderVisuals
+import com.opentokenusage.android.ui.theme.otuCardShadow
 import com.opentokenusage.android.widget.UsageSingleWidgetReceiver
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -138,7 +142,7 @@ fun ProviderDetailScreen(
     val tint = ProviderVisuals.iconTint(snapshot.providerId, colors.isDark)
     val barColor = ProviderVisuals.barColor(snapshot.providerId, colors.isDark)
     val nowMs = System.currentTimeMillis()
-    val tnum = TextStyle(fontFeatureSettings = "tnum")
+    val tnum = OtuMonoStyle
 
     if (showDeleteConfirm) {
         AlertDialog(
@@ -175,7 +179,13 @@ fun ProviderDetailScreen(
                             tint = tint,
                             modifier = Modifier.size(18.dp),
                         )
-                        Text(snapshot.displayName, color = colors.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            snapshot.displayName,
+                            color = colors.textPrimary,
+                            fontFamily = OtuDisplayFont,
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Normal,
+                        )
                     }
                 },
                 navigationIcon = {
@@ -222,7 +232,7 @@ fun ProviderDetailScreen(
             if (outageStatus != null) {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = OtuShapes.cardCompact,
                     color = colors.warningBg,
                     border = BorderStroke(1.dp, colors.warningBorder),
                 ) {
@@ -240,7 +250,7 @@ fun ProviderDetailScreen(
                             if (!statusUrl.isNullOrBlank()) {
                                 Row(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(4.dp))
+                                        .clip(OtuShapes.chip)
                                         .clickable { runCatching { uriHandler.openUri(statusUrl) } }
                                         .padding(horizontal = 4.dp, vertical = 2.dp),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -248,14 +258,14 @@ fun ProviderDetailScreen(
                                 ) {
                                     Text(
                                         text = stringResource(R.string.detail_status_page),
-                                        color = colors.accent,
+                                        color = colors.accentLink,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Medium,
                                     )
                                     Icon(
                                         imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
                                         contentDescription = null,
-                                        tint = colors.accent,
+                                        tint = colors.accentLink,
                                         modifier = Modifier.size(12.dp),
                                     )
                                 }
@@ -278,13 +288,15 @@ fun ProviderDetailScreen(
             }
 
             Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .otuCardShadow(colors, OtuShapes.card),
+                shape = OtuShapes.card,
                 color = colors.card,
-                border = BorderStroke(1.dp, colors.border),
+                border = BorderStroke(0.75.dp, colors.border.copy(alpha = if (colors.isDark) 1f else 0.7f)),
             ) {
                 Column(
-                    modifier = Modifier.padding(14.dp),
+                    modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     Row(
@@ -459,12 +471,13 @@ fun ProviderDetailScreen(
                                 Text(snapshot.displayLineLabel(line), color = colors.textSecondary, fontSize = 13.sp)
                                 Text(
                                     text = line.text,
+                                    style = tnum,
                                     color = colors.textPrimary,
-                                    fontSize = 12.sp,
+                                    fontSize = 11.sp,
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(4.dp))
+                                        .clip(OtuShapes.chip)
                                         .background(colors.elevatedSurface)
-                                        .border(1.dp, colors.border, RoundedCornerShape(4.dp))
+                                        .border(0.75.dp, colors.border, OtuShapes.chip)
                                         .padding(horizontal = 8.dp, vertical = 2.dp),
                                 )
                             }
@@ -549,13 +562,15 @@ fun ProviderDetailScreen(
                 val (effectiveT1, effectiveT2) = settings.effectiveAlertThresholds(snapshot.accountId)
                 val thresholdTitle = stringResource(R.string.detail_alert_thresholds_title)
                 Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .otuCardShadow(colors, OtuShapes.card),
+                    shape = OtuShapes.card,
                     color = colors.card,
-                    border = BorderStroke(1.dp, colors.border),
+                    border = BorderStroke(0.75.dp, colors.border.copy(alpha = if (colors.isDark) 1f else 0.7f)),
                 ) {
                     Column(
-                        modifier = Modifier.padding(14.dp),
+                        modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Row(
@@ -647,12 +662,14 @@ fun ProviderDetailScreen(
 
             if (history.size >= 2) {
                 Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .otuCardShadow(colors, OtuShapes.card),
+                    shape = OtuShapes.card,
                     color = colors.card,
-                    border = BorderStroke(1.dp, colors.border),
+                    border = BorderStroke(0.75.dp, colors.border.copy(alpha = if (colors.isDark) 1f else 0.7f)),
                 ) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         val historyTitle = stringResource(R.string.detail_history_title)
                         Text(historyTitle, color = colors.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                         val firstSeriesLabel = history.first().lineLabel
@@ -672,7 +689,7 @@ fun ProviderDetailScreen(
             ) {
                 OutlinedButton(
                     modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = OtuShapes.control,
                     border = BorderStroke(1.dp, colors.border),
                     onClick = {
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -695,7 +712,7 @@ fun ProviderDetailScreen(
                 if (provider != null && provider.keyHelpUrl.isNotBlank()) {
                     OutlinedButton(
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(8.dp),
+                        shape = OtuShapes.control,
                         border = BorderStroke(1.dp, colors.border),
                         onClick = { runCatching { uriHandler.openUri(provider.keyHelpUrl) } },
                     ) {

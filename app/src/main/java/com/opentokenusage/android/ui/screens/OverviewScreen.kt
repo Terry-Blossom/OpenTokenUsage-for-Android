@@ -73,6 +73,10 @@ import com.opentokenusage.android.domain.model.UsageDisplayMode
 import com.opentokenusage.android.ui.components.ProviderCard
 import com.opentokenusage.android.ui.rememberProviderStrings
 import com.opentokenusage.android.ui.theme.LocalOtuColors
+import com.opentokenusage.android.ui.theme.OtuDisplayFont
+import com.opentokenusage.android.ui.theme.OtuMonoStyle
+import com.opentokenusage.android.ui.theme.OtuShapes
+import com.opentokenusage.android.ui.theme.otuCardShadow
 import com.opentokenusage.android.widget.UsageOverviewWidgetReceiver
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -153,8 +157,10 @@ fun OverviewScreen(
                     Text(
                         text = stringResource(R.string.app_name),
                         color = colors.textPrimary,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontFamily = OtuDisplayFont,
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Light,
+                        letterSpacing = (-0.3).sp,
                         modifier = Modifier.weight(1f),
                     )
                     if (accounts.isNotEmpty()) {
@@ -198,7 +204,7 @@ fun OverviewScreen(
                 Surface(
                     modifier = Modifier.navigationBarsPadding(),
                     color = colors.card,
-                    border = BorderStroke(1.dp, colors.border),
+                    border = BorderStroke(0.75.dp, colors.border),
                 ) {
                     Row(
                         modifier = Modifier
@@ -232,7 +238,7 @@ fun OverviewScreen(
                                     UsageDisplayFormatter.formatTimeHm(it, settings.clock24h, strings = formatterStrings),
                                 )
                             } ?: stringResource(R.string.overview_not_synced),
-                            style = TextStyle(fontFeatureSettings = "tnum"),
+                            style = OtuMonoStyle,
                             color = colors.textMuted,
                             fontSize = 11.sp,
                         )
@@ -317,13 +323,15 @@ private fun UpdateBannerCard(
 ) {
     val colors = LocalOtuColors.current
     Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(10.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .otuCardShadow(colors, OtuShapes.card),
+        shape = OtuShapes.card,
         color = colors.card,
-        border = BorderStroke(1.dp, colors.border),
+        border = BorderStroke(0.75.dp, colors.border.copy(alpha = if (colors.isDark) 1f else 0.7f)),
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
@@ -338,15 +346,15 @@ private fun UpdateBannerCard(
             ) {
                 OutlinedButton(
                     modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = OtuShapes.control,
                     border = BorderStroke(1.dp, colors.border),
                     onClick = onOpenSettings,
                 ) {
-                    Text(stringResource(R.string.overview_open_settings), fontSize = 12.sp)
+                    Text(stringResource(R.string.overview_open_settings), color = colors.textPrimary, fontSize = 12.sp)
                 }
                 OutlinedButton(
                     modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = OtuShapes.control,
                     border = BorderStroke(1.dp, colors.border),
                     onClick = onDismiss,
                 ) {
@@ -365,10 +373,10 @@ private fun CompactChipButton(
     val colors = LocalOtuColors.current
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(6.dp))
+            .clip(OtuShapes.pill)
             .background(colors.elevatedSurface)
             .clickable(onClick = onClick)
-            .padding(horizontal = 9.dp, vertical = 5.dp),
+            .padding(horizontal = 11.dp, vertical = 6.dp),
     ) {
         Text(
             text = label,
@@ -392,20 +400,23 @@ private fun EmptyDashboardView(
         verticalArrangement = Arrangement.Center,
     ) {
         Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .otuCardShadow(colors, OtuShapes.card),
+            shape = OtuShapes.card,
             color = colors.card,
-            border = BorderStroke(1.dp, colors.border),
+            border = BorderStroke(0.75.dp, colors.border.copy(alpha = if (colors.isDark) 1f else 0.7f)),
         ) {
             Column(
-                modifier = Modifier.padding(20.dp),
+                modifier = Modifier.padding(22.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(
                     text = stringResource(R.string.overview_empty_title),
                     color = colors.textPrimary,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    fontFamily = OtuDisplayFont,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Normal,
                 )
                 Text(
                     text = stringResource(R.string.overview_empty_body),
@@ -416,18 +427,21 @@ private fun EmptyDashboardView(
                 Spacer(Modifier.height(4.dp))
                 Button(
                     onClick = onAddProvider,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(8.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = colors.accent),
+                    modifier = Modifier.fillMaxWidth().height(46.dp),
+                    shape = OtuShapes.control,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.accent,
+                        contentColor = colors.onAccent,
+                    ),
                 ) {
                     Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.add_provider_title), fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.add_provider_title), fontWeight = FontWeight.Medium)
                 }
                 OutlinedButton(
                     onClick = onPinOverviewWidget,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.fillMaxWidth().height(46.dp),
+                    shape = OtuShapes.control,
                     border = BorderStroke(1.dp, colors.border),
                 ) {
                     Icon(

@@ -90,7 +90,11 @@ import com.opentokenusage.android.domain.model.MiniMaxRegion
 import com.opentokenusage.android.domain.model.ProviderAuthMode
 import com.opentokenusage.android.domain.model.ProviderId
 import com.opentokenusage.android.ui.theme.LocalOtuColors
+import com.opentokenusage.android.ui.theme.OtuDisplayFont
+import com.opentokenusage.android.ui.theme.OtuMonoFont
+import com.opentokenusage.android.ui.theme.OtuShapes
 import com.opentokenusage.android.ui.theme.ProviderVisuals
+import com.opentokenusage.android.ui.theme.otuCardShadow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -125,7 +129,15 @@ fun AddProviderScreen(
             containerColor = colors.background,
             topBar = {
                 TopAppBar(
-                    title = { Text(stringResource(R.string.add_provider_title), color = colors.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) },
+                    title = {
+                        Text(
+                            stringResource(R.string.add_provider_title),
+                            color = colors.textPrimary,
+                            fontFamily = OtuDisplayFont,
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Normal,
+                        )
+                    },
                     navigationIcon = {
                         IconButton(onClick = onBack) {
                             Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = stringResource(R.string.common_back), tint = colors.textPrimary)
@@ -147,6 +159,7 @@ fun AddProviderScreen(
                     onValueChange = { searchQuery = it },
                     placeholder = { Text(stringResource(R.string.add_provider_search_placeholder), fontSize = 13.sp) },
                     singleLine = true,
+                    shape = OtuShapes.control,
                     modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
                 )
                 LazyColumn(
@@ -237,10 +250,13 @@ private fun ProviderCatalogCard(
 ) {
     val colors = LocalOtuColors.current
     Surface(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
-        shape = RoundedCornerShape(10.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .otuCardShadow(colors, OtuShapes.cardCompact)
+            .clickable(onClick = onClick),
+        shape = OtuShapes.cardCompact,
         color = colors.card,
-        border = BorderStroke(1.dp, colors.border),
+        border = BorderStroke(0.75.dp, colors.border.copy(alpha = if (colors.isDark) 1f else 0.7f)),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
@@ -490,8 +506,9 @@ private fun ProviderCredentialForm(
                                 stringResource(R.string.add_provider_form_title_edit_format, provider.displayName)
                             },
                             color = colors.textPrimary,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.SemiBold,
+                            fontFamily = OtuDisplayFont,
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Normal,
                         )
                     }
                 },
@@ -518,12 +535,15 @@ private fun ProviderCredentialForm(
                 (provider.localFileHint.isNotBlank() || provider.keyHelpUrl.isNotBlank())
             if (showSourceGuide) {
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .otuCardShadow(colors, OtuShapes.card),
+                    shape = OtuShapes.card,
                     color = colors.card,
-                    border = BorderStroke(1.dp, colors.border),
+                    border = BorderStroke(0.75.dp, colors.border.copy(alpha = if (colors.isDark) 1f else 0.7f)),
                 ) {
                     Column(
-                        modifier = Modifier.padding(12.dp),
+                        modifier = Modifier.padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Text(
@@ -550,7 +570,7 @@ private fun ProviderCredentialForm(
                         if (provider.keyHelpUrl.isNotBlank()) {
                             OutlinedButton(
                                 onClick = { runCatching { uriHandler.openUri(provider.keyHelpUrl) } },
-                                shape = RoundedCornerShape(7.dp),
+                                shape = OtuShapes.control,
                                 border = BorderStroke(1.dp, colors.border),
                             ) {
                                 Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null, modifier = Modifier.size(15.dp))
@@ -612,9 +632,9 @@ private fun ProviderCredentialForm(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable { showManualInputs = !showManualInputs },
-                    shape = RoundedCornerShape(8.dp),
+                    shape = OtuShapes.cardCompact,
                     color = colors.card,
-                    border = BorderStroke(1.dp, colors.border),
+                    border = BorderStroke(0.75.dp, colors.border),
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -654,9 +674,9 @@ private fun ProviderCredentialForm(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable { showManualInputs = !showManualInputs },
-                    shape = RoundedCornerShape(8.dp),
+                    shape = OtuShapes.cardCompact,
                     color = colors.card,
-                    border = BorderStroke(1.dp, colors.border),
+                    border = BorderStroke(0.75.dp, colors.border),
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -866,7 +886,7 @@ private fun ProviderCredentialForm(
                                 val text = clipboard.getText()?.text.orEmpty()
                                 if (text.isNotBlank()) primaryInput = text
                             },
-                            shape = RoundedCornerShape(6.dp),
+                            shape = OtuShapes.control,
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                         ) {
                             Icon(Icons.Outlined.ContentPaste, contentDescription = null, modifier = Modifier.size(14.dp))
@@ -984,7 +1004,7 @@ private fun ProviderCredentialForm(
                         contentDescription = errorText
                         liveRegion = LiveRegionMode.Assertive
                     },
-                    shape = RoundedCornerShape(8.dp),
+                    shape = OtuShapes.control,
                     color = colors.warningBg,
                     border = BorderStroke(1.dp, colors.warningBorder),
                 ) {
@@ -1003,8 +1023,13 @@ private fun ProviderCredentialForm(
                 Button(
                     enabled = !isSubmitting,
                     modifier = Modifier.fillMaxWidth().height(46.dp),
-                    shape = RoundedCornerShape(8.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = colors.accent),
+                    shape = OtuShapes.control,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.accent,
+                        contentColor = colors.onAccent,
+                        disabledContainerColor = colors.accent.copy(alpha = 0.45f),
+                        disabledContentColor = colors.onAccent.copy(alpha = 0.85f),
+                    ),
                     onClick = {
                         scope.launch {
                             errorMsg = null
@@ -1103,7 +1128,7 @@ private fun ProviderCredentialForm(
                                 .size(18.dp)
                                 .semantics { contentDescription = checkingDescription },
                             strokeWidth = 2.dp,
-                            color = colors.textPrimary,
+                            color = colors.onAccent,
                         )
                         Spacer(Modifier.width(8.dp))
                         Text(checkingDescription)
@@ -1169,14 +1194,15 @@ private fun AntigravityGoogleLoginCard(
         clientSecretInput.trim() != clientSettings.clientSecret
 
     Surface(
-        shape = RoundedCornerShape(10.dp),
+        modifier = Modifier.otuCardShadow(colors, OtuShapes.card),
+        shape = OtuShapes.card,
         color = colors.card,
-        border = BorderStroke(1.dp, colors.border),
+        border = BorderStroke(0.75.dp, colors.border.copy(alpha = if (colors.isDark) 1f else 0.7f)),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
+                .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(
@@ -1205,8 +1231,13 @@ private fun AntigravityGoogleLoginCard(
                         enabled = false,
                         onClick = {},
                         modifier = Modifier.fillMaxWidth().height(44.dp),
-                        shape = RoundedCornerShape(8.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = colors.accent),
+                        shape = OtuShapes.control,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = colors.accent,
+                            contentColor = colors.onAccent,
+                            disabledContainerColor = colors.accent.copy(alpha = 0.45f),
+                            disabledContentColor = colors.onAccent.copy(alpha = 0.85f),
+                        ),
                     ) {
                         val completingDescription = stringResource(R.string.add_provider_google_login_completing)
                         CircularProgressIndicator(
@@ -1214,7 +1245,7 @@ private fun AntigravityGoogleLoginCard(
                                 .size(16.dp)
                                 .semantics { contentDescription = completingDescription },
                             strokeWidth = 2.dp,
-                            color = colors.textPrimary,
+                            color = colors.onAccent,
                         )
                         Spacer(Modifier.width(8.dp))
                         Text(completingDescription, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
@@ -1227,7 +1258,7 @@ private fun AntigravityGoogleLoginCard(
                     ) {
                         OutlinedButton(
                             onClick = onReopenBrowser,
-                            shape = RoundedCornerShape(8.dp),
+                            shape = OtuShapes.control,
                             border = BorderStroke(1.dp, colors.border),
                             modifier = Modifier.weight(1f),
                         ) {
@@ -1237,7 +1268,7 @@ private fun AntigravityGoogleLoginCard(
                         }
                         OutlinedButton(
                             onClick = onCancelLogin,
-                            shape = RoundedCornerShape(8.dp),
+                            shape = OtuShapes.control,
                             border = BorderStroke(1.dp, colors.border),
                         ) {
                             Text(stringResource(R.string.common_cancel), fontSize = 12.sp)
@@ -1262,7 +1293,7 @@ private fun AntigravityGoogleLoginCard(
                     ) {
                         OutlinedButton(
                             onClick = onPasteManualCallback,
-                            shape = RoundedCornerShape(8.dp),
+                            shape = OtuShapes.control,
                             border = BorderStroke(1.dp, colors.border),
                         ) {
                             Icon(Icons.Outlined.ContentPaste, contentDescription = null, modifier = Modifier.size(14.dp))
@@ -1272,8 +1303,13 @@ private fun AntigravityGoogleLoginCard(
                         Button(
                             onClick = onSubmitManualCallback,
                             enabled = manualCallbackInput.isNotBlank(),
-                            shape = RoundedCornerShape(8.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = colors.accent),
+                            shape = OtuShapes.control,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = colors.accent,
+                                contentColor = colors.onAccent,
+                                disabledContainerColor = colors.accent.copy(alpha = 0.45f),
+                                disabledContentColor = colors.onAccent.copy(alpha = 0.85f),
+                            ),
                             modifier = Modifier.weight(1f),
                         ) {
                             Text(stringResource(R.string.add_provider_google_login_submit_callback), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
@@ -1285,8 +1321,13 @@ private fun AntigravityGoogleLoginCard(
                         onClick = onStartLogin,
                         enabled = hasConfiguredClient && !clientSettingsAreDirty,
                         modifier = Modifier.fillMaxWidth().height(44.dp),
-                        shape = RoundedCornerShape(8.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = colors.accent),
+                        shape = OtuShapes.control,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = colors.accent,
+                            contentColor = colors.onAccent,
+                            disabledContainerColor = colors.accent.copy(alpha = 0.45f),
+                            disabledContentColor = colors.onAccent.copy(alpha = 0.85f),
+                        ),
                     ) {
                         Icon(Icons.AutoMirrored.Outlined.Login, contentDescription = null, modifier = Modifier.size(17.dp))
                         Spacer(Modifier.width(8.dp))
@@ -1383,8 +1424,11 @@ private fun AntigravityGoogleLoginCard(
                         }
                     },
                     enabled = clientSettingsAreValid && clientSettingsAreDirty && !isSavingClientSettings && !isWaiting && !isExchanging,
-                    shape = RoundedCornerShape(8.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = colors.elevatedSurface),
+                    shape = OtuShapes.control,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.elevatedSurface,
+                        contentColor = colors.textPrimary,
+                    ),
                 ) {
                     Text(
                         text = if (isSavingClientSettings) {
@@ -1423,14 +1467,15 @@ private fun OpenDesignBrowserLoginCard(
     val isWaiting = authState is OpenDesignDeviceAuthUiState.WaitingForApproval
 
     Surface(
-        shape = RoundedCornerShape(10.dp),
+        modifier = Modifier.otuCardShadow(colors, OtuShapes.card),
+        shape = OtuShapes.card,
         color = colors.card,
-        border = BorderStroke(1.dp, colors.border),
+        border = BorderStroke(0.75.dp, colors.border.copy(alpha = if (colors.isDark) 1f else 0.7f)),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
+                .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(
@@ -1455,8 +1500,13 @@ private fun OpenDesignBrowserLoginCard(
                         enabled = false,
                         onClick = {},
                         modifier = Modifier.fillMaxWidth().height(44.dp),
-                        shape = RoundedCornerShape(8.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = colors.accent),
+                        shape = OtuShapes.control,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = colors.accent,
+                            contentColor = colors.onAccent,
+                            disabledContainerColor = colors.accent.copy(alpha = 0.45f),
+                            disabledContentColor = colors.onAccent.copy(alpha = 0.85f),
+                        ),
                     ) {
                         val busyText = if (isSubmitting) {
                             stringResource(R.string.add_provider_opendesign_login_completing)
@@ -1468,7 +1518,7 @@ private fun OpenDesignBrowserLoginCard(
                                 .size(16.dp)
                                 .semantics { contentDescription = busyText },
                             strokeWidth = 2.dp,
-                            color = colors.textPrimary,
+                            color = colors.onAccent,
                         )
                         Spacer(Modifier.width(8.dp))
                         Text(busyText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
@@ -1478,9 +1528,9 @@ private fun OpenDesignBrowserLoginCard(
                     val waiting = authState as OpenDesignDeviceAuthUiState.WaitingForApproval
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(8.dp),
+                        shape = OtuShapes.control,
                         color = colors.elevatedSurface,
-                        border = BorderStroke(1.dp, colors.border),
+                        border = BorderStroke(0.75.dp, colors.border),
                     ) {
                         Column(
                             modifier = Modifier.padding(vertical = 10.dp, horizontal = 12.dp),
@@ -1497,7 +1547,7 @@ private fun OpenDesignBrowserLoginCard(
                                 color = colors.textPrimary,
                                 fontSize = 24.sp,
                                 fontWeight = FontWeight.Bold,
-                                fontFamily = FontFamily.Monospace,
+                                fontFamily = OtuMonoFont,
                                 letterSpacing = 3.sp,
                             )
                         }
@@ -1509,7 +1559,7 @@ private fun OpenDesignBrowserLoginCard(
                     ) {
                         OutlinedButton(
                             onClick = onReopenBrowser,
-                            shape = RoundedCornerShape(8.dp),
+                            shape = OtuShapes.control,
                             border = BorderStroke(1.dp, colors.border),
                             modifier = Modifier.weight(1f),
                         ) {
@@ -1519,7 +1569,7 @@ private fun OpenDesignBrowserLoginCard(
                         }
                         OutlinedButton(
                             onClick = onCancelLogin,
-                            shape = RoundedCornerShape(8.dp),
+                            shape = OtuShapes.control,
                             border = BorderStroke(1.dp, colors.border),
                         ) {
                             Text(stringResource(R.string.common_cancel), fontSize = 12.sp)
@@ -1530,8 +1580,11 @@ private fun OpenDesignBrowserLoginCard(
                     Button(
                         onClick = onStartLogin,
                         modifier = Modifier.fillMaxWidth().height(44.dp),
-                        shape = RoundedCornerShape(8.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = colors.accent),
+                        shape = OtuShapes.control,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = colors.accent,
+                            contentColor = colors.onAccent,
+                        ),
                     ) {
                         Icon(Icons.AutoMirrored.Outlined.Login, contentDescription = null, modifier = Modifier.size(17.dp))
                         Spacer(Modifier.width(8.dp))
