@@ -20,8 +20,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -42,7 +42,10 @@ import com.opentokenusage.android.OpenTokenUsageApp
 import com.opentokenusage.android.R
 import com.opentokenusage.android.ui.theme.LocalOtuColors
 import com.opentokenusage.android.ui.theme.OpenTokenUsageTheme
+import com.opentokenusage.android.ui.theme.OtuDisplayFont
+import com.opentokenusage.android.ui.theme.OtuShapes
 import com.opentokenusage.android.ui.theme.ProviderVisuals
+import com.opentokenusage.android.ui.theme.otuCardShadow
 import kotlinx.coroutines.launch
 
 class WidgetConfigureActivity : ComponentActivity() {
@@ -87,16 +90,20 @@ class WidgetConfigureActivity : ComponentActivity() {
                     Text(
                         text = stringResource(R.string.widget_configure_title),
                         color = colors.textPrimary,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontFamily = OtuDisplayFont,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = (-0.2).sp,
                     )
 
                     if (displayItems.isEmpty()) {
                         Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .otuCardShadow(colors, OtuShapes.card),
+                            shape = OtuShapes.card,
                             color = colors.card,
-                            border = BorderStroke(1.dp, colors.border),
+                            border = BorderStroke(0.75.dp, colors.border.copy(alpha = if (colors.isDark) 1f else 0.7f)),
                         ) {
                             Column(
                                 modifier = Modifier.padding(16.dp),
@@ -118,6 +125,11 @@ class WidgetConfigureActivity : ComponentActivity() {
                                         startActivity(Intent(this@WidgetConfigureActivity, MainActivity::class.java))
                                         finish()
                                     },
+                                    shape = OtuShapes.control,
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = colors.accent,
+                                        contentColor = colors.onAccent,
+                                    ),
                                 ) {
                                     Text(stringResource(R.string.widget_configure_open_app))
                                 }
@@ -129,6 +141,7 @@ class WidgetConfigureActivity : ComponentActivity() {
                                 Surface(
                                     modifier = Modifier
                                         .fillMaxWidth()
+                                        .otuCardShadow(colors, OtuShapes.cardCompact)
                                         .clickable {
                                             scope.launch {
                                                 repo.bindWidgetAccount(appWidgetId, item.accountId)
@@ -137,9 +150,9 @@ class WidgetConfigureActivity : ComponentActivity() {
                                                 finish()
                                             }
                                         },
-                                    shape = RoundedCornerShape(10.dp),
+                                    shape = OtuShapes.cardCompact,
                                     color = colors.card,
-                                    border = BorderStroke(1.dp, colors.border),
+                                    border = BorderStroke(0.75.dp, colors.border.copy(alpha = if (colors.isDark) 1f else 0.7f)),
                                 ) {
                                     Row(
                                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),

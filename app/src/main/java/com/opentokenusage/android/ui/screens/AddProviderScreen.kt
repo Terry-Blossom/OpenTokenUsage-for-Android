@@ -135,7 +135,8 @@ fun AddProviderScreen(
                             color = colors.textPrimary,
                             fontFamily = OtuDisplayFont,
                             fontSize = 20.sp,
-                            fontWeight = FontWeight.Normal,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = (-0.2).sp,
                         )
                     },
                     navigationIcon = {
@@ -508,7 +509,8 @@ private fun ProviderCredentialForm(
                             color = colors.textPrimary,
                             fontFamily = OtuDisplayFont,
                             fontSize = 20.sp,
-                            fontWeight = FontWeight.Normal,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = (-0.2).sp,
                         )
                     }
                 },
@@ -596,6 +598,7 @@ private fun ProviderCredentialForm(
                     )
                 },
                 singleLine = true,
+                shape = OtuShapes.control,
                 modifier = Modifier.fillMaxWidth(),
             )
 
@@ -741,6 +744,7 @@ private fun ProviderCredentialForm(
                         )
                     },
                     singleLine = true,
+                    shape = OtuShapes.control,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -752,6 +756,7 @@ private fun ProviderCredentialForm(
                     label = { Text(stringResource(R.string.add_provider_new_api_user_label)) },
                     placeholder = { Text(stringResource(R.string.add_provider_new_api_user_placeholder)) },
                     singleLine = true,
+                    shape = OtuShapes.control,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -763,6 +768,7 @@ private fun ProviderCredentialForm(
                     label = { Text(stringResource(R.string.add_provider_endpoint_path_label)) },
                     placeholder = { Text(stringResource(R.string.add_provider_endpoint_path_placeholder)) },
                     singleLine = true,
+                    shape = OtuShapes.control,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Text(stringResource(R.string.add_provider_auth_header_label), color = colors.textSecondary, fontSize = 12.sp)
@@ -781,6 +787,7 @@ private fun ProviderCredentialForm(
                     label = { Text(stringResource(R.string.add_provider_remaining_path_label)) },
                     placeholder = { Text(stringResource(R.string.add_provider_remaining_path_placeholder)) },
                     singleLine = true,
+                    shape = OtuShapes.control,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
@@ -789,6 +796,7 @@ private fun ProviderCredentialForm(
                     label = { Text(stringResource(R.string.add_provider_used_path_label)) },
                     placeholder = { Text(stringResource(R.string.add_provider_used_path_placeholder)) },
                     singleLine = true,
+                    shape = OtuShapes.control,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
@@ -797,6 +805,7 @@ private fun ProviderCredentialForm(
                     label = { Text(stringResource(R.string.add_provider_total_path_label)) },
                     placeholder = { Text(stringResource(R.string.add_provider_total_path_placeholder)) },
                     singleLine = true,
+                    shape = OtuShapes.control,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Row(
@@ -809,6 +818,7 @@ private fun ProviderCredentialForm(
                         label = { Text(stringResource(R.string.add_provider_divisor_label)) },
                         placeholder = { Text(stringResource(R.string.add_provider_divisor_placeholder)) },
                         singleLine = true,
+                        shape = OtuShapes.control,
                         modifier = Modifier.weight(1f),
                     )
                     OutlinedTextField(
@@ -817,6 +827,7 @@ private fun ProviderCredentialForm(
                         label = { Text(stringResource(R.string.add_provider_currency_label)) },
                         placeholder = { Text(stringResource(R.string.add_provider_currency_placeholder)) },
                         singleLine = true,
+                        shape = OtuShapes.control,
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -933,6 +944,7 @@ private fun ProviderCredentialForm(
                                 )
                             }
                         },
+                        shape = OtuShapes.control,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
@@ -975,6 +987,7 @@ private fun ProviderCredentialForm(
                                 )
                             }
                         },
+                        shape = OtuShapes.control,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
@@ -993,6 +1006,7 @@ private fun ProviderCredentialForm(
                             )
                         },
                         singleLine = true,
+                        shape = OtuShapes.control,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
@@ -1285,6 +1299,7 @@ private fun AntigravityGoogleLoginCard(
                         onValueChange = onManualCallbackChange,
                         placeholder = { Text(stringResource(R.string.add_provider_oauth_callback_placeholder), fontSize = 11.sp) },
                         singleLine = true,
+                        shape = OtuShapes.control,
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Row(
@@ -1394,6 +1409,7 @@ private fun AntigravityGoogleLoginCard(
                     label = { Text(stringResource(R.string.add_provider_oauth_client_id_label)) },
                     singleLine = true,
                     enabled = !isWaiting && !isExchanging && !isSavingClientSettings,
+                    shape = OtuShapes.control,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
@@ -1406,6 +1422,7 @@ private fun AntigravityGoogleLoginCard(
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
                     enabled = !isWaiting && !isExchanging && !isSavingClientSettings,
+                    shape = OtuShapes.control,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Button(

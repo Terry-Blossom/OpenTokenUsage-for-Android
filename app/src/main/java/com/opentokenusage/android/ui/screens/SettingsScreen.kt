@@ -447,7 +447,8 @@ fun SettingsScreen(
                         color = colors.textPrimary,
                         fontFamily = OtuDisplayFont,
                         fontSize = 20.sp,
-                        fontWeight = FontWeight.Normal,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = (-0.2).sp,
                     )
                 },
                 navigationIcon = {
@@ -653,6 +654,7 @@ fun SettingsScreen(
                             label = { Text(stringResource(R.string.settings_manual_rate_label, settings.displayCurrency)) },
                             placeholder = { Text(stringResource(R.string.settings_manual_rate_placeholder)) },
                             singleLine = true,
+                            shape = OtuShapes.control,
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
@@ -1055,6 +1057,7 @@ fun SettingsScreen(
                                 )
                             }
                         },
+                        shape = OtuShapes.control,
                         modifier = Modifier.fillMaxWidth(),
                     )
                     OutlinedTextField(
@@ -1074,6 +1077,7 @@ fun SettingsScreen(
                             keyboardType = KeyboardType.Password,
                             autoCorrectEnabled = false,
                         ),
+                        shape = OtuShapes.control,
                         modifier = Modifier.fillMaxWidth(),
                     )
                     if (exportDialogError != null) {
@@ -1181,6 +1185,7 @@ fun SettingsScreen(
                                 )
                             }
                         },
+                        shape = OtuShapes.control,
                         modifier = Modifier.fillMaxWidth(),
                     )
                     if (importDialogError != null) {
