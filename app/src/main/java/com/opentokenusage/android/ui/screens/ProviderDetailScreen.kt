@@ -143,6 +143,7 @@ fun ProviderDetailScreen(
     val barColor = ProviderVisuals.barColor(snapshot.providerId, colors.isDark)
     val nowMs = System.currentTimeMillis()
     val tnum = OtuMonoStyle
+    val tnumSans = TextStyle(fontFeatureSettings = "tnum")
 
     if (showDeleteConfirm) {
         AlertDialog(
@@ -184,7 +185,7 @@ fun ProviderDetailScreen(
                             color = colors.textPrimary,
                             fontFamily = OtuDisplayFont,
                             fontSize = 20.sp,
-                            fontWeight = FontWeight.Normal,
+                            fontWeight = FontWeight.SemiBold,
                         )
                     }
                 },
@@ -319,7 +320,7 @@ fun ProviderDetailScreen(
                                         strings = formatterStrings,
                                     ),
                                 ),
-                                style = tnum,
+                                style = tnumSans,
                                 color = colors.textMuted,
                                 fontSize = 11.sp,
                             )
@@ -428,14 +429,14 @@ fun ProviderDetailScreen(
                                         ) {
                                             Text(
                                                 text = paceText ?: "",
-                                                style = tnum,
+                                                style = tnumSans,
                                                 color = if (pace != null) colors.paceColor(pace.tier) else colors.textMuted,
                                                 fontSize = 11.sp,
                                             )
                                             if (resetText != null) {
                                                 Text(
                                                     text = resetText,
-                                                    style = tnum,
+                                                    style = tnumSans,
                                                     color = colors.textMuted,
                                                     fontSize = 11.sp,
                                                     modifier = Modifier.clickable(onClick = onToggleResetMode),
@@ -471,7 +472,6 @@ fun ProviderDetailScreen(
                                 Text(snapshot.displayLineLabel(line), color = colors.textSecondary, fontSize = 13.sp)
                                 Text(
                                     text = line.text,
-                                    style = tnum,
                                     color = colors.textPrimary,
                                     fontSize = 11.sp,
                                     modifier = Modifier
@@ -501,7 +501,7 @@ fun ProviderDetailScreen(
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
                                             Text(snapshot.displayLineLabel(line), color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                                            Text(stringResource(R.string.common_reset_credits_available, activeCount), style = tnum, color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                            Text(stringResource(R.string.common_reset_credits_available, activeCount), style = tnumSans, color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                                         }
                                         activeItems.forEach { item ->
                                             val itemLabel = if (item.kind != null) {
@@ -530,7 +530,7 @@ fun ProviderDetailScreen(
                                                             settings.clock24h,
                                                             strings = formatterStrings,
                                                         ),
-                                                        style = tnum,
+                                                        style = tnumSans,
                                                         color = expiryColor,
                                                         fontSize = 11.sp,
                                                     )

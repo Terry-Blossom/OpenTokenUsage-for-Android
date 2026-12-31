@@ -25,17 +25,6 @@ import com.opentokenusage.android.R
 import com.opentokenusage.android.domain.logic.PaceTier
 import com.opentokenusage.android.domain.model.AppThemeMode
 
-/**
- * Magentix Studio display serif (Fraunces Light).
- * Missing CJK glyphs automatically fall back to the system Japanese sans font.
- */
-val OtuDisplayFont: FontFamily = FontFamily(
-    Font(R.font.fraunces_light, FontWeight.Light),
-    Font(R.font.fraunces_light, FontWeight.Normal),
-    Font(R.font.fraunces_light, FontWeight.Medium),
-    Font(R.font.fraunces_light, FontWeight.SemiBold),
-)
-
 /** Magentix Studio body & UI grotesque (Hanken Grotesk). */
 val OtuSansFont: FontFamily = FontFamily(
     Font(R.font.hanken_grotesk_regular, FontWeight.Normal),
@@ -43,6 +32,12 @@ val OtuSansFont: FontFamily = FontFamily(
     Font(R.font.hanken_grotesk_semibold, FontWeight.SemiBold),
     Font(R.font.hanken_grotesk_semibold, FontWeight.Bold),
 )
+
+/**
+ * Display font alias unified with [OtuSansFont] (Hanken Grotesk) so screen titles,
+ * headings, body text, and Japanese system gothic share one crisp grotesque voice.
+ */
+val OtuDisplayFont: FontFamily = OtuSansFont
 
 /** Magentix Studio technical monospace (Space Mono) for numbers, %, $, and timers. */
 val OtuMonoFont: FontFamily = FontFamily(
@@ -171,15 +166,15 @@ internal fun otuColorsFor(isDark: Boolean): OtuColors = if (isDark) OledDarkOtuC
 
 private val OtuTypography = Typography(
     headlineSmall = TextStyle(
-        fontFamily = OtuDisplayFont,
-        fontWeight = FontWeight.Light,
+        fontFamily = OtuSansFont,
+        fontWeight = FontWeight.SemiBold,
         fontSize = 24.sp,
         lineHeight = 29.sp,
-        letterSpacing = (-0.3).sp,
+        letterSpacing = (-0.2).sp,
     ),
     titleLarge = TextStyle(
-        fontFamily = OtuDisplayFont,
-        fontWeight = FontWeight.Normal,
+        fontFamily = OtuSansFont,
+        fontWeight = FontWeight.SemiBold,
         fontSize = 20.sp,
         lineHeight = 26.sp,
         letterSpacing = (-0.2).sp,

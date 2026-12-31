@@ -74,7 +74,6 @@ import com.opentokenusage.android.ui.components.ProviderCard
 import com.opentokenusage.android.ui.rememberProviderStrings
 import com.opentokenusage.android.ui.theme.LocalOtuColors
 import com.opentokenusage.android.ui.theme.OtuDisplayFont
-import com.opentokenusage.android.ui.theme.OtuMonoStyle
 import com.opentokenusage.android.ui.theme.OtuShapes
 import com.opentokenusage.android.ui.theme.otuCardShadow
 import com.opentokenusage.android.widget.UsageOverviewWidgetReceiver
@@ -159,8 +158,8 @@ fun OverviewScreen(
                         color = colors.textPrimary,
                         fontFamily = OtuDisplayFont,
                         fontSize = 22.sp,
-                        fontWeight = FontWeight.Light,
-                        letterSpacing = (-0.3).sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = (-0.2).sp,
                         modifier = Modifier.weight(1f),
                     )
                     if (accounts.isNotEmpty()) {
@@ -238,7 +237,7 @@ fun OverviewScreen(
                                     UsageDisplayFormatter.formatTimeHm(it, settings.clock24h, strings = formatterStrings),
                                 )
                             } ?: stringResource(R.string.overview_not_synced),
-                            style = OtuMonoStyle,
+                            style = TextStyle(fontFeatureSettings = "tnum"),
                             color = colors.textMuted,
                             fontSize = 11.sp,
                         )
@@ -416,7 +415,7 @@ private fun EmptyDashboardView(
                     color = colors.textPrimary,
                     fontFamily = OtuDisplayFont,
                     fontSize = 20.sp,
-                    fontWeight = FontWeight.Normal,
+                    fontWeight = FontWeight.SemiBold,
                 )
                 Text(
                     text = stringResource(R.string.overview_empty_body),

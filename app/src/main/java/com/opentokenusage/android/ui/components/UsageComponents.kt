@@ -307,6 +307,7 @@ fun ProviderCard(
     val tint = ProviderVisuals.iconTint(snapshot.providerId, colors.isDark)
     val barColor = ProviderVisuals.barColor(snapshot.providerId, colors.isDark)
     val tnumStyle = OtuMonoStyle
+    val tnumSansStyle = TextStyle(fontFeatureSettings = "tnum")
     val cardStateDescription = when {
         !snapshot.errorMessage.isNullOrBlank() && snapshot.isStale ->
             stringResource(R.string.a11y_stale_data)
@@ -391,7 +392,6 @@ fun ProviderCard(
                             ) {
                                 Text(
                                     text = snapshot.plan,
-                                    style = tnumStyle,
                                     color = colors.textSecondary,
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Medium,
@@ -567,7 +567,7 @@ fun ProviderCard(
                                         ) {
                                             Text(
                                                 text = paceDetail ?: "",
-                                                style = tnumStyle,
+                                                style = tnumSansStyle,
                                                 color = if (pace != null) colors.paceColor(pace.tier) else colors.textMuted,
                                                 fontSize = 10.sp,
                                                 maxLines = 1,
@@ -577,7 +577,7 @@ fun ProviderCard(
                                             if (resetStr != null) {
                                                 Text(
                                                     text = resetStr,
-                                                    style = tnumStyle,
+                                                    style = tnumSansStyle,
                                                     color = colors.textMuted,
                                                     fontSize = 10.sp,
                                                     modifier = Modifier
@@ -642,7 +642,6 @@ fun ProviderCard(
                                     ) {
                                         Text(
                                             text = line.text,
-                                            style = tnumStyle,
                                             color = colors.textPrimary,
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.Medium,
@@ -674,7 +673,7 @@ fun ProviderCard(
                                         Text(snapshot.displayLineLabel(line), color = colors.textSecondary, fontSize = 12.sp)
                                         Text(
                                             text = stringResource(R.string.common_reset_credits_available, activeCount),
-                                            style = tnumStyle,
+                                            style = tnumSansStyle,
                                             color = colors.textPrimary,
                                             fontSize = 12.sp,
                                             fontWeight = FontWeight.SemiBold,
