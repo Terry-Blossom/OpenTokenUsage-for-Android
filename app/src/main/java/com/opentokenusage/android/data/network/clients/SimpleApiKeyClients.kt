@@ -25,10 +25,6 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull as primitiveDoubleOrNull
 import kotlinx.serialization.json.put
 import okhttp3.OkHttpClient
-import java.time.DayOfWeek
-import java.time.Instant
-import java.time.ZoneOffset
-import java.time.temporal.TemporalAdjusters
 import java.util.Locale
 import kotlin.math.max
 import kotlin.math.round
@@ -92,27 +88,7 @@ class OpenRouterClient(
             ?: throw ProviderProbeException(strings.get(R.string.client_error_openrouter_parse))
 
         val lines = mutableListOf<MetricLine>()
-        val limit = keyObj.doubleOrNull("limit")
         val limitRemaining = keyObj.doubleOrNull("limit_remaining")
-        val limitReset = keyObj.strOrNull("limit_reset")?.lowercase(Locale.ROOT)
-        val (resetsAtMs, periodMs) = openRouterResetWindow(limitReset, nowMs)
-
-        if (limit != null && limit > 0.0 && limitRemaining != null) {
-            lines += MetricLine.Progress(
-                label = strings.get(R.string.client_label_openrouter_limit),
-                used = max(0.0, limit - limitRemaining),
-                limit = limit,
-                format = MetricFormat.Dollars,
-                resetsAtMs = resetsAtMs,
-                periodDurationMs = periodMs,
-                primaryOrder = 1,
-                period = when (limitReset) {
-                    "weekly" -> "weekly"
-                    "monthly" -> "monthly"
-                    else -> null
-                },
-            )
-        }
 
         val creditsResp = runCatchingCancellable {
             ProviderHttpSupport.get(http, "$base/api/v1/credits", headers, strings = strings)
@@ -125,13 +101,16 @@ class OpenRouterClient(
 
         val totalCredits = creditsObj?.doubleOrNull("total_credits")
         val totalUsage = creditsObj?.doubleOrNull("total_usage")
-        if (totalCredits != null && totalCredits > 0.0 && totalUsage != null) {
-            lines += MetricLine.Progress(
-                label = strings.get(R.string.client_label_credit_balance),
-                used = max(0.0, totalUsage),
-                limit = totalCredits,
-                format = MetricFormat.Dollars,
-                primaryOrder = if (lines.isEmpty()) 1 else 2,
+        val remaining = when {
+            totalCredits != null && totalUsage != null -> max(0.0, totalCredits - totalUsage)
+            limitRemaining != null -> max(0.0, limitRemaining)
+            else -> null
+        }
+        if (remaining != null) {
+            lines += MetricLine.Text(
+                label = strings.get(R.string.client_label_balance),
+                value = String.format(Locale.US, "$%.2f", remaining),
+                scope = "overview",
             )
         }
 
@@ -139,7 +118,7 @@ class OpenRouterClient(
             lines += MetricLine.Text(
                 label = strings.get(R.string.client_label_usage_today),
                 value = String.format(Locale.US, "$%.3f", daily),
-                scope = if (lines.isEmpty()) "overview" else "detail",
+                scope = "detail",
             )
         }
         keyObj.doubleOrNull("usage_monthly")?.let { monthly ->
@@ -155,27 +134,6 @@ class OpenRouterClient(
             lines += MetricLine.Text(label = strings.get(R.string.client_label_status), value = strings.get(R.string.client_value_available_no_limit))
         }
         return ProbeResult(plan = tier, lines = lines)
-    }
-
-    private fun openRouterResetWindow(limitReset: String?, nowMs: Long): Pair<Long?, Long?> {
-        val utcNow = Instant.ofEpochMilli(nowMs).atZone(ZoneOffset.UTC)
-        return when (limitReset) {
-            "daily" -> {
-                val next = utcNow.toLocalDate().plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
-                next to 24L * 3600_000L
-            }
-            "weekly" -> {
-                val nextMon = utcNow.toLocalDate().with(TemporalAdjusters.next(DayOfWeek.MONDAY))
-                    .atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
-                nextMon to 7L * 24L * 3600_000L
-            }
-            "monthly" -> {
-                val nextFirst = utcNow.toLocalDate().withDayOfMonth(1).plusMonths(1)
-                    .atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
-                nextFirst to 30L * 24L * 3600_000L
-            }
-            else -> null to null
-        }
     }
 }
 

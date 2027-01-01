@@ -164,7 +164,7 @@ class DataLayerLocalizationTest {
                 ConfiguredAccount("o1", ProviderId.OPENROUTER.id),
                 AccountSecret(apiKey = "sk-test"),
             )
-            assertEquals(marker.get(R.string.client_label_openrouter_limit), result.lines.first().label)
+            assertEquals(marker.get(R.string.client_label_balance), result.lines.first().label)
         } finally {
             server.shutdown()
         }

@@ -362,6 +362,7 @@ fun ProviderCard(
 
                 Column(modifier = Modifier.weight(1f)) {
                     Row(
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
@@ -372,16 +373,8 @@ fun ProviderCard(
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
                         )
-                        if (snapshot.accountLabel.isNotBlank()) {
-                            Text(
-                                text = snapshot.accountLabel,
-                                color = colors.textMuted,
-                                fontSize = 11.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
                         if (!snapshot.plan.isNullOrBlank()) {
                             Box(
                                 modifier = Modifier
@@ -396,9 +389,19 @@ fun ProviderCard(
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Medium,
                                     maxLines = 1,
+                                    softWrap = false,
                                 )
                             }
                         }
+                    }
+                    if (snapshot.accountLabel.isNotBlank()) {
+                        Text(
+                            text = snapshot.accountLabel,
+                            color = colors.textMuted,
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
 
