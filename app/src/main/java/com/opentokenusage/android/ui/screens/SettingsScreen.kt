@@ -31,6 +31,7 @@ import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Upload
 import androidx.compose.material.icons.outlined.Visibility
@@ -739,51 +740,111 @@ fun SettingsScreen(
                 if (accounts.isEmpty()) {
                     Text(stringResource(R.string.settings_accounts_empty), color = colors.textMuted, fontSize = 12.sp)
                 } else {
-                    accounts.sortedBy { it.sortOrder }.forEachIndexed { idx, acc ->
+                    val sortedAccounts = accounts.sortedBy { it.sortOrder }
+                    sortedAccounts.forEachIndexed { idx, acc ->
+                        if (idx > 0) {
+                            HorizontalDivider(color = colors.border.copy(alpha = 0.6f))
+                        }
                         val pid = ProviderId.fromId(acc.providerId)
                         val accountTitle = acc.effectiveTitle(pid)
-                        Row(
+                        val canMoveUp = idx > 0
+                        val canMoveDown = idx < sortedAccounts.lastIndex
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { onEditAccount(acc.id) },
-                            verticalAlignment = Alignment.CenterVertically,
+                                .clickable { onEditAccount(acc.id) }
+                                .padding(vertical = 4.dp),
                         ) {
-                            Icon(
-                                painter = painterResource(ProviderVisuals.iconRes(acc.providerId)),
-                                contentDescription = null,
-                                tint = ProviderVisuals.iconTint(acc.providerId, colors.isDark),
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(accountTitle, color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                                Text(
-                                    if (acc.enabled) {
-                                        stringResource(R.string.settings_account_enabled)
-                                    } else {
-                                        stringResource(R.string.settings_account_disabled)
-                                    },
-                                    color = colors.textMuted,
-                                    fontSize = 11.sp,
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    painter = painterResource(ProviderVisuals.iconRes(acc.providerId)),
+                                    contentDescription = null,
+                                    tint = ProviderVisuals.iconTint(acc.providerId, colors.isDark),
+                                    modifier = Modifier.size(20.dp),
+                                )
+                                Spacer(Modifier.width(10.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = accountTitle,
+                                        color = colors.textPrimary,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = if (acc.enabled) {
+                                            stringResource(R.string.settings_account_enabled)
+                                        } else {
+                                            stringResource(R.string.settings_account_disabled)
+                                        },
+                                        color = colors.textMuted,
+                                        fontSize = 11.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                Spacer(Modifier.width(8.dp))
+                                Switch(
+                                    checked = acc.enabled,
+                                    modifier = Modifier.semantics { contentDescription = accountTitle },
+                                    onCheckedChange = { onToggleAccountEnabled(acc.id, it) },
                                 )
                             }
-                            Switch(
-                                checked = acc.enabled,
-                                modifier = Modifier.semantics { contentDescription = accountTitle },
-                                onCheckedChange = { onToggleAccountEnabled(acc.id, it) },
-                            )
-                            if (idx > 0) {
-                                IconButton(onClick = { onMoveAccount(acc.id, -1) }) {
-                                    Icon(Icons.Outlined.ArrowUpward, contentDescription = stringResource(R.string.settings_move_up_cd), tint = colors.textSecondary, modifier = Modifier.size(16.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.End),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                IconButton(
+                                    onClick = { onMoveAccount(acc.id, -1) },
+                                    enabled = canMoveUp,
+                                    modifier = Modifier.size(36.dp),
+                                ) {
+                                    Icon(
+                                        Icons.Outlined.ArrowUpward,
+                                        contentDescription = stringResource(R.string.settings_move_up_cd),
+                                        tint = if (canMoveUp) colors.textSecondary else colors.textMuted.copy(alpha = 0.35f),
+                                        modifier = Modifier.size(16.dp),
+                                    )
                                 }
-                            }
-                            if (idx < accounts.lastIndex) {
-                                IconButton(onClick = { onMoveAccount(acc.id, 1) }) {
-                                    Icon(Icons.Outlined.ArrowDownward, contentDescription = stringResource(R.string.settings_move_down_cd), tint = colors.textSecondary, modifier = Modifier.size(16.dp))
+                                IconButton(
+                                    onClick = { onMoveAccount(acc.id, 1) },
+                                    enabled = canMoveDown,
+                                    modifier = Modifier.size(36.dp),
+                                ) {
+                                    Icon(
+                                        Icons.Outlined.ArrowDownward,
+                                        contentDescription = stringResource(R.string.settings_move_down_cd),
+                                        tint = if (canMoveDown) colors.textSecondary else colors.textMuted.copy(alpha = 0.35f),
+                                        modifier = Modifier.size(16.dp),
+                                    )
                                 }
-                            }
-                            IconButton(onClick = { onDeleteAccount(acc.id) }) {
-                                Icon(Icons.Outlined.DeleteOutline, contentDescription = stringResource(R.string.common_delete), tint = colors.paceRed, modifier = Modifier.size(17.dp))
+                                IconButton(
+                                    onClick = { onEditAccount(acc.id) },
+                                    modifier = Modifier.size(36.dp),
+                                ) {
+                                    Icon(
+                                        Icons.Outlined.Edit,
+                                        contentDescription = stringResource(R.string.detail_edit_cd),
+                                        tint = colors.textSecondary,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { onDeleteAccount(acc.id) },
+                                    modifier = Modifier.size(36.dp),
+                                ) {
+                                    Icon(
+                                        Icons.Outlined.DeleteOutline,
+                                        contentDescription = stringResource(R.string.common_delete),
+                                        tint = colors.paceRed,
+                                        modifier = Modifier.size(17.dp),
+                                    )
+                                }
                             }
                         }
                     }

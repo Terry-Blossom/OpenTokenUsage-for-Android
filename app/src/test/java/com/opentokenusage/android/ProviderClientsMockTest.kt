@@ -43,7 +43,7 @@ class ProviderClientsMockTest {
     }
 
     @Test
-    fun openRouterParsesLimitAndCredits() = runTest {
+    fun openRouterParsesBalanceOnlyPreferringCredits() = runTest {
         server.enqueue(
             MockResponse().setResponseCode(200).setBody(
                 """{"data":{"limit":50.0,"limit_remaining":35.5,"limit_reset":"monthly","usage_daily":2.1,"usage_monthly":14.5,"is_free_tier":false}}""",
@@ -60,9 +60,32 @@ class ProviderClientsMockTest {
             AccountSecret(apiKey = "sk-or-test"),
         )
         assertEquals("Paid", res.plan)
-        val first = res.lines.first() as MetricLine.Progress
-        assertEquals(14.5, first.used, 0.01)
-        assertEquals(50.0, first.limit, 0.01)
+        val first = res.lines.first() as MetricLine.Text
+        assertEquals("$78.00", first.value)
+        assertEquals("overview", first.scope)
+        assertEquals(1, res.lines.count { it.scope == "overview" })
+        assertTrue(res.lines.none { it is MetricLine.Progress })
+        assertTrue(res.lines.drop(1).all { it.scope == "detail" })
+    }
+
+    @Test
+    fun openRouterFallsBackToLimitRemainingWhenCreditsUnavailable() = runTest {
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """{"data":{"limit":30.0,"limit_remaining":12.34,"usage_daily":0.5,"is_free_tier":false}}""",
+            ),
+        )
+        server.enqueue(MockResponse().setResponseCode(404).setBody("{}"))
+        val client = OpenRouterClient(http, ProviderEndpointOverrides(mapOf("openrouter" to baseUrl)))
+        val res = client.probe(
+            ConfiguredAccount("1", ProviderId.OPENROUTER.id),
+            AccountSecret(apiKey = "sk-or-test"),
+        )
+        val first = res.lines.first() as MetricLine.Text
+        assertEquals("$12.34", first.value)
+        assertEquals("overview", first.scope)
+        assertEquals(1, res.lines.count { it.scope == "overview" })
+        assertTrue(res.lines.none { it is MetricLine.Progress })
     }
 
     @Test

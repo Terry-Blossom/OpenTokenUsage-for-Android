@@ -62,6 +62,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.opentokenusage.android.R
@@ -186,6 +187,8 @@ fun ProviderDetailScreen(
                             fontFamily = OtuDisplayFont,
                             fontSize = 20.sp,
                             fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 },
@@ -302,13 +305,17 @@ fun ProviderDetailScreen(
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.Start),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
                             text = snapshot.plan ?: stringResource(R.string.detail_no_plan),
                             color = colors.textSecondary,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
                         )
                         if (snapshot.fetchedAtMs > 0L) {
                             Text(
@@ -323,6 +330,8 @@ fun ProviderDetailScreen(
                                 style = tnumSans,
                                 color = colors.textMuted,
                                 fontSize = 11.sp,
+                                maxLines = 1,
+                                softWrap = false,
                             )
                         }
                     }
