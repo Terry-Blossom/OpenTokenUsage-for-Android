@@ -320,6 +320,33 @@ class UsageRepository(
         updateWidgets()
     }
 
+    suspend fun reorderAccounts(orderedIds: List<String>) {
+        initialize()
+        val current = _accounts.value
+        if (current.isEmpty()) return
+        val byId = current.associateBy { it.id }
+        val seen = HashSet<String>(orderedIds.size)
+        val ordered = mutableListOf<ConfiguredAccount>()
+        for (id in orderedIds) {
+            if (seen.add(id)) {
+                byId[id]?.let(ordered::add)
+            }
+        }
+        val sortedCurrent = current.sortedBy { it.sortOrder }
+        sortedCurrent.forEach { acc ->
+            if (seen.add(acc.id)) ordered.add(acc)
+        }
+        val reindexed = ordered.mapIndexed { i, acc -> acc.copy(sortOrder = i) }
+        if (sortedCurrent.map { it.id } == reindexed.map { it.id } &&
+            sortedCurrent.map { it.sortOrder } == reindexed.map { it.sortOrder }
+        ) {
+            return
+        }
+        _accounts.value = reindexed
+        stores.saveAccounts(reindexed)
+        updateWidgets()
+    }
+
     suspend fun deleteAccount(accountId: String) {
         initialize()
         val updated = _accounts.value.filterNot { it.id == accountId }

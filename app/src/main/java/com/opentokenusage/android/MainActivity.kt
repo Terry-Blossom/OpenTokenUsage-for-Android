@@ -279,8 +279,8 @@ class MainActivity : ComponentActivity() {
                                 onToggleAccountEnabled = { id, enabled ->
                                     scope.launch { repo.setAccountEnabled(id, enabled) }
                                 },
-                                onMoveAccount = { id, dir ->
-                                    scope.launch { repo.moveAccount(id, dir) }
+                                onReorderAccounts = { orderedIds ->
+                                    scope.launch { repo.reorderAccounts(orderedIds) }
                                 },
                                 onDeleteAccount = { id ->
                                     scope.launch { repo.deleteAccount(id) }

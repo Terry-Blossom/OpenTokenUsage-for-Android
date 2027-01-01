@@ -8,8 +8,11 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -27,8 +30,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.ArrowDownward
-import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Edit
@@ -37,6 +38,7 @@ import androidx.compose.material.icons.outlined.Upload
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.Widgets
+import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
@@ -61,13 +63,25 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -124,7 +138,7 @@ fun SettingsScreen(
     appUpdater: AppUpdater,
     onUpdateSettings: ((AppSettings) -> AppSettings) -> Unit,
     onToggleAccountEnabled: (String, Boolean) -> Unit,
-    onMoveAccount: (String, Int) -> Unit,
+    onReorderAccounts: (List<String>) -> Unit,
     onDeleteAccount: (String) -> Unit,
     onEditAccount: (String) -> Unit,
     onExportSettingsJson: suspend () -> String,
@@ -740,110 +754,189 @@ fun SettingsScreen(
                 if (accounts.isEmpty()) {
                     Text(stringResource(R.string.settings_accounts_empty), color = colors.textMuted, fontSize = 12.sp)
                 } else {
-                    val sortedAccounts = accounts.sortedBy { it.sortOrder }
-                    sortedAccounts.forEachIndexed { idx, acc ->
-                        if (idx > 0) {
-                            HorizontalDivider(color = colors.border.copy(alpha = 0.6f))
+                    val haptic = LocalHapticFeedback.current
+                    val sortedAccounts = remember(accounts) { accounts.sortedBy { it.sortOrder } }
+                    val displayedAccounts = remember { mutableStateListOf<ConfiguredAccount>() }
+                    val rowHeights = remember { mutableStateMapOf<String, Float>() }
+                    var draggingAccountId by remember { mutableStateOf<String?>(null) }
+                    var dragOffsetY by remember { mutableFloatStateOf(0f) }
+
+                    LaunchedEffect(sortedAccounts, draggingAccountId) {
+                        if (draggingAccountId == null) {
+                            displayedAccounts.clear()
+                            displayedAccounts.addAll(sortedAccounts)
                         }
-                        val pid = ProviderId.fromId(acc.providerId)
-                        val accountTitle = acc.effectiveTitle(pid)
-                        val canMoveUp = idx > 0
-                        val canMoveDown = idx < sortedAccounts.lastIndex
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onEditAccount(acc.id) }
-                                .padding(vertical = 4.dp),
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(
-                                    painter = painterResource(ProviderVisuals.iconRes(acc.providerId)),
-                                    contentDescription = null,
-                                    tint = ProviderVisuals.iconTint(acc.providerId, colors.isDark),
-                                    modifier = Modifier.size(20.dp),
-                                )
-                                Spacer(Modifier.width(10.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = accountTitle,
-                                        color = colors.textPrimary,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(
-                                        text = if (acc.enabled) {
-                                            stringResource(R.string.settings_account_enabled)
-                                        } else {
-                                            stringResource(R.string.settings_account_disabled)
-                                        },
-                                        color = colors.textMuted,
-                                        fontSize = 11.sp,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
+                    }
+
+                    fun commitAndResetDrag() {
+                        val finalIds = displayedAccounts.map { it.id }
+                        val originalIds = sortedAccounts.map { it.id }
+                        draggingAccountId = null
+                        dragOffsetY = 0f
+                        if (finalIds != originalIds && finalIds.isNotEmpty()) {
+                            onReorderAccounts(finalIds)
+                        }
+                    }
+
+                    val canDrag = displayedAccounts.size > 1
+                    val dragReorderCd = stringResource(R.string.settings_drag_reorder_cd)
+
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        displayedAccounts.forEachIndexed { idx, acc ->
+                            key(acc.id) {
+                                val isDragging = draggingAccountId == acc.id
+                                val prevDragging = idx > 0 && draggingAccountId == displayedAccounts[idx - 1].id
+                                if (idx > 0 && !isDragging && !prevDragging) {
+                                    HorizontalDivider(color = colors.border.copy(alpha = 0.6f))
                                 }
-                                Spacer(Modifier.width(8.dp))
-                                Switch(
-                                    checked = acc.enabled,
-                                    modifier = Modifier.semantics { contentDescription = accountTitle },
-                                    onCheckedChange = { onToggleAccountEnabled(acc.id, it) },
-                                )
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.End),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                IconButton(
-                                    onClick = { onMoveAccount(acc.id, -1) },
-                                    enabled = canMoveUp,
-                                    modifier = Modifier.size(36.dp),
+                                val pid = ProviderId.fromId(acc.providerId)
+                                val accountTitle = acc.effectiveTitle(pid)
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .zIndex(if (isDragging) 1f else 0f)
+                                        .graphicsLayer {
+                                            translationY = if (isDragging) dragOffsetY else 0f
+                                        }
+                                        .onGloballyPositioned { coords ->
+                                            rowHeights[acc.id] = coords.size.height.toFloat()
+                                        }
+                                        .clip(OtuShapes.cardCompact)
+                                        .background(if (isDragging) colors.elevatedSurface else Color.Transparent)
+                                        .clickable(enabled = draggingAccountId == null) { onEditAccount(acc.id) }
+                                        .padding(vertical = 4.dp, horizontal = 4.dp),
                                 ) {
-                                    Icon(
-                                        Icons.Outlined.ArrowUpward,
-                                        contentDescription = stringResource(R.string.settings_move_up_cd),
-                                        tint = if (canMoveUp) colors.textSecondary else colors.textMuted.copy(alpha = 0.35f),
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                }
-                                IconButton(
-                                    onClick = { onMoveAccount(acc.id, 1) },
-                                    enabled = canMoveDown,
-                                    modifier = Modifier.size(36.dp),
-                                ) {
-                                    Icon(
-                                        Icons.Outlined.ArrowDownward,
-                                        contentDescription = stringResource(R.string.settings_move_down_cd),
-                                        tint = if (canMoveDown) colors.textSecondary else colors.textMuted.copy(alpha = 0.35f),
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                }
-                                IconButton(
-                                    onClick = { onEditAccount(acc.id) },
-                                    modifier = Modifier.size(36.dp),
-                                ) {
-                                    Icon(
-                                        Icons.Outlined.Edit,
-                                        contentDescription = stringResource(R.string.detail_edit_cd),
-                                        tint = colors.textSecondary,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                }
-                                IconButton(
-                                    onClick = { onDeleteAccount(acc.id) },
-                                    modifier = Modifier.size(36.dp),
-                                ) {
-                                    Icon(
-                                        Icons.Outlined.DeleteOutline,
-                                        contentDescription = stringResource(R.string.common_delete),
-                                        tint = colors.paceRed,
-                                        modifier = Modifier.size(17.dp),
-                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(32.dp)
+                                                .semantics { contentDescription = dragReorderCd }
+                                                .pointerInput(acc.id, canDrag) {
+                                                    if (!canDrag) return@pointerInput
+                                                    detectDragGestures(
+                                                        onDragStart = {
+                                                            if (displayedAccounts.size <= 1) return@detectDragGestures
+                                                            draggingAccountId = acc.id
+                                                            dragOffsetY = 0f
+                                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                        },
+                                                        onDrag = { change, dragAmount ->
+                                                            if (draggingAccountId != acc.id) return@detectDragGestures
+                                                            change.consume()
+                                                            dragOffsetY += dragAmount.y
+                                                            var currentIdx = displayedAccounts.indexOfFirst { it.id == acc.id }
+                                                            if (currentIdx < 0) return@detectDragGestures
+                                                            while (currentIdx < displayedAccounts.lastIndex) {
+                                                                val nextId = displayedAccounts[currentIdx + 1].id
+                                                                val nextHeight = rowHeights[nextId] ?: 1f
+                                                                if (dragOffsetY > nextHeight * 0.5f) {
+                                                                    val moved = displayedAccounts.removeAt(currentIdx)
+                                                                    displayedAccounts.add(currentIdx + 1, moved)
+                                                                    dragOffsetY -= nextHeight
+                                                                    currentIdx += 1
+                                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                                } else {
+                                                                    break
+                                                                }
+                                                            }
+                                                            while (currentIdx > 0) {
+                                                                val prevId = displayedAccounts[currentIdx - 1].id
+                                                                val prevHeight = rowHeights[prevId] ?: 1f
+                                                                if (dragOffsetY < -prevHeight * 0.5f) {
+                                                                    val moved = displayedAccounts.removeAt(currentIdx)
+                                                                    displayedAccounts.add(currentIdx - 1, moved)
+                                                                    dragOffsetY += prevHeight
+                                                                    currentIdx -= 1
+                                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                                } else {
+                                                                    break
+                                                                }
+                                                            }
+                                                        },
+                                                        onDragEnd = { commitAndResetDrag() },
+                                                        onDragCancel = { commitAndResetDrag() },
+                                                    )
+                                                },
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.DragHandle,
+                                                contentDescription = null,
+                                                tint = when {
+                                                    isDragging -> colors.textPrimary
+                                                    canDrag -> colors.textMuted
+                                                    else -> colors.textMuted.copy(alpha = 0.35f)
+                                                },
+                                                modifier = Modifier.size(20.dp),
+                                            )
+                                        }
+                                        Spacer(Modifier.width(4.dp))
+                                        Icon(
+                                            painter = painterResource(ProviderVisuals.iconRes(acc.providerId)),
+                                            contentDescription = null,
+                                            tint = ProviderVisuals.iconTint(acc.providerId, colors.isDark),
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                        Spacer(Modifier.width(10.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = accountTitle,
+                                                color = colors.textPrimary,
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            Text(
+                                                text = if (acc.enabled) {
+                                                    stringResource(R.string.settings_account_enabled)
+                                                } else {
+                                                    stringResource(R.string.settings_account_disabled)
+                                                },
+                                                color = colors.textMuted,
+                                                fontSize = 11.sp,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                        Spacer(Modifier.width(6.dp))
+                                        Switch(
+                                            checked = acc.enabled,
+                                            modifier = Modifier.semantics { contentDescription = accountTitle },
+                                            onCheckedChange = { onToggleAccountEnabled(acc.id, it) },
+                                        )
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.End),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        IconButton(
+                                            onClick = { onEditAccount(acc.id) },
+                                            modifier = Modifier.size(36.dp),
+                                        ) {
+                                            Icon(
+                                                Icons.Outlined.Edit,
+                                                contentDescription = stringResource(R.string.detail_edit_cd),
+                                                tint = colors.textSecondary,
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = { onDeleteAccount(acc.id) },
+                                            modifier = Modifier.size(36.dp),
+                                        ) {
+                                            Icon(
+                                                Icons.Outlined.DeleteOutline,
+                                                contentDescription = stringResource(R.string.common_delete),
+                                                tint = colors.paceRed,
+                                                modifier = Modifier.size(17.dp),
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }

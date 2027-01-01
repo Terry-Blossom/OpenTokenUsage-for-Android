@@ -223,8 +223,7 @@
     <string name="settings_accounts_empty">まだプロバイダーが接続されていません。</string>
     <string name="settings_account_enabled">有効</string>
     <string name="settings_account_disabled">停止中</string>
-    <string name="settings_move_up_cd">上へ</string>
-    <string name="settings_move_down_cd">下へ</string>
+    <string name="settings_drag_reorder_cd">ドラッグして並べ替え</string>
     <string name="settings_section_backup">設定のバックアップ</string>
     <string name="settings_backup_description">アプリ設定とアカウント一覧（プロバイダー・表示名・有効/並び順・個別しきい値など）を JSON ファイルで保存・復元します。APIキー・トークン・Cookie・OAuth クライアント情報などの認証情報は含まれません。</string>
     <string name="settings_backup_export">エクスポート</string>
@@ -340,7 +339,7 @@
     <string name="client_error_status_code_format">エラー (%1$d)</string>
     <string name="client_label_balance">残高</string>
     <string name="client_label_balance_currency_format">残高 (%1$s)</string>
-    <string name="client_label_credit_balance">クレジット残高</string>
+    <string name="client_label_credit_balance">残高</string>
     <string name="client_label_credits">クレジット</string>
     <string name="client_label_remaining_credits">残クレジット</string>
     <string name="client_label_quota">利用枠</string>

@@ -76,7 +76,7 @@ class CustomBalanceClientTest {
 
         assertEquals("New API", result.plan)
         val balanceLine = result.lines.first() as MetricLine.Text
-        assertEquals("$12.00 / $15.00", balanceLine.value)
+        assertEquals("$12.00", balanceLine.value)
         assertEquals(null, balanceLine.colorHex)
     }
 
@@ -102,7 +102,7 @@ class CustomBalanceClientTest {
         assertEquals("/api/usage/token/", server.takeRequest().path)
         assertEquals("/api/status", server.takeRequest().path)
         assertEquals("New API Key", res.plan)
-        assertEquals("$5.00 / $6.00", (res.lines.first() as MetricLine.Text).value)
+        assertEquals("$5.00", (res.lines.first() as MetricLine.Text).value)
 
         // Unlimited quota
         server.enqueue(
@@ -168,7 +168,7 @@ class CustomBalanceClientTest {
         assertEquals("x-key-123", req.getHeader("x-api-key"))
         assertEquals(null, req.getHeader("Authorization"))
         assertEquals("JPY", res.plan)
-        assertEquals("1234.00 JPY / 2000.00 JPY", (res.lines.first() as MetricLine.Text).value)
+        assertEquals("1234.00 JPY", (res.lines.first() as MetricLine.Text).value)
     }
 
     @Test

@@ -23,7 +23,7 @@ internal val JAPANESE_FALLBACK_TEMPLATES: Map<Int, String> = mapOf(
     R.string.client_error_status_code_format to "エラー (%1\$d)",
     R.string.client_label_balance to "残高",
     R.string.client_label_balance_currency_format to "残高 (%1\$s)",
-    R.string.client_label_credit_balance to "クレジット残高",
+    R.string.client_label_credit_balance to "残高",
     R.string.client_label_credits to "クレジット",
     R.string.client_label_remaining_credits to "残クレジット",
     R.string.client_label_quota to "利用枠",
