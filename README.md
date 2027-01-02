@@ -4,6 +4,34 @@
 
 Android companion app and home-screen widgets inspired by [PowerUserZ/OpenTokenUsage](https://github.com/PowerUserZ/OpenTokenUsage).
 
+## Screenshots
+
+*Screenshots use sample data.*
+
+<table>
+  <tr>
+    <th align="center">Overview (Light)</th>
+    <th align="center">Overview (Dark)</th>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/overview-light.png" width="260" alt="Overview Light" /></td>
+    <td align="center"><img src="docs/screenshots/overview-dark.png" width="260" alt="Overview Dark" /></td>
+  </tr>
+</table>
+
+<table>
+  <tr>
+    <th align="center">Detail &amp; History</th>
+    <th align="center">Settings &amp; Reorder</th>
+    <th align="center">Add Provider</th>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/detail-light.png" width="200" alt="Provider Detail" /></td>
+    <td align="center"><img src="docs/screenshots/settings-light.png" width="200" alt="Settings Account Reorder" /></td>
+    <td align="center"><img src="docs/screenshots/add-provider-light.png" width="200" alt="Add Provider" /></td>
+  </tr>
+</table>
+
 ## Features
 
 - **Zero pre-populated / mock data**: Starts completely empty until you add your own providers.

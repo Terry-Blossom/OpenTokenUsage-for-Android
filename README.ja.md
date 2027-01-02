@@ -4,6 +4,34 @@
 
 [PowerUserZ/OpenTokenUsage](https://github.com/PowerUserZ/OpenTokenUsage) を参考に作成した、AI サービスの利用枠・クレジット残量を確認できる Android アプリおよびホーム画面ウィジェットです。
 
+## スクリーンショット
+
+※スクリーンショットにはサンプルデータを使用しています。
+
+<table>
+  <tr>
+    <th align="center">一覧（ライト）</th>
+    <th align="center">一覧（ダーク）</th>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/overview-light.png" width="260" alt="一覧 ライトモード" /></td>
+    <td align="center"><img src="docs/screenshots/overview-dark.png" width="260" alt="一覧 ダークモード" /></td>
+  </tr>
+</table>
+
+<table>
+  <tr>
+    <th align="center">詳細・推移グラフ</th>
+    <th align="center">設定・並べ替え</th>
+    <th align="center">プロバイダー追加</th>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/detail-light.png" width="200" alt="プロバイダー詳細" /></td>
+    <td align="center"><img src="docs/screenshots/settings-light.png" width="200" alt="設定と並べ替え" /></td>
+    <td align="center"><img src="docs/screenshots/add-provider-light.png" width="200" alt="プロバイダー追加" /></td>
+  </tr>
+</table>
+
 ## 主な機能
 
 - **初期データなし（ダミーデータ非搭載）**: 起動直後は空の状態で始まり、自分で追加したプロバイダーだけが表示されます。
