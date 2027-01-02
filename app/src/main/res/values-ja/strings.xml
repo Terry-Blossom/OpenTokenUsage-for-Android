@@ -258,6 +258,7 @@
     <string name="settings_cred_sync_import_success_format">取り込み %1$d 件（新規 %2$d・更新 %3$d）/ ローテーション除外 %4$d 件</string>
     <string name="settings_cred_sync_import_unsupported_suffix_format"> / 未対応除外 %1$d 件</string>
     <string name="settings_cred_sync_import_failed">認証情報の読み込みに失敗しました。</string>
+    <string name="settings_cred_sync_export_session_lost">パスフレーズが利用できなくなったため、エクスポートを続行できませんでした。もう一度お試しください。</string>
     <string name="settings_section_updates">アプリの更新</string>
     <string name="settings_update_check_failed">更新を確認できませんでした</string>
     <string name="settings_update_installer_failed">インストーラーを起動できませんでした</string>
@@ -372,6 +373,7 @@
     <string name="client_label_openrouter_limit">API Key 上限</string>
     <string name="client_label_usage_today">本日の利用額</string>
     <string name="client_label_usage_this_month">今月の利用額</string>
+    <string name="client_label_note">注記</string>
     <string name="client_label_premium_monthly_balance">プレミアム月間残高</string>
     <string name="client_label_oss_monthly_balance">OSS 月間残高</string>
     <string name="client_label_purchased_credits">追加購入クレジット</string>
@@ -386,6 +388,7 @@
     <string name="client_value_active">有効</string>
     <string name="client_value_suspended">停止中</string>
     <string name="client_value_no_usage_data">利用データなし</string>
+    <string name="client_value_partial_cost_limit_format">一部のみ集計（%1$dページ上限に到達）</string>
     <string name="client_value_not_set">未設定</string>
     <string name="client_value_bonus_used_remaining_format">%1$s 使用・残りあり</string>
     <string name="client_value_bonus_used_no_remaining_format">%1$s 使用済み（残りなし）</string>
@@ -637,6 +640,8 @@
     <!-- Account option labels -->
     <string name="account_option_region_global">Global (minimax.io)</string>
     <string name="account_option_region_cn">China (minimaxi.com)</string>
+    <string name="account_option_region_siliconflow_global">Global (.com)</string>
+    <string name="account_option_region_siliconflow_cn">China (.cn)</string>
     <string name="account_option_preset_new_api">New API / One API</string>
     <string name="account_option_preset_new_api_token">New API (APIキー)</string>
     <string name="account_option_preset_sub2api">Sub2API</string>
@@ -687,7 +692,7 @@
     <string name="provider_hint_speechmatics">Speechmatics の API キー。必要に応じて us1.asr.api.speechmatics.com などのリージョンホストを指定できます（既定は eu1）。</string>
     <string name="provider_hint_groq">Groq の API キー（gsk_...）。更新ごとにレート制限ヘッダー（RPD/TPM）取得のため最小の 1 トークンチャットリクエストを 1 回送信します。</string>
     <string name="provider_hint_sambanova">SambaNova の API キー。更新ごとにレート制限ヘッダー（RPD/TPM）取得のため最小の 1 トークンチャットリクエストを 1 回送信します。</string>
-    <string name="provider_hint_siliconflow">SiliconFlow の API キー。グローバル (.com / USD) と中国 (.cn / CNY) を自動判定します。</string>
+    <string name="provider_hint_siliconflow">SiliconFlow の API キー。リージョン（Global .com / China .cn）を選択してから API キーを入力してください。</string>
     <string name="provider_hint_openai_api">OpenAI の Admin API キー（sk-admin-...）。組織のコスト API アクセス権限が必要です（Codex OAuth とは別）。</string>
     <string name="provider_hint_anthropic_api">Anthropic の Admin API キー（sk-ant-admin-...）。組織のコストレポート権限が必要です（Claude OAuth とは別）。</string>
 

@@ -52,7 +52,9 @@ import com.opentokenusage.android.worker.UsageRefreshScheduler
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -481,26 +483,42 @@ class UsageRepository(
             passphrase = passphrase,
             strings = strings,
         ).getOrElse { return Result.failure(it) }
-        val merged = CredentialSyncCodec.mergeCredentials(
-            currentAccounts = _accounts.value,
-            payload = payload,
-            includeRotatingTokens = includeRotatingTokens,
-        )
-        for ((accountId, secret) in merged.secretsToSave) {
-            secretsStore.saveSecret(accountId, secret)
-            gateStore.clear(accountId)
-            notificationHelper.cancelAuthRequiredNotification(accountId)
-            smartRefreshStates.remove(accountId)
+
+        val result = stateMutex.withLock {
+            val previousAccounts = _accounts.value
+            val merged = CredentialSyncCodec.mergeCredentials(
+                currentAccounts = previousAccounts,
+                payload = payload,
+                includeRotatingTokens = includeRotatingTokens,
+            )
+            val persisted = persistCredentialSyncImport(
+                previousAccounts = previousAccounts,
+                mergedAccounts = merged.accounts,
+                secretsToSave = merged.secretsToSave,
+                readSecret = { accountId -> secretsStore.getSecret(accountId) },
+                saveSecret = { accountId, secret -> secretsStore.saveSecret(accountId, secret) },
+                deleteSecret = { accountId -> secretsStore.deleteSecret(accountId) },
+                saveAccounts = { accounts -> stores.saveAccounts(accounts) },
+                setAccountsInMemory = { accounts -> _accounts.value = accounts },
+            )
+            if (persisted.isSuccess) {
+                for (accountId in merged.secretsToSave.keys) {
+                    gateStore.clear(accountId)
+                    notificationHelper.cancelAuthRequiredNotification(accountId)
+                    smartRefreshStates.remove(accountId)
+                }
+            }
+            persisted.map { merged.summary }
         }
-        _accounts.value = merged.accounts
-        stores.saveAccounts(merged.accounts)
-        UsageRefreshScheduler.syncSchedule(
-            context = context,
-            settings = _settings.value,
-            hasAccounts = merged.accounts.isNotEmpty(),
-        )
-        updateWidgets()
-        return Result.success(merged.summary)
+        if (result.isSuccess) {
+            UsageRefreshScheduler.syncSchedule(
+                context = context,
+                settings = _settings.value,
+                hasAccounts = _accounts.value.isNotEmpty(),
+            )
+            updateWidgets()
+        }
+        return result
     }
 
     suspend fun getSecret(accountId: String): AccountSecret? = secretsStore.getSecret(accountId)
@@ -1007,4 +1025,73 @@ internal suspend fun executeProbeWithSecretPersistence(
 } catch (e: ProviderProbeException) {
     e.updatedSecret?.let { persistSecret(it) }
     throw e
+}
+
+/**
+ * Persists a merged credential sync import as one unit. Existing secrets are snapshotted first
+ * so any failure while writing secrets or accounts rolls back new entries (delete), restores
+ * overwritten secrets, and restores both the in-memory and persisted account list.
+ */
+internal suspend fun persistCredentialSyncImport(
+    previousAccounts: List<ConfiguredAccount>,
+    mergedAccounts: List<ConfiguredAccount>,
+    secretsToSave: Map<String, AccountSecret>,
+    readSecret: suspend (String) -> AccountSecret?,
+    saveSecret: suspend (String, AccountSecret) -> Unit,
+    deleteSecret: suspend (String) -> Unit,
+    saveAccounts: suspend (List<ConfiguredAccount>) -> Unit,
+    setAccountsInMemory: (List<ConfiguredAccount>) -> Unit,
+): Result<Unit> {
+    val previousSecrets = secretsToSave.keys.associateWith { readSecret(it) }
+    return try {
+        for ((accountId, secret) in secretsToSave) {
+            saveSecret(accountId, secret)
+        }
+        setAccountsInMemory(mergedAccounts)
+        saveAccounts(mergedAccounts)
+        Result.success(Unit)
+    } catch (e: CancellationException) {
+        rollbackCredentialSyncImport(
+            previousAccounts = previousAccounts,
+            previousSecrets = previousSecrets,
+            saveSecret = saveSecret,
+            deleteSecret = deleteSecret,
+            saveAccounts = saveAccounts,
+            setAccountsInMemory = setAccountsInMemory,
+        )
+        throw e
+    } catch (e: Exception) {
+        rollbackCredentialSyncImport(
+            previousAccounts = previousAccounts,
+            previousSecrets = previousSecrets,
+            saveSecret = saveSecret,
+            deleteSecret = deleteSecret,
+            saveAccounts = saveAccounts,
+            setAccountsInMemory = setAccountsInMemory,
+        )
+        Result.failure(e)
+    }
+}
+
+private suspend fun rollbackCredentialSyncImport(
+    previousAccounts: List<ConfiguredAccount>,
+    previousSecrets: Map<String, AccountSecret?>,
+    saveSecret: suspend (String, AccountSecret) -> Unit,
+    deleteSecret: suspend (String) -> Unit,
+    saveAccounts: suspend (List<ConfiguredAccount>) -> Unit,
+    setAccountsInMemory: (List<ConfiguredAccount>) -> Unit,
+) {
+    withContext(NonCancellable) {
+        for ((accountId, previousSecret) in previousSecrets) {
+            runCatching {
+                if (previousSecret == null) {
+                    deleteSecret(accountId)
+                } else {
+                    saveSecret(accountId, previousSecret)
+                }
+            }
+        }
+        runCatching { setAccountsInMemory(previousAccounts) }
+        runCatching { saveAccounts(previousAccounts) }
+    }
 }

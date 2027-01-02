@@ -836,10 +836,17 @@ private fun ProviderCredentialForm(
             if (provider.supportsRegion) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     MiniMaxRegion.entries.forEach { reg ->
+                        val labelResId = when {
+                            provider == ProviderId.SILICONFLOW && reg == MiniMaxRegion.GLOBAL ->
+                                R.string.account_option_region_siliconflow_global
+                            provider == ProviderId.SILICONFLOW && reg == MiniMaxRegion.CN ->
+                                R.string.account_option_region_siliconflow_cn
+                            else -> reg.labelResId
+                        }
                         FilterChip(
                             selected = region == reg,
                             onClick = { region = reg },
-                            label = { Text(stringResource(reg.labelResId), fontSize = 12.sp) },
+                            label = { Text(stringResource(labelResId), fontSize = 12.sp) },
                         )
                     }
                 }

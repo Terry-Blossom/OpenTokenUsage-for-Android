@@ -273,6 +273,96 @@ class CredentialSyncCodecTest {
     }
 
     @Test
+    fun encryptPayloadEnforcesMinEncryptIterationsWhileDecryptKeepsCompatFloor() {
+        assertEquals(10_000, EncryptedCredentialEnvelope.MIN_ITERATIONS)
+        assertEquals(100_000, EncryptedCredentialEnvelope.MIN_ENCRYPT_ITERATIONS)
+
+        val payload = CredentialSyncPayload(
+            schemaVersion = 1,
+            credentials = listOf(
+                SyncedCredentialEntry(providerId = "openrouter", label = "Main", apiKey = "sk-test"),
+            ),
+        )
+        val passphrase = "long-enough-passphrase"
+
+        // Existing v1 cross-platform test vector (10k iterations) must still decrypt.
+        assertTrue(
+            CredentialSyncCodec.decryptPayload(canonicalTestVectorJson, canonicalPassphrase).isSuccess,
+        )
+
+        // New exports reject anything below MIN_ENCRYPT_ITERATIONS.
+        assertTrue(
+            CredentialSyncCodec.encryptPayload(payload, passphrase, iterations = 99_999).isFailure,
+        )
+        assertTrue(
+            CredentialSyncCodec.encryptPayload(payload, passphrase, iterations = 10_000).isFailure,
+        )
+
+        val encrypted = CredentialSyncCodec.encryptPayload(
+            payload = payload,
+            passphrase = passphrase,
+            iterations = EncryptedCredentialEnvelope.MIN_ENCRYPT_ITERATIONS,
+        ).getOrThrow()
+        val envelopeObj = Json.parseToJsonElement(encrypted).jsonObject
+        assertEquals("100000", envelopeObj["iterations"]?.jsonPrimitive?.content)
+
+        val decrypted = CredentialSyncCodec.decryptPayload(encrypted, passphrase).getOrThrow()
+        assertEquals("sk-test", decrypted.credentials.single().apiKey)
+    }
+
+    @Test
+    fun mergeCredentialsUpdatesRegionForRegionAwareProvidersAndKeepsLegacyBehavior() {
+        // CN -> GLOBAL must be applied for minimax and siliconflow, while other providers keep
+        // the legacy "CN only" merge behavior for existing accounts.
+        val current = listOf(
+            ConfiguredAccount(id = "mm-global", providerId = "minimax", label = "MM", region = MiniMaxRegion.CN, sortOrder = 0),
+            ConfiguredAccount(id = "sf-global", providerId = "siliconflow", label = "SF", region = MiniMaxRegion.CN, sortOrder = 1),
+            ConfiguredAccount(id = "mm-cn", providerId = "minimax", label = "MM2", region = MiniMaxRegion.GLOBAL, sortOrder = 2),
+            ConfiguredAccount(id = "mm-unspecified", providerId = "minimax", label = "MM3", region = MiniMaxRegion.CN, sortOrder = 3),
+            ConfiguredAccount(id = "or-legacy", providerId = "openrouter", label = "OR", region = MiniMaxRegion.CN, sortOrder = 4),
+        )
+        val payload = CredentialSyncPayload(
+            schemaVersion = 1,
+            credentials = listOf(
+                SyncedCredentialEntry(id = "mm-global", providerId = "minimax", label = "MM", region = "GLOBAL", apiKey = "sk-mm"),
+                SyncedCredentialEntry(id = "sf-global", providerId = "siliconflow", label = "SF", region = "GLOBAL", apiKey = "sk-sf"),
+                SyncedCredentialEntry(id = "mm-cn", providerId = "minimax", label = "MM2", region = "cn", apiKey = "sk-mm2"),
+                SyncedCredentialEntry(id = "mm-unspecified", providerId = "minimax", label = "MM3", region = " ", apiKey = "sk-mm3"),
+                SyncedCredentialEntry(id = "or-legacy", providerId = "openrouter", label = "OR", region = "GLOBAL", apiKey = "sk-or"),
+            ),
+        )
+
+        val merged = CredentialSyncCodec.mergeCredentials(
+            currentAccounts = current,
+            payload = payload,
+            includeRotatingTokens = false,
+        )
+
+        assertEquals(MiniMaxRegion.GLOBAL, merged.accounts.first { it.id == "mm-global" }.region)
+        assertEquals(MiniMaxRegion.GLOBAL, merged.accounts.first { it.id == "sf-global" }.region)
+        assertEquals(MiniMaxRegion.CN, merged.accounts.first { it.id == "mm-cn" }.region)
+        // Blank/unknown region keeps the existing value for region-aware providers.
+        assertEquals(MiniMaxRegion.CN, merged.accounts.first { it.id == "mm-unspecified" }.region)
+        // Non-region providers keep the legacy behavior (GLOBAL does not overwrite CN).
+        assertEquals(MiniMaxRegion.CN, merged.accounts.first { it.id == "or-legacy" }.region)
+
+        // siliconflow CN -> GLOBAL also works when matched by provider+label instead of id.
+        val mergedByLabel = CredentialSyncCodec.mergeCredentials(
+            currentAccounts = listOf(
+                ConfiguredAccount(id = "local-sf", providerId = "siliconflow", label = "Work", region = MiniMaxRegion.CN),
+            ),
+            payload = CredentialSyncPayload(
+                schemaVersion = 1,
+                credentials = listOf(
+                    SyncedCredentialEntry(id = "remote-sf", providerId = "siliconflow", label = "Work", region = "GLOBAL", apiKey = "sk-sf"),
+                ),
+            ),
+            includeRotatingTokens = false,
+        )
+        assertEquals(MiniMaxRegion.GLOBAL, mergedByLabel.accounts.single().region)
+    }
+
+    @Test
     fun mergeCredentialsMatchesByIdThenProviderLabelAndSkipsUnknownOrRotating() {
         val existingCustomBalance = CustomBalanceConfig(preset = CustomBalancePreset.SUB2API, path = "/quota")
         val current = listOf(

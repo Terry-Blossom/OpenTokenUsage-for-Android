@@ -23,13 +23,19 @@ data class EncryptedCredentialEnvelope(
         const val KDF_PBKDF2_SHA256 = "PBKDF2-HMAC-SHA256"
         const val CIPHER_AES_256_GCM = "AES-256-GCM"
         const val DEFAULT_ITERATIONS = 210_000
+        /** Decryption compatibility floor for existing v1 cross-platform test vectors. */
         const val MIN_ITERATIONS = 10_000
+        /** Minimum iteration count accepted for newly encrypted v1 envelopes. */
+        const val MIN_ENCRYPT_ITERATIONS = 100_000
         const val MAX_ITERATIONS = 1_000_000
         const val SALT_BYTES = 16
         const val NONCE_BYTES = 12
         const val KEY_BITS = 256
         const val GCM_TAG_BITS = 128
         const val GCM_TAG_BYTES = 16
+        // v1 keeps a fixed AAD for cross-platform compatibility. Design note for format v2+:
+        // bind the full canonical envelope header (format/version/kdf/iterations/cipher plus
+        // salt/nonce) into the AAD so header fields cannot be swapped independently of the tag.
         const val AAD = "opentokenusage-credential-sync:v1"
         const val MAX_INPUT_BYTES = 2 * 1024 * 1024
         const val MIN_PASSPHRASE_LENGTH = 8

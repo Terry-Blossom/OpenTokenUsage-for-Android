@@ -1,6 +1,7 @@
 package com.opentokenusage.android
 
 import android.app.Application
+import android.net.Uri
 import com.opentokenusage.android.data.auth.AntigravityOAuthClient
 import com.opentokenusage.android.data.auth.AntigravityOAuthConfig
 import com.opentokenusage.android.data.auth.AntigravityOAuthCoordinator
@@ -15,8 +16,16 @@ import com.opentokenusage.android.data.repository.UsageRepository
 import com.opentokenusage.android.data.storage.AccountSecretsStore
 import com.opentokenusage.android.data.storage.LocalAppStores
 import com.opentokenusage.android.data.storage.RateLimitGateStore
+import com.opentokenusage.android.data.sync.AndroidCredentialSyncText
+import com.opentokenusage.android.data.sync.CredentialSyncCoordinator
+import com.opentokenusage.android.data.sync.deleteCredentialSyncDocument
+import com.opentokenusage.android.data.sync.readCredentialSyncDocument
+import com.opentokenusage.android.data.sync.writeCredentialSyncDocument
 import com.opentokenusage.android.data.update.AppUpdater
 import com.opentokenusage.android.util.NotificationHelper
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 
@@ -90,6 +99,24 @@ class AppContainer(application: Application) {
             notificationHelper = notificationHelper,
             statusClient = providerStatusClient,
             strings = providerStrings,
+        )
+    }
+
+    private val credentialSyncScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    val credentialSyncCoordinator: CredentialSyncCoordinator<Uri> by lazy {
+        CredentialSyncCoordinator(
+            scope = credentialSyncScope,
+            exportCredentials = { passphrase, includeRotating ->
+                repository.exportCredentialSyncFile(passphrase, includeRotating)
+            },
+            importCredentials = { rawText, passphrase, includeRotating ->
+                repository.importCredentialSyncFile(rawText, passphrase, includeRotating)
+            },
+            writeDocument = { uri, content -> writeCredentialSyncDocument(application, uri, content) },
+            readDocument = { uri -> readCredentialSyncDocument(application, uri) },
+            deleteDocument = { uri -> deleteCredentialSyncDocument(application, uri) },
+            text = AndroidCredentialSyncText(application),
         )
     }
 }
