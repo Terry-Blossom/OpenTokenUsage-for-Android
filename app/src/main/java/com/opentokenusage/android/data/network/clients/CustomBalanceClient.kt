@@ -79,14 +79,9 @@ class CustomBalanceClient(
             )
         } else {
             val total = result.total ?: result.used?.let { result.left + it }
-            val valueText = if (total != null && total > 0.0) {
-                "${formatMoney(result.left, result.currency)} / ${formatMoney(total, result.currency)}"
-            } else {
-                formatMoney(result.left, result.currency)
-            }
             lines += MetricLine.Text(
                 label = strings.get(R.string.client_label_balance),
-                value = valueText,
+                value = formatMoney(result.left, result.currency),
                 colorHex = if (result.left <= 0.0) "#EF4444" else null,
                 scope = "overview",
             )

@@ -224,8 +224,7 @@
     <string name="settings_accounts_empty">No providers are connected yet.</string>
     <string name="settings_account_enabled">Enabled</string>
     <string name="settings_account_disabled">Disabled</string>
-    <string name="settings_move_up_cd">Move up</string>
-    <string name="settings_move_down_cd">Move down</string>
+    <string name="settings_drag_reorder_cd">Drag to reorder</string>
     <string name="settings_section_backup">Settings backup</string>
     <string name="settings_backup_description">Saves and restores app settings and the account list (providers, display names, enabled state, order, per-account thresholds, etc.) as a JSON file. Credentials such as API keys, tokens, cookies, and OAuth client information are not included.</string>
     <string name="settings_backup_export">Export</string>
@@ -341,7 +340,7 @@
     <string name="client_error_status_code_format">Error (%1$d)</string>
     <string name="client_label_balance">Balance</string>
     <string name="client_label_balance_currency_format">Balance (%1$s)</string>
-    <string name="client_label_credit_balance">Credit balance</string>
+    <string name="client_label_credit_balance">Balance</string>
     <string name="client_label_credits">Credits</string>
     <string name="client_label_remaining_credits">Remaining credits</string>
     <string name="client_label_quota">Quota</string>
